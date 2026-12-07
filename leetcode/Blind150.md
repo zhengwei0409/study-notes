@@ -1,0 +1,6550 @@
+---
+typora-copy-images-to: "./assets"
+---
+
+# Blind 150
+
+## Contents
+
+1. [Contains Duplicate](#1-contains-duplicate)
+2. [Valid Anagram](#2-valid-anagram)
+3. [Two Sum](#3-two-sum)
+4. [Group Anagrams](#4-group-anagrams)
+5. [Top K Frequent Elements](#5-top-k-frequent-elements)
+6. [Encode and Decode Strings](#6-encode-and-decode-strings)
+7. [Product of Array Except Self](#7-product-of-array-except-self)
+8. [Valid Sudoku](#8-valid-sudoku)
+9. [Valid Parentheses](#9-valid-parentheses)
+10. [Min Stack](#10-min-stack)
+11. [Evaluate Reverse Polish Notation](#11-evaluate-reverse-polish-notation)
+12. [Daily Temperatures](#12-daily-temperatures)
+13. [Car Fleet](#13-car-fleet)
+14. [Valid Palindrome](#14-valid-palindrome)
+15. [Two Sum II - Input Array Is Sorted](#15-two-sum-ii---input-array-is-sorted)
+16. [3Sum](#16-3sum)
+17. [Container With Most Water](#17-container-with-most-water)
+18. [Trapping Rain Water](#18-trapping-rain-water)
+19. [Best Time to Buy and Sell Stock](#19-best-time-to-buy-and-sell-stock)
+20. [Longest Substring Without Repeating Characters](#20-longest-substring-without-repeating-characters)
+21. [Longest Repeating Character Replacement](#21-longest-repeating-character-replacement)
+22. [Permutation in String](#22-permutation-in-string)
+23. [Reverse Linked List](#23-reverse-linked-list)
+24. [Merge Two Sorted Lists](#24-merge-two-sorted-lists)
+
+---
+
+## 1. Contains Duplicate
+
+### 1.1 Question
+
+Problem Description
+
+Given an integer array `nums`, return `true` if any value appears at least twice in the array, and return `false` if every element is distinct.
+
+Examples
+
+**Example 1**
+
+```
+Input:  nums = [1, 2, 3, 1]
+Output: true
+```
+
+Explanation: 元素 `1` 出现了两次（index `0` 和 `3`）。
+
+**Example 2**
+
+```
+Input:  nums = [1, 2, 3, 4]
+Output: false
+```
+
+Explanation: 所有元素都不相同。
+
+**Example 3**
+
+```
+Input:  nums = [1, 1, 1, 3, 3, 4, 3, 2, 4, 2]
+Output: true
+```
+
+Explanation: 多个元素出现至少两次。
+
+Constraints
+
+- `1 <= nums.length <= 10^5`
+- `-10^9 <= nums[i] <= 10^9`
+
+Source: [LeetCode 217 — Contains Duplicate](https://leetcode.com/problems/contains-duplicate/?utm_source=chatgpt.com)
+
+### 1.2 Idea
+
+Approach 1: Brute Force
+
+核心思想：Compare Every Pair of Elements
+
+最直接的方法是使用 Nested Loops，检查数组中每一对元素是否相同。
+
+Algorithm:
+
+1. 使用 Outer Loop 遍历数组中的每个元素 `nums[i]`。
+2. 使用 Inner Loop，从 `i + 1` 开始，检查之后的每一个元素 `nums[j]`。
+3. 如果 `nums[i] == nums[j]`，说明存在重复元素，立即返回 `true`。
+4. 如果所有元素都比较完毕，仍然没有找到重复元素，返回 `false`。
+
+Example:
+
+```
+nums = [1, 2, 3, 1]
+
+Compare:
+1 vs 2 → Different
+1 vs 3 → Different
+1 vs 1 → Duplicate found!
+
+Return true
+```
+
+Complexity Analysis
+
+- Time Complexity: \(O(n^2)\) — Worst Case，需要比较大约 \(n(n-1)/2\) 对元素。
+- Space Complexity: \(O(1)\) — 不需要额外的数据结构。
+
+缺点：当数组很大时，Nested Loops 会导致大量重复比较。
+
+Approach 2: Sorting
+
+核心思想：After Sorting, Duplicate Elements Become Adjacent
+
+如果先对数组进行排序（Sorting），所有相同的元素都会排列在一起。
+
+因此，不再需要将每个元素与其他所有元素进行比较，只需要比较相邻元素。
+
+Algorithm:
+
+1. Sort the array in ascending order。
+2. 从第二个元素开始遍历数组。
+3. 比较当前元素 `nums[i]` 和前一个元素 `nums[i - 1]`。
+4. 如果两个元素相同，立即返回 `true`。
+5. 如果遍历结束仍未找到重复元素，返回 `false`。
+
+Complexity Analysis
+
+- Time Complexity: \(O(n\log n)\) — Sorting 需要 \(O(n\log n)\)，之后遍历需要 \(O(n)\)。
+- Space Complexity: 取决于 Sorting Algorithm；通常需要额外的调用栈或临时空间。如果忽略 Sorting 的辅助空间，检查相邻元素只需要 \(O(1)\)。
+
+优点：比 Brute Force 更有效率，而且不需要 Hash Set。
+
+缺点：需要先排序，也会改变原数组的元素顺序。
+
+Approach 3: Hash Set (Recommended)
+
+核心思想：Store Previously Seen Elements in a Hash Set
+
+Hash Set 是一种不允许重复元素的数据结构，通常使用 Hash Table 实现。
+
+<img src="./assets/screenshot-2026-10-30-at-11-25-09-pm-dc5aaedfcc7d.png" alt="Screenshot 2026-10-30 at 11.25.09 PM" style="zoom:100%;" />
+
+Hash Set 是一种通用的数据结构概念，而 `unordered_set` 和 `HashSet` 是具体语言中的实现名称。
+
+它提供两个重要操作：
+
+- `contains(x)` — 检查元素是否已经存在，Average \(O(1)\)。
+- `add(x)` / `insert(x)` — 插入元素，Average \(O(1)\)。
+
+因此，我们可以使用 Hash Set 记录已经遍历过的元素，不需要重新扫描数组寻找重复值。
+
+Algorithm:
+
+1. 创建一个 Empty Hash Set。
+2. 遍历数组中的每个元素 `num`。
+3. 检查 `num` 是否已经存在于 Hash Set。
+   - 如果存在，说明之前已经遇到相同元素，返回 `true`。
+   - 如果不存在，将 `num` 加入 Hash Set。
+4. 如果遍历结束仍没有发现重复元素，返回 `false`。
+
+Complexity Analysis
+
+- Time Complexity: \(O(n)\) — 遍历数组一次，每次 Hash Set 操作平均为 \(O(1)\)。
+- Space Complexity: \(O(n)\) — 最坏情况下，Hash Set 需要存储所有 \(n\) 个不同元素。
+
+优点：通过使用额外的 Memory，减少 Time Complexity，是这道题最推荐的解法。
+
+Complexity Comparison
+
+| Approach    | Time             | Extra Space        |
+| ----------- | ---------------- | ------------------ |
+| Brute Force | \(O(n^2)\)       | \(O(1)\)           |
+| Sorting     | \(O(n\log n)\)   | Depends on sorting |
+| Hash Set    | \(O(n)\) average | \(O(n)\)           |
+
+Key Takeaway: 这道题展示了 Time-Space Tradeoff：通过使用额外的 \(O(n)\) Space，可以把平均 Time Complexity 从 \(O(n^2)\) 降低到 \(O(n)\)。
+
+Final Concept: Hash Set 的关键作用是记录 Previously Seen Elements。当我们再次遇到已经存在的元素时，就可以立即判断数组包含 Duplicate，而不必继续遍历。
+
+### 1.3 Solution
+
+Approach 1: Brute Force
+
+C++
+
+```cpp
+#include <vector>
+using namespace std;
+
+class Solution {
+public:
+    bool containsDuplicate(vector<int>& nums) {
+        int n = nums.size();
+
+        for (int i = 0; i < n; i++) {
+            // Compare with every element after i
+            for (int j = i + 1; j < n; j++) {
+                if (nums[i] == nums[j]) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+};
+```
+
+Java
+
+```java
+class Solution {
+    public boolean containsDuplicate(int[] nums) {
+        int n = nums.length;
+
+        for (int i = 0; i < n; i++) {
+            // Compare with every element after i
+            for (int j = i + 1; j < n; j++) {
+                if (nums[i] == nums[j]) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+}
+```
+
+Approach 2: Sorting
+
+C++
+
+```cpp
+#include <vector>
+#include <algorithm>
+using namespace std;
+
+class Solution {
+public:
+    bool containsDuplicate(vector<int>& nums) {
+        // Sort the array in ascending order
+        sort(nums.begin(), nums.end());
+
+        // Compare adjacent elements
+        for (int i = 1; i < nums.size(); i++) {
+            if (nums[i] == nums[i - 1]) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+};
+```
+
+Java
+
+```java
+import java.util.Arrays;
+
+class Solution {
+    public boolean containsDuplicate(int[] nums) {
+        // Sort the array in ascending order
+        Arrays.sort(nums);
+
+        // Compare adjacent elements
+        for (int i = 1; i < nums.length; i++) {
+            if (nums[i] == nums[i - 1]) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}
+```
+
+Approach 3: Hash Set (Recommended)
+
+C++
+
+```cpp
+#include <vector>
+#include <unordered_set>
+using namespace std;
+
+class Solution {
+public:
+    bool containsDuplicate(vector<int>& nums) {
+        // Store previously seen elements
+        unordered_set<int> seen;
+
+        for (int num : nums) {
+            // Check whether num already exists
+            if (seen.count(num)) {
+                return true;
+            }
+
+            // Add the current element
+            seen.insert(num);
+        }
+
+        return false;
+    }
+};
+```
+
+C++ Key Methods:
+
+- `unordered_set<int>` — 创建存储 `int` 的 Hash Set。
+- `seen.count(num)` — 如果元素存在，返回 `1`；否则返回 `0`。
+- `seen.insert(num)` — 将元素插入 Hash Set。
+
+Java
+
+```java
+import java.util.HashSet;
+
+class Solution {
+    public boolean containsDuplicate(int[] nums) {
+        // Store previously seen elements
+        HashSet<Integer> seen = new HashSet<>();
+
+        for (int num : nums) {
+            // Check whether num already exists
+            if (seen.contains(num)) {
+                return true;
+            }
+
+            // Add the current element
+            seen.add(num);
+        }
+
+        return false;
+    }
+}
+```
+
+Java Key Methods:
+
+- `HashSet<Integer>` — 创建存储 `Integer` 的 Hash Set。
+- `seen.contains(num)` — 如果元素存在，返回 `true`；否则返回 `false`。
+- `seen.add(num)` — 将元素加入 Hash Set。
+
+注意：Java 的 `HashSet` 使用 `Integer`，而不是 `int`，因为 Java Generics 需要 Reference Type。Java 会自动通过 Autoboxing 将 `int` 转换成 `Integer`。
+
+---
+
+## 2. Valid Anagram
+
+### 2.1 Question
+
+Problem Description
+
+Given two strings `s` and `t`, return `true` if `t` is an anagram of `s`, and `false` otherwise.
+
+An anagram is a word or phrase formed by rearranging the characters of another word or phrase, using all the original characters exactly once.
+
+换句话说，两个 Strings 是 Anagrams，必须满足：
+
+- 两个 Strings 的长度相同。
+- 两个 Strings 包含完全相同的 Characters。
+- 每个 Character 出现的次数（Frequency）必须相同。
+- Characters 的顺序可以不同。
+
+Examples
+
+**Example 1**
+
+```
+Input:  s = "anagram", t = "nagaram"
+Output: true
+```
+
+Explanation:
+
+两个 Strings 都包含：
+
+```
+a → 3 times
+n → 1 time
+g → 1 time
+r → 1 time
+m → 1 time
+```
+
+每个 Character 的 Frequency 完全相同，因此返回 `true`。
+
+**Example 2**
+
+```
+Input:  s = "rat", t = "car"
+Output: false
+```
+
+Explanation:
+
+虽然两个 Strings 长度相同，但是 `s` 包含 `t`，而 `t` 包含 `c`，因此它们不是 Anagrams。
+
+Constraints
+
+- `1 <= s.length, t.length <= 5 * 10^4`
+- `s` and `t` consist of lowercase English letters.
+
+Source: [LeetCode 242 — Valid Anagram](https://leetcode.com/problems/valid-anagram/?utm_source=chatgpt.com)
+
+### 2.2 Idea
+
+Approach 1: Hash Map (Recommended)
+
+Core Idea: Count Character Frequencies Using One Hash Map
+
+我们可以使用一个 Hash Map 来记录每个 Character 出现的次数。
+
+Hash Map 存储：
+
+- Key: Character
+- Value: Frequency of that Character
+
+只需要一个 Hash Map，分别对两个 Strings 进行 Increment 和 Decrement。
+
+Algorithm:
+
+1. 检查 `s` 和 `t` 的长度。如果不同，直接返回 `false`。
+2. 创建一个 Empty Hash Map。
+3. 遍历 `s`，每遇到一个 Character，将它的 Frequency 增加 1。
+4. 遍历 `t`，每遇到一个 Character，将它的 Frequency 减少 1。
+5. 如果任何 Frequency 减少后小于 `0`，立即返回 `false`。
+6. 如果遍历结束，没有出现负数，返回 `true`。
+
+为什么只需要检查是否小于 `0`？
+
+因为我们已经确保 `s` 和 `t` 长度相同。如果 `t` 中某个 Character 出现的次数超过 `s`，对应 Frequency 一定会变成负数。
+
+如果所有 Frequency 都没有变成负数，那么在总 Character 数量相等的情况下，它们最终必然全部为 `0`。
+
+Complexity Analysis
+
+令 \(n\) 为 String 的长度，\(k\) 为不同 Character 的数量。
+
+- Time Complexity: \(O(n)\) — 遍历两个 Strings，每个 Hash Map 操作平均为 \(O(1)\)。
+- Space Complexity: \(O(k)\) — Hash Map 存储不同 Characters 的 Frequency。
+
+由于题目限制只有 26 个 lowercase English letters，\(k \leq 26\)，所以对于本题：
+
+\[ \boxed{\text{Time: }O(n),\quad\text{Space: }O(1)} \]
+
+如果不限制 Character 的种类，Space Complexity 最坏可达到 \(O(n)\)。
+
+Approach 2: Sorting
+
+Core Idea: Anagrams Become Identical After Sorting
+
+两个 Strings 如果包含相同 Characters，而且每个 Character 的 Frequency 也相同，那么将它们排序之后，得到的 Strings 一定完全相同。
+
+Algorithm:
+
+1. 检查两个 Strings 长度是否相同。如果不同，返回 `false`。
+2. Sort both strings in ascending order。
+3. 比较排序后的两个 Strings。
+4. 如果完全相同，返回 `true`；否则返回 `false`。
+
+Example:
+
+```
+s = "anagram"
+t = "nagaram"
+
+After Sorting:
+
+s = "aaagmnr"
+t = "aaagmnr"
+
+s == t → true
+```
+
+Complexity Analysis
+
+- Time Complexity: \(O(n\log n)\) — Sorting 两个 Strings。
+- Space Complexity: 取决于 Sorting Algorithm 和具体实现。创建 String 或 Character Array 的副本通常需要 \(O(n)\) Space。
+
+Complexity Comparison
+
+| Approach     | Time             | Extra Space              |
+| ------------ | ---------------- | ------------------------ |
+| One Hash Map | \(O(n)\) average | \(O(1)\) for 26 letters  |
+| Sorting      | \(O(n\log n)\)   | Implementation-dependent |
+
+Key Takeaway: Hash Map 通过记录 Frequency 来比较两个 Strings，因此不需要对 Characters 排序，时间效率更高。
+
+Further Optimization: Fixed-Size Array
+
+由于本题 Characters 只包含 `a` 到 `z`，还可以使用一个固定大小的 `int[26]` Array 代替 Hash Map。通过 `c - 'a'` 将 Character 映射到 Index `0` 至 `25`，实现同样的 Increment / Decrement 逻辑。
+
+这种实现同样具有 \(O(n)\) Time 和 \(O(1)\) Space，而且通常比 Hash Map 更轻量
+
+### 2.3 Solution
+
+Approach 1: Hash Map (Recommended)
+
+C++
+
+```cpp
+#include <string>
+#include <unordered_map>
+using namespace std;
+
+class Solution {
+public:
+    bool isAnagram(string s, string t) {
+        // Different lengths cannot form anagrams
+        if (s.size() != t.size()) {
+            return false;
+        }
+
+        // Store character frequencies
+        unordered_map<char, int> count;
+
+        // Count characters in s
+        for (char c : s) {
+            count[c]++;
+        }
+
+        // Decrement characters in t
+        for (char c : t) {
+            count[c]--;
+
+            // t contains too many occurrences of c
+            if (count[c] < 0) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+};
+```
+
+C++ Key Methods:
+
+- `unordered_map<char, int>` — 创建以 `char` 为 Key、`int` 为 Value 的 Hash Map。
+- `count[c]++` — 增加 Character 的 Frequency。
+- `count[c]--` — 减少 Character 的 Frequency。
+- `count[c]` — 如果 Key 不存在，`operator[]` 会自动创建该 Key，并将 `int` Value 初始化为 `0`。
+
+Java
+
+```java
+import java.util.HashMap;
+
+class Solution {
+    public boolean isAnagram(String s, String t) {
+        // Different lengths cannot form anagrams
+        if (s.length() != t.length()) {
+            return false;
+        }
+
+        // Store character frequencies
+        HashMap<Character, Integer> count = new HashMap<>();
+
+        // Count characters in s
+        for (char c : s.toCharArray()) {
+            count.put(c, count.getOrDefault(c, 0) + 1);
+        }
+
+        // Decrement characters in t
+        for (char c : t.toCharArray()) {
+            int remaining = count.getOrDefault(c, 0) - 1;
+
+            // t contains too many occurrences of c
+            if (remaining < 0) {
+                return false;
+            }
+
+            count.put(c, remaining);
+        }
+
+        return true;
+    }
+}
+```
+
+Java Key Methods:
+
+- `HashMap<Character, Integer>` — 创建存储 Character Frequency 的 Hash Map。
+- `getOrDefault(c, 0)` — 取得 Character 的 Frequency；如果 Key 不存在，返回 `0`。
+- `put(c, value)` — 插入或更新 Character 对应的 Frequency。
+- `toCharArray()` — 将 String 转换为 `char[]`，方便遍历 Characters。
+
+注意，C++ 的 `unordered_map` 可以直接使用 `count[c]++`，但是 Java 的 `HashMap` 没有对应的 `[]` Operator，因此需要使用 `getOrDefault()` 和 `put()`。
+
+Approach 2: Sorting
+
+C++
+
+```cpp
+#include <string>
+#include <algorithm>
+using namespace std;
+
+class Solution {
+public:
+    bool isAnagram(string s, string t) {
+        // Check if both strings have the same length
+        if (s.size() != t.size()) {
+            return false;
+        }
+
+        // Sort both strings
+        sort(s.begin(), s.end());
+        sort(t.begin(), t.end());
+
+        // Compare sorted strings
+        return s == t;
+    }
+};
+```
+
+Java
+
+```java
+import java.util.Arrays;
+
+class Solution {
+    public boolean isAnagram(String s, String t) {
+        // Check if both strings have the same length
+        if (s.length() != t.length()) {
+            return false;
+        }
+
+        // Convert strings into character arrays
+        char[] sChars = s.toCharArray();
+        char[] tChars = t.toCharArray();
+
+        // Sort both arrays
+        Arrays.sort(sChars);
+        Arrays.sort(tChars);
+
+        // Compare sorted arrays
+        return Arrays.equals(sChars, tChars);
+    }
+}
+```
+
+Java Key Methods:
+
+- `toCharArray()` — 将 String 转换为 Character Array。
+- `Arrays.sort()` — Sort Character Array in ascending order。
+- `Arrays.equals()` — 检查两个 Arrays 是否包含完全相同且顺序一致的 Elements。
+
+---
+
+## 3. Two Sum
+
+### 3.1 Question
+
+Problem Description
+
+Given an integer array `nums` and an integer `target`, return the indices of two numbers whose sum equals `target`.
+
+Examples
+
+**Example 1**
+
+```
+Input:
+nums = [2, 7, 11, 15]
+target = 9
+
+Output: [0, 1]
+
+Explanation:
+nums[0] + nums[1] = 2 + 7 = 9
+```
+
+**Example 2**
+
+```
+Input:
+nums = [2, 1, 5, 3]
+target = 4
+
+Output: [1, 3]
+
+Explanation:
+nums[1] + nums[3] = 1 + 3 = 4
+```
+
+Constraints
+
+- Exactly one valid solution exists.
+- You cannot use the same array element twice.
+- You may return the two indices in any order.
+
+### 3.2 Idea
+
+Approach 1: Brute Force
+
+The simplest solution is to check every possible pair of elements.
+
+For each element `nums[i]`, check all elements that come after it (`nums[j]`) to see whether their sum equals `target`.
+
+Example:
+
+```
+nums = [2, 1, 5, 3]
+target = 4
+
+Check:
+2 + 1 = 3  ✗
+2 + 5 = 7  ✗
+2 + 3 = 5  ✗
+1 + 5 = 6  ✗
+1 + 3 = 4  ✓
+
+Return [1, 3]
+```
+
+We only check elements after the current element because pairs involving earlier elements have already been checked.
+
+Complexity Analysis:
+
+- Time Complexity: \(O(n^2)\) — Nested loops check up to \(n(n-1)/2\) pairs.
+- Space Complexity: \(O(1)\) — No additional data structure is needed.
+
+Approach 2: Hash Map (Optimal)
+
+Instead of checking every possible pair, use a Hash Map to find the required number efficiently.
+
+Key Observation:
+
+For each number `num`, we need another number `complement` such that:
+
+\[ num+complement=target \]
+
+Therefore:
+
+\[ \boxed{complement=target-num} \]
+
+If the `complement` already exists in our Hash Map, we have found the solution.
+
+How the Hash Map works
+
+Store previously visited elements using:
+
+- Key: Number (`nums[i]`)
+- Value: Index (`i`)
+
+For each element:
+
+1. Calculate `complement = target - nums[i]`.
+2. Check whether `complement` exists in the Hash Map.
+3. If it exists, return the stored index and the current index.
+4. Otherwise, insert the current number and its index into the Hash Map.
+
+Why check before inserting?
+
+We must check for the complement before inserting the current number.
+
+Consider:
+
+```
+nums = [2, 1, 5, 3]
+target = 4
+```
+
+When visiting `nums[0] = 2`:
+
+```
+complement = 4 - 2 = 2
+```
+
+If we insert `2` first, the Hash Map will contain `2 → 0`. We might incorrectly use `nums[0]` twice.
+
+By checking before inserting, the Hash Map contains only previously visited elements, guaranteeing that we never reuse the same array element.
+
+Why does one pass work?
+
+Suppose the two numbers forming the solution are at indices `i` and `j`, where `i < j`.
+
+- When visiting `i`, the complement at `j` may not be in the Hash Map yet.
+- We then insert `nums[i]` into the Hash Map.
+- When visiting `j`, `nums[i]` is guaranteed to already exist in the Hash Map.
+- Therefore, we can find the solution without scanning the array twice.
+
+Complexity Analysis:
+
+- Time Complexity: \(O(n)\) — We iterate through the array once. Hash Map lookup and insertion take \(O(1)\) on average.
+- Space Complexity: \(O(n)\) — The Hash Map may store up to \(n\) elements.
+
+Complexity Comparison
+
+| Approach    | Time Complexity  | Space Complexity |
+| ----------- | ---------------- | ---------------- |
+| Brute Force | \(O(n^2)\)       | \(O(1)\)         |
+| Hash Map    | \(O(n)\) average | \(O(n)\)         |
+
+Key Takeaway: Two Sum uses the Complement Lookup technique. Instead of searching through every pair, calculate `target - nums[i]` and use a Hash Map to check whether that complement was previously visited. This reduces the average Time Complexity from \(O(n^2)\) to \(O(n)\), at the cost of \(O(n)\) extra space.
+
+### 3.3 Solution
+
+Approach 1: Brute Force
+
+O(n²) Time · O(1) Space
+
+C++
+
+```cpp
+class Solution {
+public:
+    vector<int> twoSum(vector<int>& nums, int target) {
+        int n = nums.size();
+
+        for (int i = 0; i < n; i++) {
+            for (int j = i + 1; j < n; j++) {
+                if (nums[i] + nums[j] == target) {
+                    return {i, j};
+                }
+            }
+        }
+
+        return {};
+    }
+};
+```
+
+Java
+
+```java
+class Solution {
+    public int[] twoSum(int[] nums, int target) {
+        int n = nums.length;
+
+        for (int i = 0; i < n; i++) {
+            for (int j = i + 1; j < n; j++) {
+                if (nums[i] + nums[j] == target) {
+                    return new int[]{i, j};
+                }
+            }
+        }
+
+        return new int[]{};
+    }
+}
+```
+
+Approach 2: Hash Map (Optimal)
+
+O(n) Average Time
+
+C++ — `unordered_map`
+
+```cpp
+class Solution {
+public:
+    vector<int> twoSum(vector<int>& nums, int target) {
+        // Key: Number, Value: Index
+        unordered_map<int, int> prevMap;
+
+        for (int i = 0; i < nums.size(); i++) {
+            // Calculate the number needed to reach target
+            int complement = target - nums[i];
+
+            // Check if complement was previously visited
+            if (prevMap.find(complement) != prevMap.end()) {
+                return {prevMap[complement], i};
+            }
+
+            // Store current number and its index
+            prevMap[nums[i]] = i;
+        }
+
+        return {};
+    }
+};
+```
+
+Java — `HashMap`
+
+```java
+import java.util.HashMap;
+
+class Solution {
+    public int[] twoSum(int[] nums, int target) {
+        // Key: Number, Value: Index
+        HashMap<Integer, Integer> prevMap = new HashMap<>();
+
+        for (int i = 0; i < nums.length; i++) {
+            // Calculate the number needed to reach target
+            int complement = target - nums[i];
+
+            // Check if complement was previously visited
+            if (prevMap.containsKey(complement)) {
+                return new int[]{prevMap.get(complement), i};
+            }
+
+            // Store current number and its index
+            prevMap.put(nums[i], i);
+        }
+
+        return new int[]{};
+    }
+}
+```
+
+---
+
+## 4. Group Anagrams
+
+### 4.1 Question
+
+Problem Description
+
+Problem: 给定一个 String Array `strs`，将所有互为 Anagram 的 Strings 分组，并返回一个二维 Array。
+
+Anagram（字母异位词）： 两个 Strings 包含完全相同的 Characters，并且每个 Character 出现的次数相同，只是排列顺序可能不同。
+
+Examples
+
+**Example 1**
+
+```
+Input:
+strs = ["eat", "tea", "tan", "ate", "nat", "bat"]
+
+Output:
+[
+    ["eat", "tea", "ate"],
+    ["tan", "nat"],
+    ["bat"]
+]
+```
+
+Explanation:
+
+- `"eat"`, `"tea"`, `"ate"` 包含相同的 Characters，因此属于同一个 Group。
+- `"tan"`, `"nat"` 属于另一个 Group。
+- `"bat"` 没有其他 Anagram，因此单独成为一个 Group。
+
+注意：Groups 之间以及 Group 内部的排列顺序不重要。
+
+Constraints
+
+- `1 <= strs.length <= 10^4`
+- `0 <= strs[i].length <= 100`
+- `strs[i]` 只包含 lowercase English letters（`a` 到 `z`）。
+
+### 4.2 Idea
+
+Approach 1: Sorting + HashMap
+
+核心思想：两个 Strings 如果是 Anagrams，那么 Sorting 后的结果一定相同。
+
+例如：
+
+```
+"eat" → "aet"
+"tea" → "aet"
+"ate" → "aet"
+
+"tan" → "ant"
+"nat" → "ant"
+
+"bat" → "abt"
+```
+
+我们可以使用 HashMap：
+
+- Key: Sorted String
+- Value: `List<String>`，储存属于同一个 Anagram Group 的 Strings。
+
+处理完成后：
+
+```
+HashMap:
+"aet" → ["eat", "tea", "ate"]
+"ant" → ["tan", "nat"]
+"abt" → ["bat"]
+```
+
+最后返回 HashMap 中所有的 Values。
+
+Complexity Analysis
+
+假设：
+
+- `m` = Number of Strings
+- `n` = Average Length of Each String
+
+| Complexity | Result                 | Explanation                           |
+| ---------- | ---------------------- | ------------------------------------- |
+| Time       | \(O(m \cdot n\log n)\) | 每个 String 需要 Sorting，重复 `m` 次 |
+| Space      | \(O(mn)\)              | HashMap 储存 Keys 和 Groups           |
+
+Approach 2: Character Frequency + HashMap (Optimal)
+
+核心思想：两个 Strings 如果是 Anagrams，那么每个 Character 的 Frequency 必须完全相同。
+
+由于题目限制只有 `a` 到 `z`，我们可以使用一个长度为 26 的 Integer Array 来统计 Character Frequency。
+
+Step 1: Count Character Frequencies
+
+例如：
+
+```
+String: "eat"
+
+Character: a b c d e f ... t ... z
+Frequency: 1 0 0 0 1 0 ... 1 ... 0
+```
+
+对于 `"tea"` 和 `"ate"`，我们会获得完全相同的 Frequency Array。
+
+因此，Frequency Array 可以用来识别 Anagrams，而不需要 Sorting。
+
+Step 2: Map Characters to Array Indices
+
+使用：
+
+```
+count[c - 'a']++;
+```
+
+原理是 Character Arithmetic：
+
+```
+'a' - 'a' = 0
+'b' - 'a' = 1
+'c' - 'a' = 2
+...
+'z' - 'a' = 25
+```
+
+因此：
+
+- `count[0]` 储存 `'a'` 的 Frequency。
+- `count[1]` 储存 `'b'` 的 Frequency。
+- `count[25]` 储存 `'z'` 的 Frequency。
+
+Step 3: Use Frequency as HashMap Key
+
+我们需要一个 HashMap：
+
+```
+Key   → Character Frequency
+Value → List of Anagrams
+```
+
+不过，在 C++ 和 Java 中，直接使用 Integer Array 作为 HashMap Key 并不方便：
+
+- C++: `std::array<int, 26>` 没有内置的标准 `std::hash` 实现。
+- Java: `int[]` 默认使用 Object Identity，而不是 Array Contents 来判断 Key 是否相等。
+
+因此，我们可以将 Frequency Array 转换成一个 String Key。
+
+例如：
+
+```
+"eat" → "#1#0#0#0#1 ... #1 ..."
+"tea" → "#1#0#0#0#1 ... #1 ..."
+```
+
+这里使用 `#` 分隔每个 Frequency，避免不同 Frequency Arrays 产生相同的 Key。
+
+Step 4: Group Anagrams
+
+Example Input
+
+```
+["eat", "tea", "tan", "ate", "nat", "bat"]
+```
+
+相同 Character Frequency 的 Strings 会被放进同一个 Group。
+
+Step 5: Return All Groups
+
+HashMap 构建完成后，我们不再需要 Keys。
+
+直接提取所有 Values，并返回二维 List / Vector。
+
+Complexity Analysis
+
+| Complexity | Result    | Explanation                                |
+| ---------- | --------- | ------------------------------------------ |
+| Time       | \(O(mn)\) | 每个 String 只需要遍历一次来统计 Frequency |
+| Space      | \(O(mn)\) | HashMap 储存所有 Strings 的 Groups         |
+
+为什么 Time Complexity 是 \(O(mn)\)？
+
+对于每个 String：
+
+1. 创建长度为 26 的 Frequency Array：\(O(26)=O(1)\)。
+2. 遍历 `n` 个 Characters：\(O(n)\)。
+3. 构建长度固定为 26 项的 Frequency Key：在题目长度限制下为 \(O(1)\)。
+4. 插入 HashMap：Average \(O(1)\) 的 Lookup，加上储存 String 的成本。
+
+对 `m` 个 Strings 重复以上步骤：
+
+\[ T(m,n)=O(m(n+26))=O(mn) \]
+
+这里的 \(O(mn)\) 假设平均 String Length \(n\geq1\)；更一般地也可写作 \(O(m(n+26))\)。
+
+Comparison
+
+| Approach            | Time            | Space     |
+| ------------------- | --------------- | --------- |
+| Sorting + HashMap   | \(O(mn\log n)\) | \(O(mn)\) |
+| Frequency + HashMap | \(O(mn)\)       | \(O(mn)\) |
+
+Frequency Approach 不需要 Sorting，因此更高效。
+
+Key Takeaway: Group Anagrams 的关键不是比较每两个 Strings，而是为每个 String 构建一个相同 Anagrams 共享的 Canonical Key。
+
+- Sorting Approach：使用 Sorted String 作为 Key。
+- Frequency Approach：使用 Character Frequency Signature 作为 Key。
+
+利用 HashMap 将相同 Key 的 Strings 分组，就能避免两两比较，将 Time Complexity 优化到 \(O(mn)\)。
+
+### 4.3 Solution
+
+Approach 1: Sorting + HashMap
+
+C++
+
+```cpp
+class Solution {
+public:
+    vector<vector<string>> groupAnagrams(vector<string>& strs) {
+        // Key: Sorted string
+        // Value: Group of anagrams
+        unordered_map<string, vector<string>> groups;
+
+        for (const string& s : strs) {
+            // Step 1: Create a copy of the original string
+            string key = s;
+
+            // Step 2: Sort the copy
+            sort(key.begin(), key.end());
+
+            // Step 3: Group strings with the same sorted key
+            groups[key].push_back(s);
+        }
+
+        // Step 4: Extract all groups
+        vector<vector<string>> result;
+
+        for (auto& entry : groups) {
+            result.push_back(entry.second);
+        }
+
+        return result;
+    }
+};
+```
+
+Java
+
+```java
+import java.util.*;
+
+class Solution {
+    public List<List<String>> groupAnagrams(String[] strs) {
+        // Key: Sorted string
+        // Value: Group of anagrams
+        Map<String, List<String>> groups = new HashMap<>();
+
+        for (String s : strs) {
+            // Step 1: Convert string to character array
+            char[] chars = s.toCharArray();
+
+            // Step 2: Sort the characters
+            Arrays.sort(chars);
+
+            // Step 3: Convert sorted characters to a string
+            String key = new String(chars);
+
+            // Step 4: Group strings with the same sorted key
+            groups.computeIfAbsent(
+                key, k -> new ArrayList<>()
+            ).add(s);
+        }
+
+        // Step 5: Extract all groups
+        return new ArrayList<>(groups.values());
+    }
+}
+```
+
+> `HashMap.computeIfAbsent()` 的作用是：
+>
+> **如果指定的 key 没有对应的 value，就计算一个新的 value，并把它存入 HashMap。**
+>
+> 如果 key 已经有非 `null` 的 value，就直接返回现有的 value，不会重新计算。
+>
+> ## **1. 基本语法**
+>
+> ```
+> map.computeIfAbsent(key, k -> newValue);
+> ```
+>
+> 它接收两个参数：
+>
+> - `key`：要查找的 key。
+> - `mappingFunction`：如果 key 没有对应的非 `null` value，就执行这个 function 来生成 value。
+>
+> 返回值是现有的 value，或者新计算出来的 value。
+>
+> ## **2. 简单例子**
+>
+> ```
+> Map<String, Integer> map = new HashMap<>();
+> 
+> map.put("Alice", 20);
+> 
+> // Alice 已经存在
+> int a = map.computeIfAbsent("Alice", k -> 100);
+> 
+> // Bob 不存在
+> int b = map.computeIfAbsent("Bob", k -> 100);
+> 
+> System.out.println(a);   // 20
+> System.out.println(b);   // 100
+> System.out.println(map); // {Bob=100, Alice=20}
+> ```
+>
+> 注意：
+>
+> - `"Alice"` 已有 value `20`，所以不会执行 `k -> 100`。
+> - `"Bob"` 不存在，所以执行 `k -> 100`，并将 `100` 存入 HashMap。
+
+Approach 2: Character Frequency + HashMap (Optimal)
+
+C++
+
+```cpp
+class Solution {
+public:
+    vector<vector<string>> groupAnagrams(vector<string>& strs) {
+        // Key: Character frequency signature
+        // Value: Group of anagrams
+        unordered_map<string, vector<string>> groups;
+
+        for (const string& s : strs) {
+            // Step 1: Count character frequencies
+            int count[26] = {0};
+
+            for (char c : s) {
+                count[c - 'a']++;
+            }
+
+            // Step 2: Convert frequency array to a string key
+            string key = "";
+
+            for (int freq : count) {
+                key += "#" + to_string(freq);
+            }
+
+            // Step 3: Group strings with the same key
+            groups[key].push_back(s);
+        }
+
+        // Step 4: Extract all groups
+        vector<vector<string>> result;
+
+        for (auto& entry : groups) {
+            result.push_back(entry.second);
+        }
+
+        return result;
+    }
+};
+```
+
+Important C++ Concepts
+
+```
+unordered_map<string, vector<string>>
+```
+
+- `string`: Key，用来识别 Character Frequency。
+- `vector<string>`: Value，用来储存 Anagram Group。
+- `unordered_map` 基于 Hash Table，Average Lookup 和 Insertion 为 \(O(1)\)。
+
+```
+groups[key].push_back(s);
+```
+
+- 如果 `key` 不存在，`operator[]` 会自动创建一个 Empty `vector<string>`。
+- 如果 `key` 已经存在，直接将 `s` 加入现有 Group。
+
+Java
+
+```java
+import java.util.*;
+
+class Solution {
+    public List<List<String>> groupAnagrams(String[] strs) {
+        // Key: Character frequency signature
+        // Value: Group of anagrams
+        Map<String, List<String>> groups = new HashMap<>();
+
+        for (String s : strs) {
+            // Step 1: Count character frequencies
+            int[] count = new int[26];
+
+            for (char c : s.toCharArray()) {
+                count[c - 'a']++;
+            }
+
+            // Step 2: Convert frequency array to a string key
+            StringBuilder keyBuilder = new StringBuilder();
+
+            for (int freq : count) {
+                keyBuilder.append("#").append(freq);
+            }
+
+            String key = keyBuilder.toString();
+
+            // Step 3: Group strings with the same key
+            groups.computeIfAbsent(
+                key, k -> new ArrayList<>()
+            ).add(s);
+        }
+
+        // Step 4: Extract all groups
+        return new ArrayList<>(groups.values());
+    }
+}
+```
+
+Important Java Concepts
+
+```
+Map<String, List<String>>
+```
+
+- `String`: Key。
+- `List<String>`: Anagram Group。
+- `HashMap`: 基于 Hash Table 的 Key-Value Data Structure。
+
+```
+computeIfAbsent(key, k -> new ArrayList<>())
+```
+
+相当于：
+
+```
+if (!groups.containsKey(key)) {
+    groups.put(key, new ArrayList<>());
+}
+
+groups.get(key).add(s);
+```
+
+这样就可以避免手动检查 Key 是否存在。
+
+Why use `StringBuilder`?
+
+Java 的 `String` 是 Immutable。使用 `StringBuilder` 可以更高效地重复 Append Character Frequencies，最后通过 `toString()` 生成 HashMap Key。
+
+---
+
+## 5. Top K Frequent Elements
+
+### 5.1 Question
+
+Problem Description
+
+给你一个 Integer Array `nums` 和一个整数 `k`。
+
+你需要找出 出现次数最多的 k 个不同元素。
+
+Examples
+
+```
+nums = [1, 1, 1, 2, 2, 3]
+k = 2
+```
+
+首先，计算每个元素出现的次数（Frequency）。
+
+| Element | Frequency |
+| ------- | --------- |
+| 1       | 3         |
+| 2       | 2         |
+| 3       | 1         |
+
+因为 `k = 2`，所以我们需要出现次数最多的两个元素。
+
+Output:
+
+```
+[1, 2]
+```
+
+注意：Output 可以是任何顺序，例如 `[2, 1]` 也正确。
+
+### 5.2 Idea
+
+Approach 1: HashMap + Sorting
+
+最容易想到的方法是：
+
+1. 使用 `HashMap` 计算每个元素的 Frequency。
+2. 根据 Frequency 进行 Descending Sorting。
+3. 取出前 `k` 个元素。
+
+这种方法可以解决问题，但 Sorting 的 Time Complexity 在最坏情况下是 O(n log n)。
+
+问题是：
+
+我们只需要前 `k` 个元素，却把所有不同元素都排序了。
+
+有没有办法避免 Sorting？
+
+Approach 2: HashMap + Max Heap
+
+第二种方法是使用 `Max Heap`。
+
+Max Heap 的特点是：Priority 最大的元素永远在 Heap 的顶部。
+
+这里我们可以把 Frequency 作为 Priority。
+
+例如：
+
+```
+(1, 3)  → Element 1 occurs 3 times
+(2, 2)  → Element 2 occurs 2 times
+(3, 1)  → Element 3 occurs 1 time
+```
+
+如果 `k = 2`：
+
+1. Pop 第一次：得到 `1`。
+2. Pop 第二次：得到 `2`。
+3. 已经得到两个元素，结束。
+
+Time Complexity：
+
+- Count Frequency：O(n)
+- Build Max Heap：O(d)
+- Pop k times：O(k log d)
+
+其中 `d` 是不同元素的数量。
+
+总共：
+
+\[ O(n+k\log d) \]
+
+由于 `d ≤ n`，也可以表示为 `O(n + k log n)`。
+
+这通常比 Sorting 更好，特别是当 `k` 很小的时候。
+
+但是，我们还可以做到 O(n)。
+
+Approach 3: HashMap + Bucket Sort
+
+这是整个讲解最重要的部分。
+
+Step 1: 使用 HashMap 计算 Frequency
+
+还是同一个例子：
+
+```
+nums = [1, 1, 1, 2, 2, 3]
+```
+
+得到：
+
+```
+Element  Frequency
+   1       3
+   2       2
+   3       1
+```
+
+到这里和前两个 Approach 完全一样。
+
+Step 2: 用 Frequency 当作 Index
+
+传统的计数数组，可以使用 Element 作为 Index，Frequency 作为 Value。
+
+例如：
+
+```
+Index:     0   1   2   3
+Frequency: 0   3   2   1
+```
+
+但是这种方法存在问题。
+
+假设输入：
+
+```
+nums = [1, 1, 1, 2, 2, 1000000]
+```
+
+如果使用 Element 作为 Index，就可能需要一个非常大的 Array。
+
+所以我们反过来！
+
+使用 Frequency 作为 Index，使用 List 存储具有该 Frequency 的 Elements。
+
+例如：
+
+```
+Index 1 → [3]
+Index 2 → [2]
+Index 3 → [1]
+```
+
+这代表：
+
+- Element `3` 出现了 1 次。
+- Element `2` 出现了 2 次。
+- Element `1` 出现了 3 次。
+
+Step 3: 建立 Frequency Buckets
+
+因为 `nums.length = 6`，所以创建一个长度为 `7` 的 Array（Index 0 到 6）。
+
+![Screenshot 2026-11-14 at 12.30.03 AM](<./assets/screenshot-2026-11-14-at-12-30-03-am-f001ebd65960.png>)
+
+为什么 Array 长度只需要 `n + 1`？
+
+假设 Array 只有 6 个元素：
+
+```
+[1, 1, 1, 1, 1, 1]
+```
+
+最多也只能出现 6 次。
+
+因此，对于长度为 `n` 的 Array：
+
+\[ 1 \leq Frequency \leq n \]
+
+不管 Element 是 `1`、`100` 还是 `1000000`，Frequency 都不可能超过 `n`。
+
+所以我们的 Bucket Array 大小是固定在 `n + 1`，不会随着 Element 的数值变大。
+
+Step 4: 从右往左寻找 Top K
+
+现在我们已经把元素按照 Frequency 放入不同 Bucket。
+
+既然 Index 越大，代表 Frequency 越高，我们只需要从最后一个 Index 开始往左遍历。
+
+这就是为什么我们完全不需要 Sorting 或 Max Heap。
+
+我们已经知道不同 Frequency 对应的 Element 在哪里，只需要按照 Frequency 从大到小取出即可。
+
+Complexity Analysis
+
+这是理解算法效率最重要的地方。
+
+Time Complexity — O(n)
+
+| Operation                     | Complexity   |
+| ----------------------------- | ------------ |
+| Count Frequency using HashMap | O(n) average |
+| Initialize Buckets            | O(n)         |
+| Group Elements into Buckets   | O(d)         |
+| Traverse Buckets              | O(n + d)     |
+
+这里 `d` 是 Distinct Elements 的数量，而 `d ≤ n`。
+
+你可能会有一个疑问：
+
+为什么遍历 Buckets 使用 Nested Loop，不是 O(n²)？
+
+```
+for (int i = nums.length; i >= 1; i--) {
+    for (int num : buckets.get(i)) {
+        // ...
+    }
+}
+```
+
+关键在于：
+
+- Outer Loop 最多执行 `n` 次。
+- Inner Loop 虽然写在 Outer Loop 里面，但是所有 Bucket 的元素总数最多只有 `n`。
+- 每个不同的 Element 只会被存储在一个 Bucket 中。
+
+因此，Inner Loop 的总执行次数最多是 `n`，而不是每次 Outer Loop 都执行 `n` 次。
+
+所以：
+
+\[ O(n)+O(n)=\boxed{O(n)} \]
+
+Space Complexity — O(n)
+
+我们使用了：
+
+- HashMap：最多存储 `n` 个不同元素。
+- Buckets：`n + 1` 个 List，总共最多存储 `n` 个 Element。
+- Result：长度为 `k`，且 `k ≤ n`。
+
+所以：
+
+\[ \boxed{O(n)} \]
+
+Complexity Comparison
+
+| Approach              | Time Complexity | Space Complexity |
+| --------------------- | --------------- | ---------------- |
+| HashMap + Sorting     | O(n + d log d)  | O(n)             |
+| HashMap + Max Heap    | O(n + k log d)  | O(n)             |
+| HashMap + Bucket Sort | O(n)            | O(n)             |
+
+以上 HashMap 操作按 average-case 计算，d 是不同元素数量。
+
+Key Takeaway
+
+最值得记住的并不是 Java Code，而是这个思考方式：
+
+如果题目要求按照 Frequency 找出元素，不一定需要 Sorting。
+
+你可以考虑：
+
+- 使用 HashMap 计算 Frequency。
+- 使用 Frequency 作为 Bucket Index。
+- 把拥有相同 Frequency 的 Elements 放进同一个 Bucket。
+- 从最高 Frequency 开始寻找答案。
+
+这道题最巧妙的地方是：Frequency 有明确的上限 `n`，即使 Element 的 Value 很大，也不影响 Bucket Array 的大小。
+
+这就是为什么这个方法能够达到 O(n) Time Complexity。
+
+### 5.3 Solution
+
+Approach 3: HashMap + Bucket Sort
+
+下面是完整的 Java Solution。
+
+Java
+
+```java
+import java.util.*;
+
+class Solution {
+    public int[] topKFrequent(int[] nums, int k) {
+
+        // Step 1: Count frequency
+        HashMap<Integer, Integer> map = new HashMap<>();
+
+        for (int num : nums) {
+            map.put(num, map.getOrDefault(num, 0) + 1);
+        }
+
+        // Step 2: Create frequency buckets
+        List<List<Integer>> buckets = new ArrayList<>();
+
+        for (int i = 0; i <= nums.length; i++) {
+            buckets.add(new ArrayList<>());
+        }
+
+        // Step 3: Group elements by frequency
+        for (Map.Entry<Integer, Integer> entry : map.entrySet()) {
+            int num = entry.getKey();
+            int freq = entry.getValue();
+
+            buckets.get(freq).add(num);
+        }
+
+        // Step 4: Collect top k elements
+        int[] result = new int[k];
+        int index = 0;
+
+        for (int i = nums.length; i >= 1; i--) {
+            for (int num : buckets.get(i)) {
+                result[index] = num;
+              	index++;
+
+                if (index == k) {
+                    return result;
+                }
+            }
+        }
+
+        return result;
+    }
+}
+```
+
+Code Explanation
+
+1. Why `getOrDefault(num, 0) + 1`?
+
+```
+map.put(num, map.getOrDefault(num, 0) + 1);
+```
+
+如果 Element 不存在于 HashMap，就使用默认值 `0`，然后加 `1`。
+
+例如连续遇到三次 `1`：
+
+```
+First 1:  0 + 1 = 1
+Second 1: 1 + 1 = 2
+Third 1:  2 + 1 = 3
+```
+
+2. Why use `List<List<Integer>>`?
+
+因为多个 Element 可能拥有相同的 Frequency。
+
+例如：
+
+```
+nums = [1, 1, 2, 2, 3]
+```
+
+此时：
+
+```
+Bucket[1] = [3]
+Bucket[2] = [1, 2]
+```
+
+因此每个 Bucket 必须能够存储多个 Element，而不是只有一个。
+
+3. Why return immediately when `index == k`?
+
+```
+if (index == k) {
+    return result;
+}
+```
+
+因为我们只需要 `k` 个 Element。
+
+一旦找到足够的元素，就可以结束，不需要继续遍历剩下的 Bucket。
+
+---
+
+## 6. Encode and Decode Strings
+
+### 6.1 Question
+
+Problem Description
+
+我们需要实现两个 Functions：
+
+- `encode()`：把一个 List of Strings 转换成一个 String。
+- `decode()`：把这个 String 还原成原本的 List of Strings。
+
+**要求：** `decode()` 的结果必须和原来的 List 完全相同，包括每个 String 的内容、顺序和数量。
+
+Examples
+
+![Screenshot 2026-11-15 at 11.35.45 PM](<./assets/screenshot-2026-11-15-at-11-35-45-pm-dd26090f2cfe.png>)
+
+### 6.2 Idea
+
+这道题不需要复杂的 Algorithm。最重要的是理解 **为什么要使用 String Length 和 Delimiter（`#`）**。
+
+Why Simple Concatenation Fails
+
+假设输入：
+
+```
+["neet", "code"]
+```
+
+最简单的方法是直接连接：
+
+```
+"neetcode"
+```
+
+但问题来了：
+
+当我们执行 `decode()` 时，怎么知道应该在哪里分割？
+
+```
+"neetcode"
+
+Possibility 1: ["neet", "code"]
+Possibility 2: ["nee", "tcode"]
+Possibility 3: ["ne", "etcode"]
+```
+
+我们无法知道原本的 Strings 是什么。
+
+因此，我们需要一种方法来区分不同的 Strings。
+
+Approach 1: Use a Delimiter
+
+我们可以在每个 String 之间加入一个特殊字符，例如 `#`。
+
+```
+["neet", "code"]
+
+        ↓ encode()
+
+"neet#code"
+```
+
+执行 `decode()` 时，只需要使用 `#` 来分割：
+
+```
+"neet#code"
+
+        ↓ split("#")
+
+["neet", "code"]
+```
+
+看起来解决了问题！
+
+但是，**如果原本的 String 就包含** `#` **呢？**
+
+例如：
+
+```
+["neet", "co#de"]
+```
+
+使用相同方法：
+
+```
+"neet#co#de"
+```
+
+执行 `decode()`：
+
+```
+["neet", "co", "de"]
+```
+
+**Wrong!** 原本只有两个 Strings，现在却变成了三个。
+
+所以，不能单纯依靠一个 Delimiter 来区分 Strings，因为输入可以包含任何字符。
+
+Approach 2: String Length + Delimiter
+
+**核心思路：在每个 String 前面储存它的 Length。**
+
+我们使用以下格式：
+
+![Screenshot 2026-11-15 at 11.37.27 PM](<./assets/screenshot-2026-11-15-at-11-37-27-pm-3312d92cdd6b.png>)
+
+为什么这样就能解决问题？
+
+因为 `decode()` 会按照以下规则读取：
+
+1. 先读取 `#` 前面的数字，知道 String Length。
+2. 跳过这个 `#`。
+3. 根据 Length 读取指定数量的字符，而不是寻找下一个 `#`。
+4. 重复以上步骤，直到读取完整个 Encoded String。
+
+例如：
+
+```
+5#co#de
+```
+
+我们知道 Length 是 `5`，所以只需要读取后面五个字符：
+
+```
+c o # d e
+1 2 3 4 5
+```
+
+即使里面包含 `#`，也不会造成问题。
+
+**关键区别：** `#` 只有在 Length 后面才是 Delimiter。String 内部的 `#` 只是普通字符。
+
+How Decoding Works
+
+这是整道题最重要的部分。
+
+我们使用两个 Pointers：
+
+- `i`：指向当前 String 的 Length 起始位置。
+- `j`：用来寻找 Length 后面的 `#`。
+
+假设：
+
+```
+4#neet5#co#de3#you
+```
+
+先来看第一个 String。
+
+![Screenshot 2026-11-15 at 11.43.42 PM](<./assets/screenshot-2026-11-15-at-11-43-42-pm-0dc1586fdd54.png>)
+
+Step 3 — Move i to the Next String
+
+更新 `i = j + 1 + length = 6`。
+
+现在 `i` 指向下一个 String 的 Length：`5`。接着重复同样的过程。
+
+注意：Java 的 `substring(start, end)` 包含 `start`，但不包含 `end`。
+
+Complexity Analysis
+
+设 `N` 是 Encoded String 的总字符数量。
+
+| Function   | Time | Space |
+| ---------- | ---- | ----- |
+| `encode()` | O(N) | O(N)  |
+| `decode()` | O(N) | O(N)  |
+
+原因很简单：
+
+`encode()` 需要处理每一个输入 String，`decode()` 则从左到右读取 Encoded String。两者都只需要线性数量的工作。
+
+Space Complexity 是 O(N)，因为我们需要创建新的 String 或 List 来保存结果。（这里将 Length Prefix 也计入 N。）
+
+### 6.3 Solution
+
+Approach 2: String Length + Delimiter
+
+Java — `encode()`
+
+```java
+public String encode(List<String> strs) {
+    StringBuilder result = new StringBuilder();
+
+    for (String s : strs) {
+        result.append(s.length());
+        result.append("#");
+        result.append(s);
+    }
+
+    return result.toString();
+}
+```
+
+这里我们使用 `StringBuilder`，因为我们需要不断 Append Strings，而不是反复创建新的 String。
+
+Java — `decode()`
+
+```java
+public List<String> decode(String s) {
+    List<String> result = new ArrayList<>();
+
+    int i = 0;
+
+    while (i < s.length()) {
+
+        // Step 1: Find the delimiter
+        int j = i;
+
+        while (s.charAt(j) != '#') {
+            j++;
+        }
+
+        // Step 2: Get the length
+        int length = Integer.parseInt(
+            s.substring(i, j)
+        );
+
+        // Step 3: Extract the string
+        int start = j + 1;
+        int end = start + length;
+
+        String word = s.substring(start, end);
+
+        result.add(word);
+
+        // Step 4: Move to the next string
+        i = end;
+    }
+
+    return result;
+}
+```
+
+为什么 `i = end`？
+
+因为 `end` 正好是当前 String 结束后的位置，也就是下一个 Encoded String 的 Length 开始的位置。
+
+例如：
+
+```
+4#neet5#code
+      ↑
+      i = 6
+```
+
+下一次 Loop 会从 `5` 开始，而不是重新读取 `neet`。
+
+---
+
+## 7. Product of Array Except Self
+
+### 7.1 Question
+
+Problem Description
+
+给定一个 Integer Array `nums`，我们需要创建一个新的 Array `answer`。
+
+对于每个位置 `i`，`answer[i]` 必须等于 **除了** `nums[i]` **之外，所有其他元素相乘的结果**。
+
+Examples
+
+```
+nums = [1, 2, 3, 4]
+```
+
+我们逐个计算：
+
+| Index | Exclude | Calculation | Answer |
+| ----- | ------- | ----------- | ------ |
+| 0     | 1       | 2 × 3 × 4   | 24     |
+| 1     | 2       | 1 × 3 × 4   | 12     |
+| 2     | 3       | 1 × 2 × 4   | 8      |
+| 3     | 4       | 1 × 2 × 3   | 6      |
+
+最终：
+
+```
+answer = [24, 12, 8, 6]
+```
+
+Constraints
+
+1. Time Complexity 必须是 `O(n)`。
+2. 不可以使用 Division Operator `/`。
+3. 进阶要求：使用 `O(1)` Extra Space（不计算 Output Array）。
+
+### 7.2 Idea
+
+Why Not Use Division?
+
+如果可以使用 Division，这道题就非常简单。
+
+我们先计算整个 Array 的乘积：
+
+```
+1 × 2 × 3 × 4 = 24
+```
+
+之后，对于每个元素，只需要用整个 Array 的乘积除以当前元素。
+
+例如：
+
+```
+answer[0] = 24 / 1 = 24
+answer[1] = 24 / 2 = 12
+answer[2] = 24 / 3 = 8
+answer[3] = 24 / 4 = 6
+```
+
+但是题目不允许使用 Division，而且如果 Array 包含 `0`，直接除以当前元素也会出现问题。
+
+所以我们需要另一个方法。
+
+Prefix Product + Postfix Product
+
+这是整道题最重要的概念。
+
+假设我们想计算：
+
+```
+nums = [1, 2, 3, 4]
+              ↑
+         Exclude 3
+```
+
+我们要计算除了 `3` 之外的所有元素。
+
+我们可以把 Array 分成两部分：
+
+也就是说，对于每一个位置：
+
+- **Prefix Product:** 当前位置左边所有元素的乘积。
+- **Postfix Product:** 当前位置右边所有元素的乘积。
+
+因此：
+
+\[ \boxed{answer[i] = Prefix[i] \times Postfix[i]} \]
+
+注意：Prefix 和 Postfix **都不包含当前位置的元素**。
+
+注意一个特殊情况：
+
+如果当前位置左边或者右边没有元素，我们就使用 `1` 作为默认乘积。
+
+为什么是 `1`？
+
+因为 `1` 是 Multiplication 的 Identity Element：
+
+\[ x \times 1 = x \]
+
+因此，乘以 `1` 不会改变结果。
+
+Approach 1: Using Prefix and Postfix Arrays
+
+最容易理解的方法是创建两个额外的 Arrays。
+
+```
+int[] prefix = new int[n];
+int[] postfix = new int[n];
+int[] answer = new int[n];
+```
+
+Step 1: Calculate Prefix Product
+
+```
+nums = [1, 2, 3, 4]
+```
+
+对于每个位置，我们计算它左边所有元素的乘积。
+
+| Index | Left Elements | Prefix Product |
+| ----- | ------------- | -------------- |
+| 0     | None          | 1              |
+| 1     | 1             | 1              |
+| 2     | 1, 2          | 2              |
+| 3     | 1, 2, 3       | 6              |
+
+结果：
+
+```
+prefix = [1, 1, 2, 6]
+```
+
+Step 2: Calculate Postfix Product
+
+相同的做法，但这次计算右边所有元素的乘积。
+
+| Index | Right Elements | Postfix Product |
+| ----- | -------------- | --------------- |
+| 0     | 2, 3, 4        | 24              |
+| 1     | 3, 4           | 12              |
+| 2     | 4              | 4               |
+| 3     | None           | 1               |
+
+结果：
+
+```
+postfix = [24, 12, 4, 1]
+```
+
+Step 3: Multiply Prefix and Postfix
+
+现在直接将两个 Arrays 相同位置的元素相乘。
+
+```
+prefix  = [ 1,  1,  2, 6]
+postfix = [24, 12,  4, 1]
+           ──────────────
+answer  = [24, 12,  8, 6]
+```
+
+这样就完成了！
+
+**Complexity Analysis:**
+
+- Time Complexity: `O(n)`
+- Extra Space Complexity: `O(n)`，因为我们创建了两个额外的 Arrays。
+
+但是我们还能进一步优化 Space Complexity。
+
+Approach 2: O(1) Extra Space
+
+我们发现，其实不需要创建 `prefix[]` 和 `postfix[]`。
+
+因为题目说明：
+
+> The output array does not count as extra space.
+
+因此，我们可以直接利用 `answer[]` 来储存计算结果。
+
+只需要遍历 Array 两次：
+
+1. **First Pass:** 从左到右，计算 Prefix Product，存入 `answer[]`。
+2. **Second Pass:** 从右到左，计算 Postfix Product，再乘上 `answer[]` 已有的 Prefix Product。
+
+Step 1: First Pass — Calculate Prefix Product
+
+首先：
+
+```
+nums = [1, 2, 3, 4]
+
+answer = [0, 0, 0, 0]
+
+prefix = 1
+```
+
+从左到右遍历。
+
+每次都做两件事情：
+
+```
+answer[i] = prefix;
+prefix *= nums[i];
+```
+
+**为什么先储存** `prefix`**，再乘以** `nums[i]`**？**
+
+因为 `answer[i]` 必须是当前元素左边的乘积，**不能包含** `nums[i]` **本身**。
+
+看看每次 Iteration：
+
+| i    | prefix before | answer[i] | prefix after |
+| ---- | ------------- | --------- | ------------ |
+| 0    | 1             | 1         | 1 × 1 = 1    |
+| 1    | 1             | 1         | 1 × 2 = 2    |
+| 2    | 2             | 2         | 2 × 3 = 6    |
+| 3    | 6             | 6         | 6 × 4 = 24   |
+
+最终：
+
+```
+answer = [1, 1, 2, 6]
+```
+
+到这里，我们已经把所有的 Prefix Product 存在 `answer[]` 里面了。
+
+Step 2: Second Pass — Calculate Postfix Product
+
+接下来，从右到左遍历。
+
+首先：
+
+```
+postfix = 1
+```
+
+每次执行：
+
+```
+answer[i] *= postfix;
+postfix *= nums[i];
+```
+
+这里和刚才有一点不同。
+
+我们不可以直接写：
+
+```
+answer[i] = postfix; // Wrong
+```
+
+因为这样会覆盖之前储存的 Prefix Product。
+
+我们要做的是：
+
+\[ answer[i] = Prefix[i] \times Postfix[i] \]
+
+所以使用 `*=`。
+
+### 7.3 Solution
+
+Java — O(1) Extra Space
+
+```java
+class Solution {
+    public int[] productExceptSelf(int[] nums) {
+
+        int n = nums.length;
+        int[] answer = new int[n];
+
+        // First Pass: Prefix Product
+        int prefix = 1;
+
+        for (int i = 0; i < n; i++) {
+            answer[i] = prefix;
+            prefix *= nums[i];
+        }
+
+        // Second Pass: Postfix Product
+        int postfix = 1;
+
+        for (int i = n - 1; i >= 0; i--) {
+            answer[i] *= postfix;
+            postfix *= nums[i];
+        }
+
+        return answer;
+    }
+}
+```
+
+Understanding the Two Important Lines
+
+**First Pass:**
+
+```
+answer[i] = prefix;
+prefix *= nums[i];
+```
+
+- 第一行：将左边所有元素的乘积存进 `answer[i]`。
+- 第二行：把当前元素乘进去，供下一个位置使用。
+
+**Second Pass:**
+
+```
+answer[i] *= postfix;
+postfix *= nums[i];
+```
+
+- 第一行：将之前储存的 Prefix Product 乘以 Postfix Product。
+- 第二行：把当前元素乘进去，供左边下一个位置使用。
+
+重点在于：**两个 Pass 都是先计算当前位置的 Answer，再更新 Running Product。**
+
+否则就可能错误地包含当前元素。
+
+Time and Space Complexity
+
+Time Complexity — O(n)
+
+我们有两个 Loops：
+
+```
+for (int i = 0; i < n; i++)
+```
+
+执行 `n` 次。
+
+```
+for (int i = n - 1; i >= 0; i--)
+```
+
+也执行 `n` 次。
+
+所以：
+
+\[ T(n) = n+n=2n=O(n) \]
+
+Extra Space Complexity — O(1)
+
+我们只使用了两个变量：
+
+```
+int prefix = 1;
+int postfix = 1;
+```
+
+无论 `nums` 有多大，都只需要这两个 Running Product 变量，以及固定数量的其他变量。
+
+虽然创建了：
+
+```
+int[] answer = new int[n];
+```
+
+但根据题目要求，Output Array 不计入 Extra Space。
+
+因此：
+
+- Auxiliary Space: `O(1)`
+- Total Space Including Output: `O(n)`
+
+Summary
+
+这道题最重要的不是背 Code，而是理解以下思路：
+
+**任何一个元素以外的所有元素的乘积，都可以拆成左边的乘积 × 右边的乘积。**
+
+| Concept                | Meaning                                      |
+| ---------------------- | -------------------------------------------- |
+| Prefix Product         | 当前元素左边所有元素的乘积                   |
+| Postfix Product        | 当前元素右边所有元素的乘积                   |
+| First Pass             | 从左到右，将 Prefix Product 存入 `answer[]`  |
+| Second Pass            | 从右到左，将 Postfix Product 乘入 `answer[]` |
+| Time Complexity        | `O(n)`                                       |
+| Extra Space Complexity | `O(1)`                                       |
+
+**你需要记住的核心 Pattern：**
+
+```
+// Left → Right
+answer[i] = prefix;
+prefix *= nums[i];
+
+// Right → Left
+answer[i] *= postfix;
+postfix *= nums[i];
+```
+
+这种技巧叫作 **Prefix/Suffix Product Pattern**，也是 Prefix Sum 思想的一个变体。以后遇到需要计算某个元素左边和右边的信息，而又希望避免重复计算的问题，就可以考虑使用这个 Pattern。
+
+---
+
+## 8. Valid Sudoku
+
+### 8.1 Question
+
+**LeetCode 36**
+
+Problem Description
+
+给你一个 9×9 的 Sudoku Board，你需要判断它目前是否有效（Valid）。
+
+<img src="./assets/screenshot-2026-11-18-at-12-25-09-am-ac7404c61fa2.png" alt="Screenshot 2026-11-18 at 12.25.09 AM" style="zoom:50%;" />
+
+Example Sudoku Board：`.` 表示 Empty Cell。
+
+Sudoku 有三个规则：
+
+1. **Row（行）**：每一行不能出现重复的数字。
+2. **Column（列）**：每一列不能出现重复的数字。
+3. **3×3 Box（九宫格）**：每个 3×3 Box 不能出现重复的数字。
+
+数字必须在 `1–9` 之间。不过题目已经保证输入格式正确，所以不需要额外检查数字范围。
+
+Check the Filled Cells
+
+这道题只需要判断**已经填写的数字有没有违反规则**。
+
+例如：
+
+```
+5  3  .  .  7  .  .  .  .
+```
+
+这一行只有三个数字，没有任何重复。
+
+因此这一行是 Valid 的。
+
+我们不需要把空格填完，也不需要判断 Sudoku 最终能不能成功完成。
+
+**即使某个空格根据 Row 和 Column 推导出互相冲突的数字，只要目前填写的数字没有重复，这道题仍然将它视为 Valid。**
+
+### 8.2 Idea
+
+Using HashSet
+
+我们可以使用 `HashSet` 检查重复数字。
+
+你已经学过 `HashSet`，所以可以利用它的两个特点：
+
+- `contains(value)`：检查数字是否已经存在。
+- `add(value)`：把数字加入 `HashSet`。
+
+这两个操作平均都是 O(1)。
+
+例如，假设我们正在检查：
+
+```
+Row 0: 5  3  .  .  7  .  .  5  .
+```
+
+处理过程：
+
+| Current Value | HashSet Before | Result     |
+| ------------- | -------------- | ---------- |
+| `5`           | `{}`           | Add 5      |
+| `3`           | `{5}`          | Add 3      |
+| `.`           | `{5, 3}`       | Skip       |
+| `7`           | `{5, 3}`       | Add 7      |
+| `5`           | `{5, 3, 7}`    | Duplicate! |
+
+当我们遇到第二个 `5`，就知道这个 Row 是 Invalid，可以立即 `return false`。
+
+但 Sudoku 不只是检查 Row，还必须同时检查 Column 和 3×3 Box。
+
+因此，我们需要三组 HashSet。
+
+Three Groups of HashSets
+
+![Screenshot 2026-11-18 at 12.26.22 AM](<./assets/screenshot-2026-11-18-at-12-26-22-am-bccb5bb5ddea.png>)
+
+每个 HashSet 负责记录一个 Row、Column 或 Box 已经出现过的数字。
+
+例如，处理 Cell `(0, 0)`，里面是数字 `5`。
+
+我们需要把 `5` 加入：
+
+- `rows[0]`：第 0 行。
+- `cols[0]`：第 0 列。
+- `boxes[0]`：左上角第一个 3×3 Box。
+
+当处理下一个 Cell 时，再检查它对应的三个 HashSet。
+
+如果任意一个 HashSet 已经包含当前数字，直接 `return false`。
+
+Finding the 3×3 Box
+
+这是整个解法最关键的部分。
+
+我们知道 Sudoku 有九个 3×3 Boxes。
+
+<img src="./assets/screenshot-2026-11-18-at-12-28-47-am-723321d272d9.png" alt="Screenshot 2026-11-18 at 12.28.47 AM" style="zoom:50%;" />
+
+注意：这里的 Coordinates 是指 **Box 的位置**，不是 Cell 的位置。
+
+现在的问题是：
+
+假设我们正在处理 Cell `(4, 4)`，如何知道它属于哪个 Box？
+
+Understand Integer Division
+
+在 C++ 和 Java 中，两个 `int` 做除法会产生 Integer Division。
+
+```
+0 / 3 = 0
+1 / 3 = 0
+2 / 3 = 0
+
+3 / 3 = 1
+4 / 3 = 1
+5 / 3 = 1
+
+6 / 3 = 2
+7 / 3 = 2
+8 / 3 = 2
+```
+
+观察这个规律：
+
+| Cell Index | Index / 3 | Box Group |
+| ---------- | --------- | --------- |
+| 0, 1, 2    | 0         | First     |
+| 3, 4, 5    | 1         | Second    |
+| 6, 7, 8    | 2         | Third     |
+
+这正好将九行分成三个 Groups！
+
+对于 Column 也是一样。
+
+因此：
+
+\[ \boxed{\text{Box Row} = \text{row} / 3} \]
+
+\[ \boxed{\text{Box Column} = \text{col} / 3} \]
+
+例如：
+
+```
+int row = 4;
+int col = 4;
+
+int boxRow = row / 3; // 1
+int boxCol = col / 3; // 1
+```
+
+因此，Cell `(4, 4)` 属于 Box `(1, 1)`，也就是中间的 3×3 Box。
+
+**为什么这个方法有效？**
+
+因为同一个 3×3 Box 内所有 Cell 的 `row / 3` 和 `col / 3` 结果都相同。
+
+例如：
+
+```
+Cell (3, 3) → Box (1, 1)
+Cell (3, 5) → Box (1, 1)
+Cell (4, 4) → Box (1, 1)
+Cell (5, 5) → Box (1, 1)
+```
+
+这样我们就知道，这些 Cell 必须共用同一个 HashSet 来检测重复数字。
+
+Convert Box Coordinates to One Index
+
+视频使用 `(row / 3, col / 3)` 作为 HashMap Key。
+
+```
+Key                 Value
+Box Coordinates     HashSet
+----------------------------------
+(0, 0)           →  {5, 3, 6}
+(0, 1)           →  {7, 1, 9, 5}
+(0, 2)           →  {6}
+(1, 0)           →  {8, 4, 7}
+(1, 1)           →  {6, 8, 3, 2}
+...
+```
+
+所以：
+
+- **Key**：告诉我们是哪一个 Box。
+- **Value**：保存那个 Box 已经出现的数字（HashSet）。
+
+例如，Cell `(4, 4)` 属于 Box `(1, 1)`，那么我们就利用 Key `(1, 1)` 找到它对应的 HashSet。
+
+但在 C++ 或 Java 中，我们可以进一步把 Box Coordinates 转换成一个整数，方便使用 Array。
+
+公式：
+
+\[ \boxed{\text{boxIndex}=(row/3)\times3+(col/3)} \]
+
+我们想把九个 Box 编号成 `0–8`：
+
+<img src="./assets/screenshot-2026-11-18-at-12-45-39-am-46f358499854.png" alt="Screenshot 2026-11-18 at 12.45.39 AM" style="zoom:50%;" />
+
+观察编号：
+
+```
+Box Row 0:  0   1   2
+Box Row 1:  3   4   5
+Box Row 2:  6   7   8
+```
+
+我们要把二维 Coordinates 转换成一维 Index。
+
+思考一下：
+
+- 如果在 Box Row 0，编号从 `0` 开始。
+- 如果在 Box Row 1，编号从 `3` 开始。
+- 如果在 Box Row 2，编号从 `6` 开始。
+
+所以，**每向下移动一排 Box，编号就增加 3**。
+
+这就是为什么要用：
+
+```
+boxRow * 3
+```
+
+接着，同一排中：
+
+- Box Column 0：不增加。
+- Box Column 1：增加 1。
+- Box Column 2：增加 2。
+
+所以再加上：
+
+```
++ boxCol
+```
+
+组合起来：
+
+```
+int boxIndex = boxRow * 3 + boxCol;
+```
+
+而我们知道：
+
+```
+boxRow = row / 3;
+boxCol = col / 3;
+```
+
+代入就得到：
+
+```
+int boxIndex = (row / 3) * 3 + (col / 3);
+```
+
+例如：
+
+```
+int row = 4;
+int col = 4;
+
+int boxIndex = (row / 3) * 3 + (col / 3);
+// 1 * 3 + 1 = 4
+```
+
+所以我们使用：
+
+```
+boxes[4]
+```
+
+记录这个 Box 出现过的数字。
+
+这个方法和视频中的 `(row / 3, col / 3)` 完全一样，只是使用不同方式表示 Box。
+
+Complete Algorithm
+
+现在，我们已经知道如何检查 Row、Column 和 Box。
+
+整个算法只需要遍历一次 Sudoku Board。
+
+<img src="./assets/screenshot-2026-11-18-at-12-32-06-am-c660c54bd4b3.png" alt="Screenshot 2026-11-18 at 12.32.06 AM" style="zoom:50%;" />
+
+### 8.3 Solution
+
+C++
+
+```c++
+class Solution {
+public:
+    bool isValidSudoku(vector<vector<char>>& board) {
+
+        unordered_set<char> rows[9];
+        unordered_set<char> cols[9];
+        unordered_set<char> boxes[9];
+
+        for (int r = 0; r < 9; r++) {
+            for (int c = 0; c < 9; c++) {
+
+                char num = board[r][c];
+
+                // Skip empty cells
+                if (num == '.') {
+                    continue;
+                }
+
+                // Find the 3x3 box
+                int boxIndex = (r / 3) * 3 + (c / 3);
+
+                // Check duplicates
+                if (rows[r].count(num) ||
+                    cols[c].count(num) ||
+                    boxes[boxIndex].count(num)) {
+
+                    return false;
+                }
+
+                // Record the number
+                rows[r].insert(num);
+                cols[c].insert(num);
+                boxes[boxIndex].insert(num);
+            }
+        }
+
+        return true;
+    }
+};
+```
+
+Java
+
+```java
+class Solution {
+    public boolean isValidSudoku(char[][] board) {
+
+        List<Set<Character>> rows = new ArrayList<>();
+        List<Set<Character>> cols = new ArrayList<>();
+        List<Set<Character>> boxes = new ArrayList<>();
+
+        // Initialize 9 sets for each group
+        for (int i = 0; i < 9; i++) {
+            rows.add(new HashSet<>());
+            cols.add(new HashSet<>());
+            boxes.add(new HashSet<>());
+        }
+
+        for (int r = 0; r < 9; r++) {
+            for (int c = 0; c < 9; c++) {
+
+                char num = board[r][c];
+
+                // Skip empty cells
+                if (num == '.') {
+                    continue;
+                }
+
+                // Find the 3x3 box
+                int boxIndex = (r / 3) * 3 + (c / 3);
+
+                // Check duplicates
+                if (rows.get(r).contains(num) ||
+                    cols.get(c).contains(num) ||
+                    boxes.get(boxIndex).contains(num)) {
+
+                    return false;
+                }
+
+                // Record the number
+                rows.get(r).add(num);
+                cols.get(c).add(num);
+                boxes.get(boxIndex).add(num);
+            }
+        }
+
+        return true;
+    }
+}
+```
+
+Time and Space Complexity
+
+| Complexity | Generalized Analysis | Fixed 9×9 Sudoku |
+| ---------- | -------------------- | ---------------- |
+| Time       | O(N²)                | O(1)             |
+| Space      | O(N²)                | O(1)             |
+
+这里的 `N` 代表 Board 每边的 Cell 数量。
+
+**Time Complexity**
+
+我们遍历整个 Board：
+
+```
+for (int r = 0; r < 9; r++) {
+    for (int c = 0; c < 9; c++) {
+        // O(1) average HashSet operations
+    }
+}
+```
+
+总共最多检查 81 个 Cells。
+
+如果 Board 是 N×N，那么 Time Complexity 就是 O(N²)。
+
+**Space Complexity**
+
+我们创建了三组 HashSets，每组有九个 HashSets。
+
+由于标准 Sudoku 固定为 9×9，每个 Set 最多保存九个不同数字，因此占用的额外空间有固定上限。
+
+所以严格来说，固定 9×9 Sudoku 的 Time 和 Space Complexity 都是 **O(1)**。视频使用 O(N²) 是从 Board 大小可变化的角度分析。
+
+---
+
+## 9. Valid Parentheses
+
+### 9.1 Question
+
+**LeetCode 20**
+
+Problem Description
+
+Valid Parentheses 是一道经典的 Stack（栈）题目，主要考察你是否理解 Last In, First Out (LIFO)。
+
+给定一个 String `s`，其中只包含以下六种括号：
+
+- Opening brackets：`(`、`[`、`{`
+- Closing brackets：`)`、`]`、`}`
+
+判断这个 String 中的括号是否有效（Valid）。
+
+一个 String 必须满足三个条件：
+
+1. 每个 Opening Bracket 都必须有对应的 Closing Bracket。
+2. 括号类型必须匹配，例如 `(` 对应 `)`。
+3. 括号必须按照正确的顺序关闭。
+
+Examples
+
+| Input      | Output  | Explanation           |
+| ---------- | ------- | --------------------- |
+| `"()"`     | `true`  | 正确匹配              |
+| `"()[]{}"` | `true`  | 三组括号都正确匹配    |
+| `"(]"`     | `false` | 括号类型不匹配        |
+| `"([)]"`   | `false` | 括号关闭顺序错误      |
+| `"{[]}"`   | `true`  | 正确的嵌套顺序        |
+| `"((("`    | `false` | 缺少 Closing Brackets |
+
+### 9.2 Idea
+
+为什么使用 Stack？
+
+先观察：
+
+```
+Input: "{[]}"
+```
+
+我们从左往右读取每个 Character。
+
+Stack 的变化过程（Bottom → Top）
+
+<img src="./assets/screenshot-2026-11-19-at-11-31-26-pm-d74d1d119386.png" alt="Screenshot 2026-11-19 at 11.31.26 PM" style="zoom:67%;" />
+
+遇到 Opening Bracket 就 Push；遇到 Closing Bracket 就检查 Stack 顶部，并在匹配后 Pop。
+
+关键是：
+
+当我们遇到 `]` 时，必须先关闭最近打开的 `[`，而不是更早打开的 `{`。
+
+这正好符合 Stack 的 LIFO 特性：
+
+- `push()`：将 Element 放入 Stack 顶部。
+- `peek()`：查看 Stack 顶部的 Element，不删除。
+- `pop()`：移除并返回 Stack 顶部的 Element。
+
+因此，最后打开的括号，必须最先关闭。
+
+### 9.3 Solution
+
+Java
+
+Java 中推荐使用 `ArrayDeque` 来实现 Stack。
+
+```java
+import java.util.ArrayDeque;
+import java.util.Deque;
+
+class Solution {
+    public boolean isValid(String s) {
+        Deque<Character> stack = new ArrayDeque<>();
+
+        for (char c : s.toCharArray()) {
+
+            // Opening bracket
+            if (c == '(' || c == '[' || c == '{') {
+                stack.push(c);
+            }
+            // Closing bracket
+            else {
+                if (stack.isEmpty()) {
+                    return false;
+                }
+
+                char top = stack.pop();
+
+                if (c == ')' && top != '(' ||
+                    c == ']' && top != '[' ||
+                    c == '}' && top != '{') {
+                    return false;
+                }
+            }
+        }
+
+        return stack.isEmpty();
+    }
+}
+```
+
+Java Deque Notes
+
+> 你之前学过的 Java Collection Framework 中，主要有：
+>
+> - `List`：`ArrayList`、`LinkedList`、`Vector`
+> - `Set`：`HashSet`、`LinkedHashSet`、`TreeSet`
+>
+> 其实，`Deque` 和 `ArrayDeque` 也是 Java Collection Framework 的一部分
+>
+> **什么是 Deque？**
+>
+> `Deque` = Double-Ended Queue（双端队列）。
+>
+> 它是一个 Interface，继承自 `Queue`，而 `Queue` 继承自 `Collection`。
+>
+> ```
+>        Collection (Interface)
+>              |
+>          Queue (Interface)
+>              |
+>          Deque (Interface)
+>              |
+>        ArrayDeque (Class)
+> ```
+>
+> 普通 `Queue` 通常在一端添加元素，在另一端删除元素。
+>
+> - `Deque` Interface 提供 Stack 和 Queue 的操作。
+> - `Queue` Interface 只暴露 Queue 的操作，不提供 `push()` 和 `pop()`
+>
+> 但 `Deque` 可以在两端添加和删除元素。
+>
+> ![Screenshot 2026-11-19 at 11.59.06 PM](<./assets/screenshot-2026-11-19-at-11-59-06-pm-70cb0d3c3812.png>)
+>
+> **什么是 ArrayDeque？**
+>
+> `ArrayDeque` 是实现 `Deque` Interface 的 Class。
+>
+> 它内部使用可扩容的 Array 来存储元素。
+>
+> ```
+> Deque<Integer> deque = new ArrayDeque<>();
+> ```
+>
+> 一样的概念：
+>
+> | Interface | Implementation Class |
+> | --------- | -------------------- |
+> | `List`    | `ArrayList`          |
+> | `Set`     | `HashSet`            |
+> | `Deque`   | `ArrayDeque`         |
+>
+> 另外，你学过的 `LinkedList` 其实也实现了 `Deque`！
+>
+> `ArrayDeque` can act as both a Stack (LIFO) and a Queue (FIFO). 因为 `ArrayDeque` 实现了 `Deque` Interface（Double-Ended Queue），允许我们从两端添加和删除元素。
+>
+> |                | Stack (LIFO) | Queue (FIFO) |
+> | -------------- | ------------ | ------------ |
+> | Add            | `push()`     | `offer()`    |
+> | Remove         | `pop()`      | `poll()`     |
+> | View next      | `peek()`     | `peek()`     |
+> | Implementation | `ArrayDeque` | `ArrayDeque` |
+>
+> **使用 LinkedList 实现 Deque**
+>
+> 因为 `LinkedList` 也实现了 `Deque`，Valid Parentheses 的代码可以这样写：
+>
+> ```
+> Deque<Character> stack = new LinkedList<>();
+> ```
+>
+> 其他代码完全不需要改变。
+>
+> Java 还有一个专门叫 `Stack` 的 Class：
+>
+> ```
+> Stack<Character> stack = new Stack<>();
+> ```
+>
+> 它继承自你学过的 `Vector`，属于比较旧的 Java API。现代 Java 通常推荐使用 `ArrayDeque` 实现 Stack。
+
+Time and Space Complexity
+
+设 `n = s.length()`。
+
+| Complexity | Result | Reason                                             |
+| ---------- | ------ | -------------------------------------------------- |
+| Time       | O(n)   | 最多遍历 `n` 个 Characters，每次 Stack 操作是 O(1) |
+| Space      | O(n)   | 最坏情况下所有 Characters 都是 Opening Brackets    |
+
+核心总结： 遇到 Opening Bracket 就 `push()`；遇到 Closing Bracket 就检查并 `pop()`；最后确认 `stack.isEmpty()`。这就是 Valid Parentheses 最重要的解题思路。
+
+---
+
+## 10. Min Stack
+
+### 10.1 Question
+
+**LeetCode 155**
+
+Problem Description
+
+这道题主要考察 Stack（栈） 和如何利用额外的空间，让我们能够在 O(1) time 内找到 Stack 中的最小值。
+
+设计一个 `MinStack` class，支持以下 4 个操作：
+
+| Method          | 功能                        |
+| --------------- | --------------------------- |
+| `push(int val)` | 把元素放入 Stack            |
+| `pop()`         | 删除 Stack 顶部元素         |
+| `top()`         | 返回 Stack 顶部元素         |
+| `getMin()`      | 返回当前 Stack 中最小的元素 |
+
+重点：所有操作都必须在 O(1) time 内完成。
+
+Examples
+
+```
+MinStack minStack = new MinStack();
+
+minStack.push(-2);
+minStack.push(0);
+minStack.push(-3);
+
+minStack.getMin(); // -3
+
+minStack.pop();
+
+minStack.top();    // 0
+minStack.getMin(); // -2
+```
+
+### 10.2 Idea
+
+为什么普通 Stack 不够？
+
+假设我们有以下 Stack：
+
+![Screenshot 2026-11-21 at 12.14.55 AM](<./assets/screenshot-2026-11-21-at-12-14-55-am-f60d42cac6ae.png>)
+
+普通 Stack 能够直接访问 Top，但不能直接知道最小值。
+
+如果我们每次调用 `getMin()` 时，都遍历整个 Stack 寻找最小值：
+
+- `getMin()` → O(n)
+- 题目要求 → O(1)
+
+所以不能使用这种方法。
+
+保存一个 `min` variable
+
+例如：
+
+```
+int min = Integer.MAX_VALUE;
+```
+
+每次 `push()` 时更新 `min`，似乎可以解决问题。
+
+但是，如果最小值被 `pop()` 删除呢？
+
+```
+push(5)   → min = 5
+push(3)   → min = 3
+push(1)   → min = 1
+
+pop()     → 删除 1
+
+现在 min 应该恢复成 3！
+```
+
+问题是：我们不知道之前的最小值是多少。
+
+这就是这道题的关键。
+
+Two Stacks
+
+我们可以使用两个 Stack：
+
+1. `stack`：存储实际元素。
+2. `minStack`：存储每个位置对应的最小值。
+
+核心思想：每当我们 `push()` 一个元素，也在 `minStack` 中保存当前的最小值。
+
+### 10.3 Solution
+
+Java
+
+```java
+import java.util.ArrayDeque;
+import java.util.Deque;
+
+class MinStack {
+
+    private Deque<Integer> stack;
+    private Deque<Integer> minStack;
+
+    public MinStack() {
+        stack = new ArrayDeque<>();
+        minStack = new ArrayDeque<>();
+    }
+
+    public void push(int val) {
+        stack.push(val);
+
+        if (minStack.isEmpty()) {
+            minStack.push(val);
+        } else {
+            int min = Math.min(val, minStack.peek());
+            minStack.push(min);
+        }
+    }
+
+    public void pop() {
+        stack.pop();
+        minStack.pop();
+    }
+
+    public int top() {
+        return stack.peek();
+    }
+
+    public int getMin() {
+        return minStack.peek();
+    }
+}
+```
+
+`push()` Walkthrough
+
+```
+int min = Math.min(val, minStack.peek());
+minStack.push(min);
+```
+
+假设：
+
+```
+stack:     [5, 3, 7]
+minStack:  [5, 3, 3]
+```
+
+现在执行：
+
+```
+push(4);
+```
+
+那么：
+
+```
+Math.min(4, 3); // 3
+```
+
+所以变成：
+
+```
+stack:     [5, 3, 7, 4]
+minStack:  [5, 3, 3, 3]
+```
+
+即使新加入的元素是 `4`，我们还是保存 `3`，因为目前最小值仍然是 `3`。
+
+而 `getMin()` 只需执行：
+
+```
+return minStack.peek();
+```
+
+不需要遍历。
+
+Time and Space Complexity
+
+| Operation  | Time Complexity |
+| ---------- | --------------- |
+| `push()`   | O(1)            |
+| `pop()`    | O(1)            |
+| `top()`    | O(1)            |
+| `getMin()` | O(1)            |
+
+Space Complexity: O(n)
+
+因为使用两个 Stack，每个 Stack 最多存储 n 个元素。
+
+Summary
+
+这道题真正想让你学到的是：
+
+利用额外的 Data Structure，保存过去的信息，避免每次重新计算。
+
+普通 Stack 只能知道最顶部的元素；通过增加 `minStack`，我们也能在 O(1) 内知道当前的最小值。
+
+最关键的是：`minStack` 会随着 `stack` 一起 `push()` 和 `pop()`，所以当最小值被删除时，之前的最小值可以自动恢复。
+
+这种做法也可以理解为一种 Space-Time Tradeoff：使用 O(n) 的额外空间，换取 O(1) 的查询时间。
+
+---
+
+## 11. Evaluate Reverse Polish Notation
+
+### 11.1 Question
+
+Problem Description
+
+给你一个 String array `tokens`，每个 token 是数字或 Operator。计算这个 Reverse Polish Notation (RPN) 表达式并返回结果。整数除法向 0 截断。
+
+什么是 Reverse Polish Notation (RPN)？
+
+我们平时写的数学表达式称为 **Infix Notation（中缀表达式）**。
+
+例如：
+
+```
+2 + 3
+```
+
+Operator `+` 放在两个数字的中间。
+
+但在 **Reverse Polish Notation（逆波兰表达式）** 中，Operator 放在两个数字的后面。
+
+```
+2 3 +
+```
+
+它的意思仍然是：
+
+```
+2 + 3 = 5
+```
+
+看几个例子：
+
+| Infix Notation | Reverse Polish Notation |
+| -------------- | ----------------------- |
+| `2 + 3`        | `2 3 +`                 |
+| `5 - 2`        | `5 2 -`                 |
+| `4 * 3`        | `4 3 *`                 |
+| `(2 + 3) * 4`  | `2 3 + 4 *`             |
+| `2 + (3 * 4)`  | `2 3 4 * +`             |
+
+注意最后两个例子。
+
+RPN 不需要括号，因为 **Operator 的位置已经决定了运算顺序**。
+
+### 11.2 Idea
+
+这道题主要考察 **Stack（栈）**。它的核心思想其实很简单：
+
+**遇到数字就放进 Stack，遇到 Operator 就从 Stack 取出两个数字进行计算，再把结果放回 Stack。**
+
+我们从基本概念开始。
+
+如何使用 Stack 解决？
+
+我们使用 `Stack<Integer>` 来存储数字。
+
+遍历 `tokens` 中的每个 String：
+
+1. 如果是数字，将它 `push()` 进入 Stack。
+2. 如果是 Operator，从 Stack `pop()` 两个数字。
+3. 根据 Operator 计算结果。
+4. 把计算结果重新 `push()` 进入 Stack。
+
+遍历结束后，Stack 中唯一剩下的数字就是答案。
+
+### 11.3 Solution
+
+Java
+
+```java
+class Solution {
+    public int evalRPN(String[] tokens) {
+        Stack<Integer> stack = new Stack<>();
+
+        for (String token : tokens) {
+            switch (token) {
+                case "+":
+                    int b = stack.pop();
+                    int a = stack.pop();
+                    stack.push(a + b);
+                    break;
+
+                case "-":
+                    b = stack.pop();
+                    a = stack.pop();
+                    stack.push(a - b);
+                    break;
+
+                case "*":
+                    b = stack.pop();
+                    a = stack.pop();
+                    stack.push(a * b);
+                    break;
+
+                case "/":
+                    b = stack.pop();
+                    a = stack.pop();
+                    stack.push(a / b);
+                    break;
+
+                default:
+                    stack.push(Integer.parseInt(token));
+            }
+        }
+
+        return stack.pop();
+    }
+}
+```
+
+这里的 `Integer.parseInt(token)` 是把 String 转换成 Integer。
+
+例如：
+
+```
+Integer.parseInt("123");  // 123
+Integer.parseInt("-11");  // -11
+```
+
+因此即使 token 是负数，也可以正常处理。
+
+为什么 Pop 的顺序非常重要？
+
+这是这道题最容易犯错的地方。
+
+假设：
+
+```
+tokens = ["10", "3", "-"];
+```
+
+我们先：
+
+```
+stack.push(10);
+stack.push(3);
+```
+
+Stack：
+
+**3** ← Top
+
+**10** ← Bottom
+
+当遇到 `-` 时：
+
+```
+int b = stack.pop(); // 3
+int a = stack.pop(); // 10
+
+stack.push(a - b);   // 10 - 3 = 7
+```
+
+**第一次** `pop()` **得到的是右边的 Operand，第二次** `pop()` **得到的是左边的 Operand。**
+
+因为 Stack 是 **LIFO (Last In, First Out)**。
+
+对于 `+` 和 `*`，交换顺序不影响结果。
+
+但对于 `-` 和 `/`，交换顺序会导致答案错误。
+
+例如：
+
+```
+10 - 3 = 7
+3 - 10 = -7
+```
+
+Division 为什么说 Truncates Toward Zero？
+
+题目要求：
+
+> The division between two integers always truncates toward zero.
+
+意思是整数相除时，直接去掉小数部分，结果向 `0` 靠近。
+
+例如：
+
+| Expression | Result |
+| ---------- | ------ |
+| `7 / 2`    | `3`    |
+| `-7 / 2`   | `-3`   |
+| `7 / -2`   | `-3`   |
+| `-7 / -2`  | `3`    |
+
+在 Java 中：
+
+```
+int a = -7;
+int b = 2;
+
+System.out.println(a / b); // -3
+```
+
+因此直接使用 Java 的整数除法 `/` 就满足题目的要求。
+
+Time and Space Complexity
+
+假设 `n` 是 `tokens.length`。
+
+| Complexity | Result   | Explanation                    |
+| ---------- | -------- | ------------------------------ |
+| Time       | **O(n)** | 每个 token 只处理一次          |
+| Space      | **O(n)** | Stack 最多需要存储 O(n) 个数字 |
+
+总结
+
+这道题是典型的 Stack 应用。
+
+你只需要记住：
+
+- **Number → Push**
+- **Operator → Pop twice → Calculate → Push result**
+- **End → Return remaining value**
+
+特别注意 `a` 和 `b` 的顺序：
+
+```
+int b = stack.pop(); // Right operand
+int a = stack.pop(); // Left operand
+```
+
+还有一个值得理解的地方：为什么 RPN 特别适合使用 Stack？
+
+因为 **每个 Operator 都直接作用于它前面最近的两个尚未被运算消耗的值**。Stack 的 LIFO 特性刚好符合这个需求，所以不需要处理括号或 Operator Precedence（运算优先级）。
+
+---
+
+## 12. Daily Temperatures
+
+### 12.1 Question
+
+Problem Description
+
+给你一个 `temperatures` array，每个元素代表当天的温度。
+
+你需要返回一个 `answer` array，其中：
+
+- `answer[i]` 表示从第 `i` 天开始，需要等待多少天，才会遇到**比当天更高的温度**。
+- 如果未来没有更高温度，就返回 `0`。
+
+例如：
+
+```
+int[] temperatures = {73, 74, 75, 71, 69, 72, 76, 73};
+```
+
+![Screenshot 2026-11-22 at 11.25.21 PM](<./assets/screenshot-2026-11-22-at-11-25-21-pm-fb62af893869.png>)
+
+例如：
+
+- Day 0：73° → Day 1 是 74°，等待 `1` 天。
+- Day 2：75° → Day 6 才出现 76°，等待 `6 - 2 = 4` 天。
+- Day 3：71° → Day 5 是 72°，等待 `5 - 3 = 2` 天。
+- Day 6：76° → 后面没有更高温度，返回 `0`。
+
+最终答案：
+
+```
+[1, 1, 4, 2, 1, 1, 0, 0]
+```
+
+### 12.2 Idea
+
+这道 **LeetCode 739. Daily Temperatures** 是一道经典的 **Monotonic Stack（单调栈）** 题目。
+
+它和你之前做的 `Valid Parentheses`、`Min Stack` 一样会使用 Stack，但这次我们会用 Stack 来找出 **下一个温度更高的日子**。
+
+最简单的解法：Brute Force
+
+最容易理解的方法就是使用两个 `for` loops。
+
+对于每一天，往后寻找第一个更高温度。
+
+这种方法正确，但是 Time Complexity 是 **O(n²)**，因为每一天可能都需要检查之后的很多天。
+
+我们可以使用 Stack 优化到 **O(n)**。
+
+最佳解法：Monotonic Stack
+
+什么是 Monotonic Stack？
+
+Monotonic Stack 并不是 Java 的新 Data Structure，而是**使用普通 Stack，并且让里面的元素保持某种顺序**的一种技巧。
+
+例如：
+
+- Monotonic Increasing Stack：元素从底到顶保持递增顺序。
+- Monotonic Decreasing Stack：元素从底到顶保持递减顺序。
+
+这道题使用的是 **Monotonic Decreasing Stack（单调递减栈）**，温度从 Stack 底部到顶部保持非递增顺序。
+
+**关键：Stack 存储的是** `index`**，不是温度本身。**
+
+为什么？因为我们不仅需要比较温度，还需要计算等待天数：
+
+```
+answer[previousDay] = currentDay - previousDay;
+```
+
+### 12.3 Solution
+
+Brute Force — Java
+
+```java
+class Solution {
+    public int[] dailyTemperatures(int[] temperatures) {
+        int n = temperatures.length;
+        int[] answer = new int[n];
+
+        for (int i = 0; i < n; i++) {
+            for (int j = i + 1; j < n; j++) {
+                if (temperatures[j] > temperatures[i]) {
+                    answer[i] = j - i;
+                    break;
+                }
+            }
+        }
+
+        return answer;
+    }
+}
+```
+
+Monotonic Stack — Java
+
+```java
+class Solution {
+    public int[] dailyTemperatures(int[] temperatures) {
+        int n = temperatures.length;
+        int[] answer = new int[n];
+
+        Deque<Integer> stack = new ArrayDeque<>();
+
+        for (int i = 0; i < n; i++) {
+
+            while (!stack.isEmpty() &&
+                   temperatures[i] > temperatures[stack.peek()]) {
+
+                int previousDay = stack.pop();
+                answer[previousDay] = i - previousDay;
+            }
+
+            stack.push(i);
+        }
+
+        return answer;
+    }
+}
+```
+
+这里使用你之前学过的 `Deque` 和 `ArrayDeque` 来实现 Stack。
+
+- `stack.push(i)`：把当天的 index 放进 Stack。
+- `stack.peek()`：查看 Stack 顶部的 index。
+- `stack.pop()`：取出并删除 Stack 顶部的 index。
+
+为什么这个解法是 O(n)？
+
+你可能会想：
+
+> 这里有一个 `for` loop，里面又有一个 `while` loop，不应该是 O(n²) 吗？
+
+不一定。
+
+因为每一个 index：
+
+- 最多被 `push()` 一次。
+- 最多被 `pop()` 一次。
+
+即使 `while` loop 在某一天执行多次，所有日期加起来最多也只有 `n` 次 pop。
+
+因此：
+
+| Complexity | 结果     | 原因                             |
+| ---------- | -------- | -------------------------------- |
+| Time       | **O(n)** | 每个 index 最多 push 和 pop 一次 |
+| Space      | **O(n)** | Stack 最多存储 n 个 index        |
+
+记住这道题的核心
+
+**Monotonic Stack 的作用，就是保存那些还没有找到答案的日期。**
+
+当遇到新的温度时：
+
+- 比 Stack 顶部的温度高 → 找到答案，pop 并计算等待天数。
+- 不比 Stack 顶部的温度高 → 暂时无法解决，push 当前 index。
+- 遍历结束仍在 Stack 中 → 没有未来更高温度，`answer` 保持 `0`。
+
+尤其记住这个条件：
+
+```
+while (!stack.isEmpty() &&
+       temperatures[i] > temperatures[stack.peek()])
+```
+
+这里的意思是：**只要今天的温度比 Stack 顶部代表的那一天更高，就不断解决之前等待的日期。**
+
+这就是 Monotonic Stack 在这道题的核心思想。
+
+---
+
+## 13. Car Fleet
+
+### 13.1 Question
+
+**LeetCode 853**
+
+假设有一条公路，5 辆车都朝着同一个终点行驶。
+
+- `target`：终点的位置。
+- `position[i]`：第 `i` 辆车的起始位置。
+- `speed[i]`：第 `i` 辆车的速度。
+
+题目有两个重要规则：
+
+1. **汽车不能超车。** 如果后面的快车追上前面的慢车，它必须减速，跟着前面的车一起行驶。
+2. **追上后形成 Car Fleet。** 多辆车组成一个车队，整个车队以最慢的车速前进。
+
+我们的任务是计算：最终有多少个 Car Fleet 到达终点？
+
+Example 1
+
+```
+target = 12;
+
+position = [10, 8, 0, 5, 3];
+speed    = [ 2, 4, 1, 1, 3];
+```
+
+先按照 `position` 从小到大排序，方便理解车辆的排列。
+
+![Screenshot 2026-11-23 at 11.34.21 PM](<./assets/screenshot-2026-11-23-at-11-34-21-pm-e636e1b71384.png>)
+
+第一步：计算每辆车到达终点所需的时间
+
+公式：
+
+\[ Time = \frac{target-position}{speed} \]
+
+| Position | Speed | Time              |
+| -------- | ----- | ----------------- |
+| 10       | 2     | (12 − 10) / 2 = 1 |
+| 8        | 4     | (12 − 8) / 4 = 1  |
+| 5        | 1     | (12 − 5) / 1 = 7  |
+| 3        | 3     | (12 − 3) / 3 = 3  |
+| 0        | 1     | (12 − 0) / 1 = 12 |
+
+注意，这些时间是假设每辆车都不受其他汽车影响时计算出来的。
+
+第二步：判断哪些车会形成 Fleet
+
+Fleet 1
+
+**Position 10 和 8**
+
+前面的车需要 1 小时，后面的车也需要 1 小时。两辆车恰好在终点相遇，因此形成一个 Fleet。
+
+Fleet 2
+
+**Position 5 和 3**
+
+前面的车需要 7 小时，后面的车只需要 3 小时。
+
+后面的车更快，因此会在终点之前追上前面的车，形成 Fleet。之后两辆车以 speed = 1 行驶。
+
+Fleet 3
+
+**Position 0**
+
+需要 12 小时才能到达终点，无法追上前面的 Fleet，因此单独形成一个 Fleet。
+
+所以答案是：
+
+```
+Output: 3
+```
+
+### 13.2 Idea
+
+这道题是 **Stack + Sorting** 的经典题目。虽然属于 Stack 类型，但实际上只用一个变量就能解决。
+
+核心思路是：**按照汽车距离终点的远近排序，再判断后面的车能不能追上前面的车。**
+
+解题思路：Sorting + Stack
+
+最重要的技巧是：
+
+**从最接近终点的汽车开始，往后检查。**
+
+为什么？
+
+因为只有后面的车可能追上前面的车，而前面的车不可能倒退去追后面的车。
+
+因此，我们先按照 `position` 从大到小排序。
+
+排序之后：
+
+```
+Position: 10   8   5   3   0
+Time:      1   1   7   3  12
+```
+
+接下来判断：
+
+- 如果后面的车 `time <=` 前面 Fleet 的到达时间，说明它能够追上前面的 Fleet。
+- 如果后面的车 `time >` 前面 Fleet 的到达时间，说明它追不上，必须创建一个新 Fleet。
+
+### 13.3 Solution
+
+Java — Sorting + 一个变量
+
+先看最容易理解的版本：**Sorting + 一个变量**。
+
+```java
+import java.util.Arrays;
+
+class Solution {
+    public int carFleet(int target, int[] position, int[] speed) {
+        int n = position.length;
+
+        // cars[i][0] = position
+        // cars[i][1] = speed
+        int[][] cars = new int[n][2];
+
+        for (int i = 0; i < n; i++) {
+            cars[i][0] = position[i];
+            cars[i][1] = speed[i];
+        }
+
+        // Sort by position in descending order
+        Arrays.sort(cars, (a, b) ->
+            Integer.compare(b[0], a[0])
+        );
+
+        int fleets = 0;
+        double maxTime = 0;
+
+        for (int[] car : cars) {
+            double time = (double) (target - car[0]) / car[1];
+
+            if (time > maxTime) {
+                fleets++;
+                maxTime = time;
+            }
+        }
+
+        return fleets;
+    }
+}
+```
+
+解释关键代码
+
+**1. 为什么要创建** `int[][] cars`**？**
+
+因为 `position[i]` 和 `speed[i]` 代表同一辆车。
+
+我们必须把它们放在一起排序，否则会出现 Position 和 Speed 不匹配的问题。
+
+```
+cars = {
+    {10, 2},
+    { 8, 4},
+    { 0, 1},
+    { 5, 1},
+    { 3, 3}
+};
+```
+
+**2. 为什么排序要使用** `b[0]` **和** `a[0]`**？**
+
+```
+Arrays.sort(cars, (a, b) ->
+    Integer.compare(b[0], a[0])
+);
+```
+
+因为 `a[0]` 和 `b[0]` 是汽车的 Position。比较 `b[0]` 和 `a[0]` 可以按照 Position 降序排列。
+
+`Integer.compare(b[0], a[0])` 和 `b[0] - a[0]` 通常效果一样，但 `Integer.compare()` **更安全**。
+
+**Integer Overflow**
+
+例如：
+
+```
+int a = Integer.MIN_VALUE;
+int b = Integer.MAX_VALUE;
+
+System.out.println(b - a);                // -1 (Overflow!)
+System.out.println(Integer.compare(b,a)); // 1
+```
+
+数学上 `b - a` 应该是正数，但因为超过 `int` 的范围，发生 Overflow，导致结果错误。
+
+所以在实际开发中，推荐：
+
+```
+// Ascending Order
+Arrays.sort(cars, (a, b) -> Integer.compare(a[0], b[0]));
+
+// Descending Order
+Arrays.sort(cars, (a, b) -> Integer.compare(b[0], a[0]));
+```
+
+**3. 为什么** `time > maxTime` **才增加 Fleet？**
+
+```
+if (time > maxTime) {
+    fleets++;
+    maxTime = time;
+}
+```
+
+这里的 `maxTime` 代表目前前方 Fleet 中最大的到达时间。
+
+如果当前汽车的 `time <= maxTime`，说明当前汽车可以在终点前或终点处追上前面的 Fleet，不需要新建 Fleet。
+
+相反，`time > maxTime` 说明它到达得更晚，无法追上，因此 `fleets++`。
+
+注意必须使用 `double`，避免 Java 的整数除法截断小数。
+
+Java — Stack 版本
+
+这道题在 LeetCode 被归类为 Stack，因为我们也可以用 Stack 保存每个 Fleet 的到达时间。
+
+```java
+import java.util.*;
+
+class Solution {
+    public int carFleet(int target, int[] position, int[] speed) {
+        int n = position.length;
+        int[][] cars = new int[n][2];
+
+        for (int i = 0; i < n; i++) {
+            cars[i][0] = position[i];
+            cars[i][1] = speed[i];
+        }
+
+        Arrays.sort(cars, (a, b) ->
+            Integer.compare(b[0], a[0])
+        );
+
+        Deque<Double> stack = new ArrayDeque<>();
+
+        for (int[] car : cars) {
+            double time = (double) (target - car[0]) / car[1];
+
+            if (stack.isEmpty() || time > stack.peek()) {
+                stack.push(time);
+            }
+        }
+
+        return stack.size();
+    }
+}
+```
+
+这里：
+
+- `stack.peek()`：取得最靠后的已形成 Fleet 的到达时间。
+- `stack.push(time)`：创建新的 Fleet，并存入它的到达时间。
+- 不符合条件就不 Push，表示当前汽车加入前面的 Fleet。
+
+因为 Stack 里的 Fleet 到达时间严格递增，实际上只需要保存最新的 `maxTime`，所以前一个版本更节省空间。
+
+Time and Space Complexity
+
+|             | 使用变量   | 使用 Stack |
+| ----------- | ---------- | ---------- |
+| Time        | O(n log n) | O(n log n) |
+| Extra Space | O(n)       | O(n)       |
+
+两个版本都需要 `int[][] cars`，所以总额外空间都是 O(n)。排序耗时 O(n log n)，遍历耗时 O(n)。
+
+总结
+
+记住这个解题模式：
+
+**Sort by Position (Descending) → Calculate Time → Compare Time**
+
+关键规则是：
+
+\[ \boxed{ \begin{aligned} time \le maxTime &\Rightarrow \text{Join existing Fleet}\\ time > maxTime &\Rightarrow \text{Create new Fleet} \end{aligned} } \]
+
+这道题最重要的不是 Stack 本身，而是理解：**后面的快车如果能追上前面的慢车，它最终会受到前车的速度限制。** 因此只需要比较它们到达终点所需的时间，就能知道是否会形成同一个 Fleet。
+
+---
+
+## 14. Valid Palindrome
+
+### 14.1 Question
+
+**Palindrome（回文）** 是指一个 String 从左往右读和从右往左读都是一样的。
+
+例如：
+
+- `"madam"` → `true`
+- `"racecar"` → `true`
+- `"hello"` → `false`
+- `"12321"` → `true`
+
+但是这道题有两个额外的规则：
+
+- 忽略大小写（Uppercase 和 Lowercase 视为相同）。
+- 忽略所有 Non-alphanumeric Characters，即只保留字母和数字。
+
+例如：
+
+```
+String s = "A man, a plan, a canal: Panama";
+```
+
+经过处理后：
+
+```
+amanaplanacanalpanama
+```
+
+从左往右读和从右往左读完全一样，因此返回 `true`。
+
+### 14.2 Idea
+
+Two Pointers
+
+这道题最适合使用 **Two Pointers**。
+
+我们不需要创建一个新的 String 来存储处理后的结果，而是直接使用两个 Pointer：
+
+- `left`：从 String 的开头向右移动。
+- `right`：从 String 的末尾向左移动。
+
+遇到 Non-alphanumeric Character 就跳过，否则转换成 Lowercase 后进行比较。
+
+### 14.3 Solution
+
+Java
+
+```java
+class Solution {
+    public boolean isPalindrome(String s) {
+        int left = 0;
+        int right = s.length() - 1;
+
+        while (left < right) {
+
+            if (!Character.isLetterOrDigit(s.charAt(left))) {
+                left++;
+                continue;
+            }
+
+            if (!Character.isLetterOrDigit(s.charAt(right))) {
+                right--;
+                continue;
+            }
+
+            if (Character.toLowerCase(s.charAt(left)) !=
+                Character.toLowerCase(s.charAt(right))) {
+                return false;
+            }
+
+            left++;
+            right--;
+        }
+
+        return true;
+    }
+}
+```
+
+Code Explanation
+
+Step 1：初始化 Two Pointers
+
+```
+int left = 0;
+int right = s.length() - 1;
+```
+
+分别指向 String 的第一个和最后一个 Character。
+
+Step 2：跳过 Non-alphanumeric Characters
+
+```
+if (!Character.isLetterOrDigit(s.charAt(left))) {
+    left++;
+    continue;
+}
+```
+
+`Character.isLetterOrDigit()` 是 Java `Character` class 提供的 Static Method，用于判断一个 `char` 是否为字母或数字。
+
+| Expression                       | Result  |
+| -------------------------------- | ------- |
+| `Character.isLetterOrDigit('a')` | `true`  |
+| `Character.isLetterOrDigit('A')` | `true`  |
+| `Character.isLetterOrDigit('5')` | `true`  |
+| `Character.isLetterOrDigit(',')` | `false` |
+| `Character.isLetterOrDigit(' ')` | `false` |
+
+如果不是字母或数字，就移动 Pointer，并通过 `continue` 进入下一次 Loop。
+
+`right` 也是同样的处理方式，只是移动方向相反。
+
+Step 3：忽略大小写进行比较
+
+```
+if (Character.toLowerCase(s.charAt(left)) !=
+    Character.toLowerCase(s.charAt(right))) {
+    return false;
+}
+```
+
+`Character.toLowerCase()` 用于将 Character 转换成 Lowercase。
+
+```
+Character.toLowerCase('A'); // 'a'
+Character.toLowerCase('a'); // 'a'
+Character.toLowerCase('5'); // '5'
+```
+
+只要发现一对 Character 不相同，就可以直接返回 `false`。
+
+Step 4：两个 Pointer 向中间移动
+
+```
+left++;
+right--;
+```
+
+如果两个 Character 相同，就继续比较下一对 Character。
+
+当 `left >= right` 时，代表所有需要比较的 Character 都已经比较完毕，因此返回 `true`。
+
+Time and Space Complexity
+
+| Complexity       | Result | 原因                                               |
+| ---------------- | ------ | -------------------------------------------------- |
+| Time Complexity  | O(n)   | 每个 Character 最多被检查常数次                    |
+| Space Complexity | O(1)   | 不需要额外的 Array 或 String，只使用固定数量的变量 |
+
+为什么使用 Two Pointers？
+
+其实也可以先清理 String，再使用 `StringBuilder.reverse()`：
+
+```
+public boolean isPalindrome(String s) {
+    String cleaned = s.replaceAll("[^a-zA-Z0-9]", "")
+                      .toLowerCase();
+
+    String reversed = new StringBuilder(cleaned)
+                      .reverse()
+                      .toString();
+
+    return cleaned.equals(reversed);
+}
+```
+
+但是两种 Solution 存在以下区别：
+
+|                  | Two Pointers | StringBuilder            |
+| ---------------- | ------------ | ------------------------ |
+| Time Complexity  | O(n)         | O(n)                     |
+| Space Complexity | O(1)         | O(n)                     |
+| 创建新的 String  | 不需要       | 需要                     |
+| 提前结束比较     | 可以         | 不可以提前结束清理和反转 |
+
+**推荐掌握 Two Pointers Solution。** 这也是一种常见的 Algorithm Pattern，尤其适合需要从 Array 或 String 的两端向中间进行比较的问题。
+
+---
+
+## 15. Two Sum II - Input Array Is Sorted
+
+### 15.1 Question
+
+这道题要求你在一个已经排序的 array `numbers` 中，找出两个数字，使它们的总和等于 `target`，并返回这两个数字的 index。
+
+不过，这道题有几个特别的条件：
+
+- Array 已经按照 **non-decreasing order** 排序，也就是从小到大排列，允许重复数字。
+- 返回的 index 必须是 **1-indexed**，而不是 Java 默认的 0-indexed。
+- 保证只有一个正确答案。
+- 不能重复使用同一个 element。
+- 必须使用 **O(1) Space Complexity**，也就是 constant extra space。
+
+例如：
+
+![Screenshot 2026-11-26 at 12.06.32 AM](<./assets/screenshot-2026-11-26-at-12-06-32-am-772261c8908a.png>)
+
+注意，虽然 `2` 和 `7` 在 Java 中的 index 是 `0` 和 `1`，但题目要求 1-indexed，所以返回 `[1, 2]`。
+
+### 15.2 Idea
+
+与普通 Two Sum 的区别
+
+| 特点             | Two Sum (1)  | Two Sum II (167) |
+| ---------------- | ------------ | ---------------- |
+| Array 是否已排序 | 不保证       | 已排序           |
+| 返回 index       | 0-indexed    | 1-indexed        |
+| Space 限制       | 没有特别要求 | O(1)             |
+| 最常用 Algorithm | HashMap      | Two Pointers     |
+| Time Complexity  | O(n)         | O(n)             |
+| Space Complexity | O(n)         | O(1)             |
+
+之前普通的 Two Sum，我们可以使用 `HashMap` 存储已经遍历过的数字以及它们的 index，然后寻找 `target - numbers[i]`。
+
+但是这道题要求 O(1) extra space，因此不能使用需要 O(n) space 的 `HashMap`。
+
+好消息是，**由于 Array 已经排序，我们可以利用 Two Pointers Algorithm 来解决问题。**
+
+Two Pointers Algorithm
+
+首先创建两个 pointer：
+
+```
+int left = 0;
+int right = numbers.length - 1;
+```
+
+`left` 指向最小的数字，`right` 指向最大的数字。
+
+然后计算：
+
+```
+int sum = numbers[left] + numbers[right];
+```
+
+根据 `sum` 决定如何移动 pointer：
+
+| 条件            | 操作      | 原因           |
+| --------------- | --------- | -------------- |
+| `sum == target` | 返回答案  | 找到正确组合   |
+| `sum < target`  | `left++`  | 需要更大的数字 |
+| `sum > target`  | `right--` | 需要更小的数字 |
+
+因为 Array 已经排序，所以向右移动 `left` 可以增大（或保持）`sum`，向左移动 `right` 可以减小（或保持）`sum`。
+
+### 15.3 Solution
+
+Java
+
+```java
+class Solution {
+    public int[] twoSum(int[] numbers, int target) {
+        int left = 0;
+        int right = numbers.length - 1;
+
+        while (left < right) {
+            int sum = numbers[left] + numbers[right];
+
+            if (sum == target) {
+                return new int[]{left + 1, right + 1};
+            } else if (sum < target) {
+                left++;
+            } else {
+                right--;
+            }
+        }
+
+        return new int[]{};
+    }
+}
+```
+
+有三个地方需要注意。
+
+**为什么使用** `while (left < right)`**？**
+
+因为题目不允许使用同一个 element 两次。如果 `left == right`，两个 pointer 就指向同一个 element。
+
+**为什么返回** `left + 1` **和** `right + 1`**？**
+
+因为 Java 使用 0-indexed，而题目要求返回 1-indexed。
+
+**为什么最后需要** `return new int[]{}`**？**
+
+因为 Java 要求这个 method 在所有正常结束的 execution path 中返回一个 `int[]`。不过题目已经保证一定有一个正确答案，所以实际上不会执行到这一行。
+
+为什么 Two Pointers 不会错过答案？
+
+假设：
+
+```
+numbers = [2, 3, 4, 7, 9];
+target = 7;
+```
+
+一开始：
+
+```
+left = 0;
+right = 4;
+
+sum = 2 + 9; // 11
+```
+
+因为 `2` 已经是最小的数字，而 `2 + 9` 都超过了 `target`，所以 `9` 与任何其他数字相加也一定会超过 `target`。
+
+因此，我们可以安全地排除 `9`，执行 `right--`。
+
+同样地，如果 `sum < target`，说明当前 `left` 指向的数字即使与当前最大的数字相加也不够大，因此可以安全地排除它，执行 `left++`。
+
+这就是为什么 **Array 已经排序** 是这个 Algorithm 的关键条件。
+
+Complexity Analysis
+
+| Complexity       | 结果 | 原因                                                  |
+| ---------------- | ---- | ----------------------------------------------------- |
+| Time Complexity  | O(n) | 每次 iteration 至少移动一个 pointer                   |
+| Space Complexity | O(1) | 只使用 `left`、`right` 和 `sum` 等固定数量的 variable |
+
+![Screenshot 2026-11-26 at 12.11.03 AM](<./assets/screenshot-2026-11-26-at-12-11-03-am-e9e88311c973.png>)
+
+---
+
+## 16. 3Sum
+
+### 16.1 Question
+
+[LeetCode 15. 3Sum](https://leetcode.com/problems/3sum/?utm_source=chatgpt.com) 要求我们从一个 `int[] nums` 中，找出所有相加等于 `0` 的三个数字组合（Triplet）。
+
+需要满足三个条件：
+
+- 三个数字的 index 必须不同，不能重复使用同一个 element。
+- 三个数字相加必须等于 `0`。
+- 最终结果不能包含重复的 Triplet。
+
+例如：
+
+```
+int[] nums = {-1, 0, 1, 2, -1, -4};
+```
+
+我们可以找到：
+
+| Triplet     | Sum  |
+| ----------- | ---- |
+| [-1, 0, 1]  | 0    |
+| [0, 1, -1]  | 0    |
+| [-1, 2, -1] | 0    |
+
+虽然前两个 Triplet 使用了不同的 index，但是它们包含相同的三个数字，因此属于重复的 Triplet。
+
+最终返回：
+
+```
+[[-1, -1, 2], [-1, 0, 1]]
+```
+
+### 16.2 Idea
+
+Sorting + Two Pointers
+
+这道题可以看成 **Two Sum II 的进阶版本**。
+
+Two Sum II 是寻找：
+
+```
+a + b = target
+```
+
+而 3Sum 是寻找：
+
+```
+a + b + c = 0
+```
+
+如果我们先固定 `a`，那么问题就变成：
+
+```
+b + c = -a
+```
+
+也就是在剩余的数字中解决一个 Two Sum 问题。
+
+Sort Array
+
+首先使用：
+
+```
+Arrays.sort(nums);
+```
+
+Sorting 有两个目的：让我们能够使用 Two Pointers，以及更容易跳过重复的数字。
+
+固定第一个数字
+
+使用 `for` loop 遍历 Array，通过 `i` 固定第一个数字。
+
+```
+for (int i = 0; i < nums.length - 2; i++) {
+    int left = i + 1;
+    int right = nums.length - 1;
+}
+```
+
+- `i`：第一个数字。
+- `left`：第二个数字，从 `i + 1` 开始。
+- `right`：第三个数字，从 Array 最右边开始。
+
+移动 Two Pointers
+
+计算三个数字的 Sum：
+
+```
+int sum = nums[i] + nums[left] + nums[right];
+```
+
+由于 Array 已经按照从小到大排序：
+
+| Condition  | Action                     | 原因                     |
+| ---------- | -------------------------- | ------------------------ |
+| `sum < 0`  | `left++`                   | Sum 太小，需要更大的数字 |
+| `sum > 0`  | `right--`                  | Sum 太大，需要更小的数字 |
+| `sum == 0` | 保存结果，移动两个 Pointer | 找到了一个有效的 Triplet |
+
+### 16.3 Solution
+
+Java
+
+```java
+class Solution {
+    public List<List<Integer>> threeSum(int[] nums) {
+        List<List<Integer>> result = new ArrayList<>();
+
+        Arrays.sort(nums);
+
+        for (int i = 0; i < nums.length - 2; i++) {
+
+            // Skip duplicate first number
+            if (i > 0 && nums[i] == nums[i - 1]) {
+                continue;
+            }
+
+            int left = i + 1;
+            int right = nums.length - 1;
+
+            while (left < right) {
+                int sum = nums[i] + nums[left] + nums[right];
+
+                if (sum < 0) {
+                    left++;
+                } else if (sum > 0) {
+                    right--;
+                } else {
+                    result.add(Arrays.asList(
+                        nums[i], nums[left], nums[right]
+                    ));
+
+                    left++;
+                    right--;
+
+                    // Skip duplicate second number
+                    while (left < right &&
+                           nums[left] == nums[left - 1]) {
+                        left++;
+                    }
+
+                    // Skip duplicate third number
+                    while (left < right &&
+                           nums[right] == nums[right + 1]) {
+                        right--;
+                    }
+                }
+            }
+        }
+
+        return result;
+    }
+}
+```
+
+Code Explanation
+
+为什么是 `nums.length - 2`？
+
+```
+for (int i = 0; i < nums.length - 2; i++)
+```
+
+因为我们需要三个数字，所以 `i` 后面必须至少还有两个 element。
+
+![Screenshot 2026-11-27 at 12.21.45 AM](<./assets/screenshot-2026-11-27-at-12-21-45-am-06c735a27dbc.png>)
+
+i 最远只能到达 index 3
+
+如果 `i = 4`，后面就只剩下一个数字，无法组成 Triplet。
+
+为什么需要跳过重复的 `i`？
+
+```
+if (i > 0 && nums[i] == nums[i - 1]) {
+    continue;
+}
+```
+
+假设 Array 为：
+
+```
+[-4, -1, -1, 0, 1, 2]
+```
+
+当 `i = 1` 时，我们已经找到了：
+
+```
+[-1, -1, 2]
+[-1, 0, 1]
+```
+
+当 `i = 2` 时，第一个数字仍然是 `-1`，再次寻找就可能产生已经存在的 Triplet。
+
+因此直接使用 `continue` 跳过本轮 iteration。
+
+注意：这并不是说 Triplet 内不能出现相同的数字，而是说不能产生重复的 Triplet。`[-1, -1, 2]` 本身是合法的。
+
+为什么找到结果后，两个 Pointer 都需要移动？
+
+```
+result.add(Arrays.asList(
+    nums[i], nums[left], nums[right]
+));
+
+left++;
+right--;
+```
+
+因为当 `sum == 0` 时，由于 Array 已经排序，固定 `left` 或 `right` 中的任何一个 Pointer，都不可能找到新的、不重复的有效 Triplet。
+
+假设已经找到一个有效的 Triplet：
+
+![Screenshot 2026-11-27 at 12.30.34 AM](<./assets/screenshot-2026-11-27-at-12-30-34-am-50dbab90f6ea.png>)
+
+情况一：固定 `left`，只移动 `right`
+
+由于 Array 已经排序，`right--` 会让第三个数字变小（假设没有重复数字）。
+
+```
+-4 + 0 + 4 = 0  // Original
+-4 + 0 + 2 = -2
+-4 + 0 + 1 = -3
+```
+
+Sum 只会越来越小，不可能再次等于 `0`。
+
+情况二：固定 `right`，只移动 `left`
+
+同样，由于 Array 已经排序，`left++` 会让第二个数字变大。
+
+```
+-4 + 0 + 4 = 0  // Original
+-4 + 1 + 4 = 1
+-4 + 2 + 4 = 2
+```
+
+Sum 只会越来越大，不可能再次等于 `0`。
+
+如果遇到相同的数字，即使 Sum 仍然等于 `0`，也只会产生重复的 Triplet。
+
+因此，可以安全地同时移动两个 Pointer，而不会遗漏任何有效解。
+
+为什么 `left` 和 `right` 也需要跳过重复数字？
+
+考虑以下 Array：
+
+```
+[-2, 0, 0, 2, 2]
+```
+
+第一次找到 Triplet
+
+Result: [-2, 0, 2]
+
+执行 left++ 和 right-- 后
+
+Result: [-2, 0, 2]（Duplicate）
+
+虽然 Pointer 已经移动了，但是指向的数字仍然相同。
+
+因此，我们需要：
+
+```
+while (left < right &&
+       nums[left] == nums[left - 1]) {
+    left++;
+}
+
+while (left < right &&
+       nums[right] == nums[right + 1]) {
+    right--;
+}
+```
+
+使用 `while` 而不是 `if`，是因为可能连续出现多个相同的数字。
+
+Optional Optimization
+
+由于 Array 已经排序，我们还可以在 `for` loop 中加入：
+
+```
+if (nums[i] > 0) {
+    break;
+}
+```
+
+如果第一个数字已经大于 `0`，那么后面的数字一定也大于 `0`，三个数字相加不可能等于 `0`，因此不需要继续寻找。
+
+Time and Space Complexity
+
+| Operation                                 | Complexity |
+| ----------------------------------------- | ---------- |
+| Sorting                                   | O(n log n) |
+| Outer `for` loop                          | O(n)       |
+| Inner Two Pointers                        | O(n)       |
+| **Total Time Complexity**                 | **O(n²)**  |
+| Auxiliary Space（不计 Sorting 和 Result） | O(1)       |
+
+相比于使用三个 nested `for` loops 的 Brute Force Solution，其 Time Complexity 从 O(n³) 降低到了 O(n²)。
+
+Summary
+
+这道题最重要的思想是：
+
+**3Sum = Sorting + 固定一个数字 + Two Sum II + Duplicate Handling**
+
+你不需要把它当成一个全新的 Algorithm。它本质上就是之前学过的 **Two Sum II**，只不过外面多了一层 `for` loop，并且需要额外处理重复的 Triplet。
+
+---
+
+## 17. Container With Most Water
+
+### 17.1 Question
+
+题目给你一个 Integer Array：
+
+```
+int[] height = {1, 8, 6, 2, 5, 4, 8, 3, 7};
+```
+
+每个 element 代表一条垂直线的高度，而它的 index 代表这条线的位置。
+
+![Container With Most Water](<./assets/redrawn/container-height-input.png>)
+
+你的任务是从这些垂直线中选择 **任意两条线**，作为 Container 的左右两面墙，让这个 Container 能够装最多的水。
+
+注意：
+
+- 不一定要选择相邻的两条线。
+- 中间的其他线不会影响 Container 的容量。
+- 水的高度取决于左右两条线中比较矮的那一条，因为水会从较矮的一边溢出。
+
+### 17.2 Idea
+
+How to Calculate the Amount of Water?
+
+计算公式非常简单：
+
+\[ Area = Width \times Height \]
+
+其中：
+
+```
+int width = right - left;
+int waterHeight = Math.min(height[left], height[right]);
+
+int area = width * waterHeight;
+```
+
+例如，选择 `index 1` 和 `index 8`：
+
+![Container 的面积怎么算？](<./assets/redrawn/container-width-times-height.png>)
+
+- Width = `8 - 1 = 7`
+- Height = `Math.min(8, 7) = 7`
+- Area = `7 × 7 = 49`
+
+因此，题目的答案是 `49`。
+
+Brute Force
+
+最容易想到的方法是使用两个 `for` loops，尝试所有可能的两条线，并记录最大的 Area。
+
+Two Pointers
+
+我们可以使用 Two Pointers 来避免检查不必要的组合。
+
+首先，将两个 Pointers 放在 Array 的最左边和最右边。
+
+```
+int left = 0;
+int right = height.length - 1;
+```
+
+这样一开始就拥有最大的 Width。
+
+每一次 iteration：
+
+1. 计算当前 Container 的 Area。
+2. 更新 `maxArea`。
+3. 将高度比较矮的那个 Pointer 向中间移动。
+4. 重复以上步骤，直到两个 Pointers 相遇。
+
+Why Do We Always Move the Shorter Line?
+
+**这是整道题最重要的地方。**
+
+假设现在：
+
+```
+height[left]  = 1;
+height[right] = 7;
+```
+
+当前 Area：
+
+\[ Area = 8 \times 1 = 8 \]
+
+我们有两个选择。
+
+![为什么移动较矮的一边？](<./assets/redrawn/container-move-shorter-wall.png>)
+
+因为无论移动哪一个 Pointer，Width 都一定会减少。
+
+所以，如果我们想获得更大的 Area，就必须尝试增加水的高度。而只有移动较矮的那条线，才有可能增加水的高度。
+
+即使移动后遇到更矮的线也没关系，因为我们已经将之前的最大 Area 保存起来了。
+
+如果两条线高度相同，移动任意一边都可以。
+
+### 17.3 Solution
+
+Brute Force — Java
+
+```java
+public int maxArea(int[] height) {
+    int maxArea = 0;
+
+    for (int i = 0; i < height.length - 1; i++) {
+        for (int j = i + 1; j < height.length; j++) {
+
+            int width = j - i;
+            int h = Math.min(height[i], height[j]);
+            int area = width * h;
+
+            maxArea = Math.max(maxArea, area);
+        }
+    }
+
+    return maxArea;
+}
+```
+
+- Time Complexity：O(n²)
+- Space Complexity：O(1)
+
+这个方法是正确的，但是当 Array 很大时，会因为尝试太多组合而导致 Time Limit Exceeded (TLE)。
+
+Two Pointers — Java
+
+```java
+class Solution {
+    public int maxArea(int[] height) {
+
+        int left = 0;
+        int right = height.length - 1;
+        int maxArea = 0;
+
+        while (left < right) {
+
+            int width = right - left;
+            int h = Math.min(height[left], height[right]);
+            int area = width * h;
+
+            maxArea = Math.max(maxArea, area);
+
+            if (height[left] < height[right]) {
+                left++;
+            } else {
+                right--;
+            }
+        }
+
+        return maxArea;
+    }
+}
+```
+
+Time & Space Complexity
+
+|                  | Brute Force | Two Pointers |
+| ---------------- | ----------- | ------------ |
+| Time Complexity  | O(n²)       | **O(n)**     |
+| Space Complexity | O(1)        | O(1)         |
+| Nested Loop      | Yes         | No           |
+| Sorting          | No          | No           |
+
+Two Pointers 每次 iteration 都会将其中一个 Pointer 向中间移动，因此最多只需要执行 `n - 1` 次 iteration。
+
+Key Takeaway
+
+这道题不需要记住整个 Solution，只需要理解三个核心概念：
+
+- **Area** = 两条线之间的距离 × 较矮的线的高度。
+- **Two Pointers** 从两端开始，以获得最大的初始 Width。
+- **Always move the shorter line**，因为移动较高的线只会减少 Width，却无法增加水的高度。
+
+另外，与 Two Sum II 不同，这道题不能先使用 `Arrays.sort()`，因为原本的 index 决定了 Container 的 Width，Sorting 会破坏原本的位置关系。
+
+---
+
+## 18. Trapping Rain Water
+
+### 18.1 Question
+
+**LeetCode 42**
+
+题目给你一个 Integer Array：
+
+```
+int[] height = {0, 1, 0, 2, 1, 0, 1, 3, 2, 1, 2, 1};
+```
+
+每个 element 代表一个柱子的高度，每个柱子的宽度都是 `1`。
+
+假设下了一场足够大的雨，你需要计算这些柱子之间能够储存多少单位的雨水。
+
+![Trapping Rain Water](<./assets/redrawn/trapping-rain-water-input.png>)
+
+蓝色部分就是能够储存的雨水。
+
+```
+Output: 6
+```
+
+### 18.2 Idea
+
+Core Concept
+
+什么情况下可以储存雨水？
+
+一个位置的左边和右边，都必须有比当前位置更高的柱子，否则雨水就会流走。
+
+例如：
+
+![两个较高边界才能留下水](<./assets/redrawn/rain-water-two-boundaries.png>)
+
+如果左右柱子的高度不同呢？
+
+假设：
+
+```
+height = {5, 1, 3};
+```
+
+![较矮的边界决定水位](<./assets/redrawn/rain-water-shorter-boundary.png>)
+
+水位由较矮的边界决定，多余的雨水会从右边流走。
+
+虽然左边的柱子高度是 `5`，但右边只有 `3`，所以最高水位只能达到 `3`。
+
+```
+water = Math.min(5, 3) - 1;
+      = 2;
+```
+
+因此，我们得到这道题最重要的公式：
+
+\[ \boxed{water[i]=\min(leftMax,rightMax)-height[i]} \]
+
+- `leftMax`：当前位置及其左边最高的柱子。
+- `rightMax`：当前位置及其右边最高的柱子。
+- `height[i]`：当前位置的柱子高度。
+
+Prefix Max & Suffix Max
+
+这是最容易理解的解法。
+
+既然每个位置都需要知道左边和右边最高的柱子，我们就提前创建两个 Array：
+
+```
+int[] leftMax = new int[n];
+int[] rightMax = new int[n];
+```
+
+Step 1：计算 leftMax
+
+从左往右遍历，记录截至当前位置最高的柱子。
+
+```
+leftMax[0] = height[0];
+
+for (int i = 1; i < n; i++) {
+    leftMax[i] = Math.max(leftMax[i - 1], height[i]);
+}
+```
+
+Step 2：计算 rightMax
+
+从右往左遍历，记录截至当前位置最高的柱子。
+
+```
+rightMax[n - 1] = height[n - 1];
+
+for (int i = n - 2; i >= 0; i--) {
+    rightMax[i] = Math.max(rightMax[i + 1], height[i]);
+}
+```
+
+> 注意：
+>
+> 从字面上来说，`leftMax` 确实应该是当前位置左边最高的柱子，不包括自己。
+>
+> 但是在这道题中，我们**故意让** `leftMax` **和** `rightMax` **包含当前位置，以简化计算逻辑。**
+>
+> 如果不包含当前位置
+>
+> 假设：
+>
+> ```
+> height = {2, 5, 3};
+> ```
+>
+> ![出现负数时，储水量取 0](<./assets/redrawn/rain-water-negative-clamp.png>)
+>
+> 假设我们正在计算 `index = 1` 的储水量。
+>
+> ```
+> leftMax = 2;
+> rightMax = 3;
+> height[i] = 5;
+> ```
+>
+> 使用我们的公式：
+>
+> ```
+> water = Math.min(2, 3) - 5;
+>       = -3;
+> ```
+>
+> 但储水量不可能是负数，因此我们需要额外处理：
+>
+> ```
+> water = Math.max(0, Math.min(leftMax, rightMax) - height[i]);
+> ```
+>
+> 这样才会得到正确答案 `0`。
+>
+> 如果包含当前位置
+>
+> 使用相同的例子：
+>
+> ```
+> height = {2, 5, 3};
+> ```
+>
+> 但是现在：
+>
+> ```
+> leftMax = Math.max(2, 5);  // 5
+> rightMax = Math.max(5, 3); // 5
+> height[i] = 5;
+> ```
+>
+> 计算储水量：
+>
+> ```
+> water = Math.min(5, 5) - 5;
+>       = 0;
+> ```
+>
+> 直接得到正确答案，不需要额外使用 `Math.max(0, ...)`。
+>
+> 两种方式其实都可以
+>
+> |              | 不包含自己 | 包含自己 |
+> | ------------ | ---------- | -------- |
+> | `leftMax`    | 2          | 5        |
+> | `rightMax`   | 3          | 5        |
+> | 计算结果     | -3         | 0        |
+> | 需要处理负数 | Yes        | No       |
+>
+> 而且，当当前位置真的能够储水时，两种方式的计算结果完全相同，因为当前位置的高度本来就小于左右两边最高的柱子。
+
+Step 3：计算每个位置的储水量
+
+![每个 index 分别算，再加总](<./assets/redrawn/rain-water-by-index.png>)
+
+Total = 1 + 1 + 2 + 1 + 1 = **6**
+
+例如，当 `i = 5`：
+
+```
+height[5]   = 0;
+leftMax[5]  = 2;
+rightMax[5] = 3;
+
+water = Math.min(2, 3) - 0;
+// 2
+```
+
+Two Pointers
+
+其实我们不需要用两个 Array 储存所有的 `leftMax` 和 `rightMax`。
+
+只需要使用两个 Pointer 和两个 Variable：
+
+```
+int left = 0;
+int right = height.length - 1;
+
+int leftMax = 0;
+int rightMax = 0;
+```
+
+为什么 Two Pointers 可行？
+
+回顾刚才的公式：
+
+\[ water=\min(leftMax,rightMax)-height[i] \]
+
+真正决定储水量的是**较小的 Max**。
+
+假设目前：
+
+```
+leftMax  = 2;
+rightMax = 5;
+```
+
+![先处理 Max 较小的一侧](<./assets/redrawn/rain-water-smaller-max.png>)
+
+我们已经知道右边至少存在一个高度为 `5` 的柱子。
+
+即使中间还有更高的柱子，当前 `left` 位置的水位仍然由 `leftMax = 2` 决定，因为左边只有这么高。
+
+所以我们可以直接计算：
+
+```
+water += leftMax - height[left];
+left++;
+```
+
+反过来，如果 `rightMax` 比 `leftMax` 小，就处理右边。
+
+```
+water += rightMax - height[right];
+right--;
+```
+
+> Can i write like this? 
+>
+> ```
+>         if (leftMax < rightMax) {
+>             water += leftMax - height[right];
+>             right++;
+>         } else {
+>             water += rightMax - height[left];
+>             left--;
+>         }
+> ```
+>
+> 为什么不能使用** `leftMax - height[right]`**？
+>
+> 假设：
+>
+> ```
+> height = {2, 1, 0, 1, 5};
+> 
+> left = 1;
+> right = 3;
+> 
+> leftMax = 2;
+> rightMax = 5;
+> ```
+>
+> ![leftMax < rightMax 时，先确定 left](<./assets/redrawn/rain-water-unprocessed-right.png>)
+>
+> 当 `leftMax < rightMax` 时：
+>
+> - 对于 `left` 位置，我们确定它左边最高的柱子是 `2`，而右边至少有一个高度为 `5` 的柱子。
+> - 对于 `right` 位置，我们还不能确定它左边最高的柱子是多少，因为中间尚未处理的区域可能存在更高的柱子。
+>
+> 例如，中间如果出现一个高度为 `4` 的柱子：
+>
+> ![如果中间还有一根高度 4 的柱子？](<./assets/redrawn/rain-water-interior-counterexample.png>)
+>
+> 此时，`right` 位置的实际储水量是：
+>
+> ```
+> Math.min(4, 5) - 1 = 3
+> ```
+>
+> 但按照你的写法：
+>
+> ```
+> leftMax - height[right]
+> = 2 - 1
+> = 1  // Wrong!
+> ```
+>
+> 而 `left` 位置的储水量仍然是 `1`，不受中间柱子影响。
+>
+> **这就是为什么我们只能先处理 Max 较小的那一侧。** 因为只有那一侧的储水量已经可以确定。
+
+### 18.3 Solution
+
+Prefix Max & Suffix Max — Java
+
+```java
+public int trap(int[] height) {
+    int n = height.length;
+
+    if (n == 0) return 0;
+
+    int[] leftMax = new int[n];
+    int[] rightMax = new int[n];
+
+    // Calculate leftMax
+    leftMax[0] = height[0];
+
+    for (int i = 1; i < n; i++) {
+        leftMax[i] = Math.max(leftMax[i - 1], height[i]);
+    }
+
+    // Calculate rightMax
+    rightMax[n - 1] = height[n - 1];
+
+    for (int i = n - 2; i >= 0; i--) {
+        rightMax[i] = Math.max(rightMax[i + 1], height[i]);
+    }
+
+    // Calculate trapped water
+    int water = 0;
+
+    for (int i = 0; i < n; i++) {
+        water += Math.min(leftMax[i], rightMax[i]) - height[i];
+    }
+
+    return water;
+}
+```
+
+**Time Complexity:** O(n)
+
+**Space Complexity:** O(n)，因为创建了两个额外的 Array。
+
+Two Pointers — Java
+
+```java
+public int trap(int[] height) {
+    int left = 0;
+    int right = height.length - 1;
+
+    int leftMax = 0;
+    int rightMax = 0;
+    int water = 0;
+
+    while (left < right) {
+
+        leftMax = Math.max(leftMax, height[left]);
+        rightMax = Math.max(rightMax, height[right]);
+
+        if (leftMax < rightMax) {
+            water += leftMax - height[left];
+            left++;
+        } else {
+            water += rightMax - height[right];
+            right--;
+        }
+    }
+
+    return water;
+}
+```
+
+**Time Complexity:** O(n)，每次 Iteration 都会移动一个 Pointer。
+
+**Space Complexity:** O(1)，只使用固定数量的 Variable。
+
+Comparison
+
+| Approach            | Time     | Space    |
+| ------------------- | -------- | -------- |
+| Prefix & Suffix Max | O(n)     | O(n)     |
+| **Two Pointers**    | **O(n)** | **O(1)** |
+
+建议先理解 Solution 1，再学习 Solution 2，因为 Solution 2 本质上就是 Solution 1 的 Space Optimization。
+
+这道题虽然是 Hard，但最核心的思想只有一个：
+
+**每个位置能够储存多少雨水，取决于左右两边最高柱子中较矮的那个，减去当前位置的高度。**
+
+---
+
+## 19. Best Time to Buy and Sell Stock
+
+### 19.1 Question
+
+**LeetCode 121**
+
+给你一个 Array `prices`，其中 `prices[i]` 表示某只股票在第 `i` 天的价格。
+
+你需要选择一天买入股票，然后在未来的某一天卖出股票，使获得的 Profit 最大。
+
+规则：
+
+- 只能买入一次、卖出一次。
+- 必须先买入，再卖出。
+- 不能在同一天买入和卖出。
+- 如果无法获得任何 Profit，返回 `0`。
+
+Example 1
+
+```
+prices = [7, 1, 5, 3, 6, 4]
+```
+
+<img src="./assets/redrawn/stock-buy-low-sell-later.png" alt="Best Time to Buy and Sell Stock" style="zoom:50%;" />
+
+在 Day 2 以 `1` 买入，在 Day 5 以 `6` 卖出。
+
+```
+profit = 6 - 1 = 5
+```
+
+虽然整个 Array 的最高价格是 `7`，但它出现在最低价格 `1` 之前，所以不能以 `1` 买入，再以 `7` 卖出。
+
+Example 2
+
+```
+prices = [7, 6, 4, 3, 1]
+```
+
+股票价格一直下降，无论在哪一天买入，未来卖出都会亏钱。
+
+因此返回 `0`。
+
+### 19.2 Idea
+
+Brute Force
+
+最直接的方法是使用 Nested Loop，尝试所有可能的买入和卖出组合，并找出最大的 Profit。
+
+One Pass
+
+核心思路
+
+假设你今天要卖出股票，那么你应该在哪一天买入？
+
+答案是：**今天之前，股票价格最低的那一天。**
+
+因此，我们不需要使用 Nested Loop，只需要从左到右遍历 Array，同时维护两个 Variable：
+
+| Variable    | 用途                            |
+| ----------- | ------------------------------- |
+| `minPrice`  | 到目前为止遇到的最低股票价格    |
+| `maxProfit` | 到目前为止能够获得的最大 Profit |
+
+每到达新的一天，就计算：
+
+```
+profit = prices[i] - minPrice;
+```
+
+然后更新 `maxProfit`。
+
+如果发现更低的股票价格，就更新 `minPrice`，作为未来潜在的买入价格。
+
+### 19.3 Solution
+
+Brute Force — Java
+
+```java
+public int maxProfit(int[] prices) {
+    int maxProfit = 0;
+
+    for (int i = 0; i < prices.length; i++) {
+        for (int j = i + 1; j < prices.length; j++) {
+            int profit = prices[j] - prices[i];
+
+            maxProfit = Math.max(maxProfit, profit);
+        }
+    }
+
+    return maxProfit;
+}
+```
+
+其中 `i` 代表买入的那一天，`j` 代表卖出的那一天。
+
+- Time Complexity：`O(n²)`
+- Space Complexity：`O(1)`
+
+这个方法能够得到正确答案，但是效率太低，在 LeetCode 上会遇到 Time Limit Exceeded (TLE)。
+
+One Pass — Java
+
+```java
+class Solution {
+    public int maxProfit(int[] prices) {
+        int minPrice = prices[0];
+        int maxProfit = 0;
+
+        for (int i = 1; i < prices.length; i++) {
+            int profit = prices[i] - minPrice;
+
+            maxProfit = Math.max(maxProfit, profit);
+
+            minPrice = Math.min(minPrice, prices[i]);
+        }
+
+        return maxProfit;
+    }
+}
+```
+
+为什么这个 Algorithm 能够保证找到最大 Profit？
+
+因为我们把每一天都当作一个潜在的卖出日，并且每次都使用这一天之前的最低价格来计算 Profit。
+
+对于任何一个卖出日：
+
+```
+最大可能的 Profit = 当前价格 - 之前的最低价格
+```
+
+既然我们已经检查了所有可能的卖出日，并记录了其中最大的 Profit，那么最终得到的必然是整个 Array 中最大的合法 Profit。
+
+同时，由于我们从左到右遍历 Array，`minPrice` 一定来自之前的日期，因此自然满足先买入、后卖出的条件。
+
+Time & Space Complexity
+
+| Complexity       | Brute Force | One Pass |
+| ---------------- | ----------- | -------- |
+| Time Complexity  | `O(n²)`     | `O(n)`   |
+| Space Complexity | `O(1)`      | `O(1)`   |
+
+One Pass 只需要遍历 Array 一次，也不需要额外的 Array。
+
+这道题的 Algorithm Pattern
+
+这道题可以归类为 **Greedy Algorithm / Running Minimum**，也可以使用 Two Pointers 的思路解决。
+
+真正值得记住的不是代码，而是这个思考方式：
+
+**如果当前 Element 的计算依赖于之前所有 Element 的最小值或最大值，我们可以在遍历过程中维护这个值，而不需要每次重新遍历。**
+
+这样就有机会将 Time Complexity 从 `O(n²)` 降低至 `O(n)`。
+
+---
+
+## 20. Longest Substring Without Repeating Characters
+
+### 20.1 Question
+
+**LeetCode 3**
+
+给定一个 String `s`，你需要找出其中**不包含任何重复 Character 的最长 Substring，并返回它的长度**。
+
+例如：
+
+```
+String s = "abcabcbb";
+```
+
+其中符合条件的 Substring 有：
+
+- `"abc"`：长度为 3
+- `"bca"`：长度为 3
+- `"cab"`：长度为 3
+- `"abca"`：不符合条件，因为 `a` 重复了
+
+因此：
+
+```
+Output: 3
+```
+
+注意，题目要求返回的是 **长度**，而不是 Substring 本身。
+
+什么是 Substring？
+
+Substring 是原本 String 中一段连续的 Characters。
+
+假设：
+
+```
+String s = "abcde";
+```
+
+| 内容    | 是 Substring？ | 原因   |
+| ------- | -------------- | ------ |
+| `"abc"` | Yes            | 连续   |
+| `"bcd"` | Yes            | 连续   |
+| `"ace"` | No             | 不连续 |
+| `"abd"` | No             | 不连续 |
+
+不能跳过中间的 Character 来组成答案。
+
+### 20.2 Idea
+
+Sliding Window + HashSet
+
+这道题最适合使用 **Sliding Window Algorithm**。
+
+什么是 Sliding Window？
+
+Sliding Window 是一种使用两个 Pointer 来维护一段连续范围的 Algorithm。
+
+- `left`：Window 的起始位置。
+- `right`：Window 的结束位置。
+
+我们可以通过移动这两个 Pointer 来扩大或缩小 Window。
+
+![Sliding Window 的两个边界](<./assets/redrawn/sliding-window-boundaries.png>)
+
+Window 的长度计算方式：
+
+```
+right - left + 1
+```
+
+为什么使用 HashSet？
+
+因为我们需要快速判断某个 Character 是否已经存在于当前 Window 中。
+
+`HashSet` 提供以下 Operations：
+
+| Method            | 用途                    |
+| ----------------- | ----------------------- |
+| `set.contains(c)` | 检查 Character 是否存在 |
+| `set.add(c)`      | 添加 Character          |
+| `set.remove(c)`   | 删除 Character          |
+
+这些 Operations 平均只需要 O(1) Time Complexity。
+
+核心思路
+
+不断向右移动 `right`，尝试扩大 Window。
+
+当遇到重复的 Character 时，不断向右移动 `left`，缩小 Window，直到重复的 Character 被移除。
+
+这样就能保证 **每次处理完当前 Character 后，Window 内都不存在重复 Character**。
+
+每次处理完一个 Character，就计算当前 Window 的长度，并记录最大的长度。
+
+### 20.3 Solution
+
+Java
+
+```java
+class Solution {
+    public int lengthOfLongestSubstring(String s) {
+
+        Set<Character> set = new HashSet<>();
+
+        int left = 0;
+        int maxLength = 0;
+
+        for (int right = 0; right < s.length(); right++) {
+
+            char c = s.charAt(right);
+
+            while (set.contains(c)) {
+                set.remove(s.charAt(left));
+                left++;
+            }
+
+            set.add(c);
+
+            maxLength = Math.max(maxLength, right - left + 1);
+        }
+
+        return maxLength;
+    }
+}
+```
+
+为什么使用 while，而不是 if？
+
+这是理解这道题最重要的部分。
+
+```
+while (set.contains(c)) {
+    set.remove(s.charAt(left));
+    left++;
+}
+```
+
+因为重复的 Character 不一定刚好位于 Window 的最左边。
+
+假设当前情况如下：
+
+<img src="./assets/redrawn/sliding-window-remove-duplicate.png" alt="遇到重复 b，为什么需要 while？" style="zoom:50%;" />
+
+当前 Window 是 `"abc"`，准备加入新的 `b`。
+
+如果使用 `if`，只会移除 `a`，但旧的 `b` 仍然存在。
+
+因此必须使用 `while`，持续缩小 Window，直到重复的 Character 被移除。
+
+Time & Space Complexity
+
+| Complexity       | Result       |
+| ---------------- | ------------ |
+| Time Complexity  | O(n)         |
+| Space Complexity | O(min(n, k)) |
+
+其中 `n` 是 String 的长度，`k` 是可能出现的不同 Character 的数量。
+
+为什么有 nested loop，Time Complexity 还是 O(n)？
+
+虽然 `for` loop 里面还有一个 `while` loop，但是：
+
+- `right` 最多向右移动 n 次。
+- `left` 最多向右移动 n 次。
+
+两个 Pointer 都不会向后移动，每个 Character 最多被加入和移除 HashSet 各一次。
+
+因此整体是 O(n)，而不是 O(n²)。
+
+Summary — 需要记住什么？
+
+这道题属于 **Variable-size Sliding Window**，因为 Window 的大小会不断改变。
+
+可以记住以下通用 Template：
+
+```
+for (int right = 0; right < n; right++) {
+
+    // Shrink the window until it becomes valid
+    while (/* invalid condition */) {
+        // Remove element at left
+        left++;
+    }
+
+    // Add current element
+
+    // Update the result
+}
+```
+
+这道题的核心逻辑就是：
+
+**扩大 Window → 发现重复 Character → 缩小 Window 直到没有重复 → 更新最大长度。**
+
+重点不是背下这道题的代码，而是理解如何使用 Sliding Window 维护一段始终满足特定条件的连续范围。这个思路也适用于很多其他 Substring 和 Subarray 问题。
+
+---
+
+## 21. Longest Repeating Character Replacement
+
+### 21.1 Question
+
+**LeetCode 424**
+
+给你一个 String `s` 和一个 Integer `k`。
+
+你最多可以修改 `k` 个 Character，将它们替换成任意其他大写英文字母。
+
+你的目标是：**找到修改后，由相同 Character 组成的最长连续 Substring 的长度。**
+
+注意：
+
+- 最多修改 `k` 次，不一定要用完。
+- Substring 必须是连续的。
+- 只需要返回长度，不需要实际修改 String。
+
+Example 1
+
+```
+s = "ABAB";
+k = 2;
+```
+
+![ABAB，最多替换 2 次](<./assets/redrawn/replace-abab-at-most-two.png>)
+
+Example 2
+
+```
+s = "AABABBA";
+k = 1;
+```
+
+![AABABBA，最多替换 1 次](<./assets/redrawn/replace-aababba-at-most-one.png>)
+
+最多只能修改一个 Character，因此最长的结果是长度为 `4` 的 Substring。
+
+### 21.2 Idea
+
+Core Idea
+
+假设我们有一个 Substring：
+
+```
+A A B A C
+```
+
+如果想让所有 Character 都相同，应该选择出现次数最多的 Character，然后替换其他 Character。
+
+![用出现最多的字符当目标](<./assets/redrawn/replacement-window-frequency.png>)
+
+因为 `A` 出现了 3 次，所以我们保留所有 `A`，只需要替换 `B` 和 `C`。
+
+因此，这道题最重要的公式是：
+
+\[ \boxed{replacements=windowSize-maxFreq} \]
+
+判断一个 Window 是否有效：
+
+\[ windowSize-maxFreq\leq k \]
+
+如果成立，代表我们可以在最多 `k` 次修改内，让整个 Window 的 Character 都相同。
+
+Solution — Sliding Window
+
+我们使用两个 Pointer 来维护一个 Window：
+
+- `left`：Window 的左边界。
+- `right`：Window 的右边界。
+- `count`：记录 Window 内每个 Character 的出现次数。
+- `maxFreq`：记录扫描过程中最高的 Character Frequency。
+- `maxLength`：记录找到的最长长度。
+
+处理过程：
+
+1. 移动 `right`，扩大 Window。
+2. 更新新 Character 的 Frequency 和 `maxFreq`。
+3. 如果 `windowSize - maxFreq > k`，移动 `left`，缩小 Window。
+4. 更新 `maxLength`。
+
+### 21.3 Solution
+
+Java
+
+```java
+class Solution {
+    public int characterReplacement(String s, int k) {
+        int[] count = new int[26];
+
+        int left = 0;
+        int maxFreq = 0;
+        int maxLength = 0;
+
+        for (int right = 0; right < s.length(); right++) {
+
+            // Expand the window
+            count[s.charAt(right) - 'A']++;
+
+            maxFreq = Math.max(
+                maxFreq,
+                count[s.charAt(right) - 'A']
+            );
+
+            // Shrink the window
+            while (right - left + 1 - maxFreq > k) {
+                count[s.charAt(left) - 'A']--;
+                left++;
+            }
+
+            // Update the longest length
+            maxLength = Math.max(maxLength, right - left + 1);
+        }
+
+        return maxLength;
+    }
+}
+```
+
+Code Explanation
+
+Record Character Frequency
+
+```
+int[] count = new int[26];
+```
+
+因为题目只包含 26 个大写英文字母，所以不需要使用 `HashMap`，直接使用 Array 即可。
+
+通过 Character 相减，可以获得对应的 Array Index：
+
+```
+'A' - 'A' = 0
+'B' - 'A' = 1
+'C' - 'A' = 2
+'Z' - 'A' = 25
+```
+
+所以：
+
+```
+count[s.charAt(right) - 'A']++;
+```
+
+就是将新进入 Window 的 Character 的 Frequency 增加 1。
+
+Update Maximum Frequency
+
+```
+maxFreq = Math.max(
+    maxFreq,
+    count[s.charAt(right) - 'A']
+);
+```
+
+每次加入新的 Character 后，检查它的 Frequency 是否超过之前记录的 `maxFreq`。
+
+例如：
+
+```
+Window = "AABA"
+
+A = 3
+B = 1
+
+maxFreq = 3
+```
+
+Shrink the Window
+
+```
+while (right - left + 1 - maxFreq > k) {
+    count[s.charAt(left) - 'A']--;
+    left++;
+}
+```
+
+其中：
+
+```
+right - left + 1
+```
+
+代表当前 Window 的长度。
+
+如果需要替换的 Character 数量超过 `k`，就从 Window 左边移除 Character。
+
+注意，移除的是 `s.charAt(left)`，因为它才是实际离开 Window 的 Character。
+
+Update Maximum Length
+
+```
+maxLength = Math.max(maxLength, right - left + 1);
+```
+
+记录目前找到的最长长度。
+
+为什么缩小 Window 时不需要减少 `maxFreq`？
+
+这是这道题最容易产生疑惑的地方。
+
+例如 `k = 1`：
+
+![为什么 maxFreq 可以保留历史最大值？](<./assets/redrawn/historical-max-frequency-window.png>)
+
+虽然当前 Window 的实际 Maximum Frequency 已经变成了 `2`，但是 `maxFreq` 仍然是 `3`。
+
+这是刻意的 Optimization。
+
+因为我们已经找到过长度为 `4` 的有效 Substring，所以即使当前 Window 无效，只要它没有超过之前的最佳长度，就不会影响最终答案。
+
+当 Window 可以进一步扩大时，历史上达到过的 Frequency 足以证明存在对应长度的有效 Substring。
+
+因此：
+
+- `count` 必须准确记录当前 Window 的 Frequency。
+- `maxFreq` 不需要始终准确反映当前 Window，可以保留历史最大值。
+
+如果你觉得这个 Optimization 难以理解，也可以每次缩小 Window 后重新计算 26 个 Character 的 Maximum Frequency，答案一样正确。
+
+Time & Space Complexity
+
+| Complexity       | Value  | 原因                                |
+| ---------------- | ------ | ----------------------------------- |
+| Time Complexity  | `O(n)` | `left` 和 `right` 最多各移动 `n` 次 |
+| Space Complexity | `O(1)` | Array 的大小固定为 26               |
+
+What Should You Remember?
+
+这道题属于 **Variable-size Sliding Window**。
+
+最重要的不是记住 Code，而是理解 Window 的判断条件：
+
+```
+windowSize = right - left + 1;
+
+requiredReplacements = windowSize - maxFreq;
+```
+
+只要 `requiredReplacements > k`，就需要缩小 Window。
+
+与 Longest Substring Without Repeating Characters 类似，两道题都使用 Sliding Window，只是判断 Window 是否有效的条件不同。
+
+---
+
+## 22. Permutation in String
+
+### 22.1 Question
+
+**LeetCode 567**
+
+- **Difficulty:** Medium
+- **Algorithm:** Sliding Window + Frequency Counting
+- **Data Structure:** Array
+
+首先，需要理解两个 terminology。
+
+什么是 Permutation？
+
+Permutation 指的是将原本的字符重新排列，**字符及其出现次数保持不变，只有排列顺序可以改变。**
+
+例如：
+
+```
+String s1 = "abc";
+```
+
+它有 6 种 Permutations：
+
+![CleanShot 2026-12-04 at 1.09.45 AM@2x](<./assets/95f9ea441a801fcc400a96e2-a6c23daf1bac.png>)
+
+这些都是 `"abc"` 的 Permutation，因为它们都包含一个 `a`、一个 `b` 和一个 `c`。
+
+什么是 Substring？
+
+Substring 是一个 String 中**连续的一部分字符**。
+
+例如：
+
+```
+String s = "abcde";
+```
+
+- `"abc"` 是 Substring。
+- `"bcd"` 是 Substring。
+- `"ace"` 不是 Substring，因为字符不连续。
+
+题目要求什么？
+
+给你两个 String：`s1` 和 `s2`。
+
+判断 `s2` 中是否存在任何一个 Substring，是 `s1` 的 Permutation。
+
+**Example 1：**
+
+```
+s1 = "ab";
+s2 = "eidbaooo";
+```
+
+![CleanShot 2026-12-04 at 1.10.06 AM@2x](<./assets/c1389ffdc48b3ac22dd6eb0d-9209916f3f97.png>)
+
+因此，返回 `true`。
+
+**Example 2：**
+
+```
+s1 = "ab";
+s2 = "eidboaoo";
+```
+
+虽然 `s2` 同时包含 `a` 和 `b`，但它们并不连续，因此不存在 `"ab"` 或 `"ba"`。
+
+返回 `false`。
+
+### 22.2 Idea
+
+从 First Principle 思考解决方法
+
+最直接的方法：Brute Force
+
+我们可以先生成 `s1` 的所有 Permutations，然后检查它们是否存在于 `s2`。
+
+例如：
+
+```
+s1 = "abc";
+```
+
+生成：
+
+```
+abc, acb, bac, bca, cab, cba
+```
+
+但是，这个方法非常低效。当 `s1` 有 \(n\) 个不同字符时，会产生 \(n!\) 种 Permutations。
+
+| String Length | Permutations      |
+| ------------- | ----------------- |
+| 2             | 2                 |
+| 3             | 6                 |
+| 5             | 120               |
+| 10            | 3,628,800         |
+| 15            | 1,307,674,368,000 |
+
+所以，我们需要一种不生成 Permutations 就能判断的方法。
+
+关键发现：Permutation 不关心字符顺序
+
+观察以下两个 String：
+
+```
+String a = "aab";
+String b = "aba";
+```
+
+| Character | `aab` | `aba` |
+| --------- | ----- | ----- |
+| a         | 2     | 2     |
+| b         | 1     | 1     |
+| c         | 0     | 0     |
+
+虽然它们的排列顺序不同，但是每个字符的出现次数完全相同。
+
+**只要两个 String 的 Character Frequency 完全相同，它们就是彼此的 Permutation。**
+
+因此，我们不需要生成所有 Permutations，只需要比较 Character Frequency。
+
+如何记录 Character Frequency？
+
+由于这道题规定 String 只包含 lowercase English letters，所以我们可以使用一个长度为 26 的 `int` Array。
+
+```
+int[] count = new int[26];
+```
+
+每一个 Index 代表一个字符。
+
+![CleanShot 2026-12-04 at 1.10.31 AM@2x](<./assets/f50d63e728aa36c26a682c71-a545fba52f32.png>)
+
+我们可以通过 `character - 'a'` 得到对应的 Index。
+
+```
+'a' - 'a'  // 0
+'b' - 'a'  // 1
+'c' - 'a'  // 2
+'z' - 'a'  // 25
+```
+
+因此，统计 Character Frequency 的代码就是：
+
+```
+for (char c : s1.toCharArray()) {
+    count[c - 'a']++;
+}
+```
+
+关键发现：Substring 的长度必须等于 s1
+
+假设：
+
+```
+s1 = "ab";
+s2 = "eidbaooo";
+```
+
+因为 `s1.length()` 是 2，所以任何一个 `s1` 的 Permutation 长度也一定是 2。
+
+因此，我们只需要检查 `s2` 中所有长度为 2 的 Substrings：
+
+```
+ei
+ id
+  db
+   ba  ← Match!
+    ao
+     oo
+      oo
+```
+
+我们不需要检查长度为 1、3 或 4 的 Substrings。
+
+这就是为什么这道题适合使用 **Fixed-size Sliding Window**。
+
+Sliding Window
+
+什么是 Fixed-size Sliding Window？
+
+在 String 上建立一个固定长度的 Window，然后不断向右移动，每次检查 Window 内的字符。
+
+Window 的长度就是 `s1.length()`。
+
+<img src="./assets/3cb76c52a275ae652ef4109f-44951e4a7a5e.png" alt="CleanShot 2026-12-04 at 1.10.53 AM@2x" style="zoom:50%;" />
+
+<img src="./assets/43dd34e62d309a15782926d6-ed9229d6913f.png" alt="CleanShot 2026-12-04 at 1.11.01 AM@2x" style="zoom:50%;" />
+
+<img src="./assets/9aed23520ae97447f57a4afd-c7ed53dcf179.png" alt="CleanShot 2026-12-04 at 1.11.11 AM@2x" style="zoom:50%;" />
+
+<img src="./assets/9a2fd8068978ccbba87398a9-3e8ebe71c14f.png" alt="CleanShot 2026-12-04 at 1.11.21 AM@2x" style="zoom:50%;" />
+
+为什么 Sliding Window 更有效率？
+
+假设当前 Window 是 `"ei"`，下一个 Window 是 `"id"`。
+
+<img src="./assets/6b946e323da01858c9bc3dde-5028c72189a4.png" alt="CleanShot 2026-12-04 at 1.12.23 AM@2x" style="zoom:50%;" />
+
+我们不需要重新统计 `"id"` 中所有字符的 Frequency，因为 `i` 已经在之前的 Window 中。
+
+我们只需要：
+
+- 将离开 Window 的 `e` 的 Frequency 减 1。
+- 将进入 Window 的 `d` 的 Frequency 加 1。
+
+```
+windowCount['e' - 'a']--;
+windowCount['d' - 'a']++;
+```
+
+这样，无论 Window 有多大，每次移动都只需要更新两个字符的 Frequency。
+
+这就是 Sliding Window 的核心思想：**重复利用上一次计算的结果，避免重复计算。**
+
+### 22.3 Solution
+
+Java
+
+```
+class Solution {
+    public boolean checkInclusion(String s1, String s2) {
+
+        if (s1.length() > s2.length()) {
+            return false;
+        }
+
+        int[] s1Count = new int[26];
+        int[] windowCount = new int[26];
+
+        int windowSize = s1.length();
+
+        // Initialize frequency arrays
+        for (int i = 0; i < windowSize; i++) {
+            s1Count[s1.charAt(i) - 'a']++;
+            windowCount[s2.charAt(i) - 'a']++;
+        }
+
+        // Check the first window
+        if (Arrays.equals(s1Count, windowCount)) {
+            return true;
+        }
+
+        // Slide the window
+        for (int right = windowSize; right < s2.length(); right++) {
+
+            int left = right - windowSize;
+
+            // Add the new character
+            windowCount[s2.charAt(right) - 'a']++;
+
+            // Remove the old character
+            windowCount[s2.charAt(left) - 'a']--;
+
+            // Check if frequencies match
+            if (Arrays.equals(s1Count, windowCount)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}
+```
+
+Code Explanation
+
+Step 1：处理不可能的情况
+
+```
+if (s1.length() > s2.length()) {
+    return false;
+}
+```
+
+例如 `s1 = "abcde"`，`s2 = "ab"`。
+
+一个长度为 2 的 String 不可能包含长度为 5 的 Substring，因此直接返回 `false`。
+
+Step 2：创建两个 Frequency Arrays
+
+```
+int[] s1Count = new int[26];
+int[] windowCount = new int[26];
+
+int windowSize = s1.length();
+```
+
+| Variable      | Purpose                                |
+| ------------- | -------------------------------------- |
+| `s1Count`     | 记录 `s1` 的 Character Frequency       |
+| `windowCount` | 记录当前 Window 的 Character Frequency |
+| `windowSize`  | Window 的固定长度                      |
+
+`s1Count` 初始化后不会再改变，而 `windowCount` 会随着 Window 移动而更新。
+
+Step 3：初始化第一个 Window
+
+```
+for (int i = 0; i < windowSize; i++) {
+    s1Count[s1.charAt(i) - 'a']++;
+    windowCount[s2.charAt(i) - 'a']++;
+}
+```
+
+假设：
+
+```
+s1 = "ab";
+s2 = "eidbaooo";
+```
+
+这段代码同时统计 `s1` 和 `s2` 中第一个 Window `"ei"` 的 Character Frequency。
+
+![CleanShot 2026-12-04 at 1.13.07 AM@2x](<./assets/a3a1e65ea2ef278c583ee794-9f352c518df6.png>)
+
+Step 4：比较两个 Frequency Arrays
+
+```
+if (Arrays.equals(s1Count, windowCount)) {
+    return true;
+}
+```
+
+`Arrays.equals()` 是 Java 提供的方法，用于判断两个 Arrays 中对应 Index 的值是否全部相同。
+
+例如：
+
+```
+int[] a = {1, 1, 0};
+int[] b = {1, 1, 0};
+
+Arrays.equals(a, b); // true
+```
+
+如果两个 Frequency Arrays 完全相同，说明当前 Window 就是 `s1` 的 Permutation。
+
+我们必须单独检查第一个 Window，因为接下来的 Loop 是从第二个 Window 开始的。
+
+Step 5：移动 Window
+
+```
+for (int right = windowSize; right < s2.length(); right++) {
+
+    int left = right - windowSize;
+
+    windowCount[s2.charAt(right) - 'a']++;
+    windowCount[s2.charAt(left) - 'a']--;
+
+    if (Arrays.equals(s1Count, windowCount)) {
+        return true;
+    }
+}
+```
+
+这里最重要的是理解：
+
+```
+int left = right - windowSize;
+```
+
+假设 `windowSize = 2`，第一次 Iteration 时，`right = 2`，所以 `left = 0`。
+
+<img src="./assets/4c4c34a015f319c8865eb8fe-9646fd9e5065.png" alt="CleanShot 2026-12-04 at 1.13.26 AM@2x" style="zoom:50%;" />
+
+注意，这里的 `left` 代表即将离开 Window 的字符的 Index，而不是更新后的 Window 的起始 Index。
+
+每次 Iteration 的过程如下：
+
+| `right` | `left` | Remove | Add  | New Window |
+| ------- | ------ | ------ | ---- | ---------- |
+| 2       | 0      | e      | d    | `id`       |
+| 3       | 1      | i      | b    | `db`       |
+| 4       | 2      | d      | a    | `ba`       |
+
+当 Window 变成 `"ba"` 时，两个 Frequency Arrays 完全相同，返回 `true`。
+
+Step 6：没有找到任何 Permutation
+
+```
+return false;
+```
+
+如果遍历完 `s2` 中所有符合长度要求的 Windows，都没有找到匹配的 Frequency，那么返回 `false`。
+
+Time and Space Complexity
+
+假设：
+
+- \(m\) = `s1.length()`
+- \(n\) = `s2.length()`
+
+| Operation               | Complexity   |
+| ----------------------- | ------------ |
+| 初始化 Frequency Arrays | O(m)         |
+| 移动 Sliding Window     | O(n − m)     |
+| 每次 `Arrays.equals()`  | O(26) = O(1) |
+| **Time Complexity**     | **O(n)**     |
+| **Space Complexity**    | **O(1)**     |
+
+虽然我们使用了两个 Arrays，但它们的长度永远是 26，不会随着 Input Size 增加，因此 Space Complexity 是 O(1)。
+
+What You Should Remember
+
+这道题最重要的不是记住代码，而是理解三个推导过程。
+
+![CleanShot 2026-12-04 at 1.13.50 AM@2x](<./assets/057542e5b80cd76a2a93f404-4e3975a9545c.png>)
+
+以后遇到需要在 String 或 Array 中寻找**固定长度、连续且满足某个条件的元素组合**时，就应该考虑使用 Fixed-size Sliding Window。
+
+---
+
+## 23. Reverse Linked List
+
+### 23.1 Question
+
+**LeetCode 206**
+
+题目给你一个 **Singly Linked List** 的 `head`，要求你将整个 Linked List 反转，并返回反转后的新 `head`。
+
+<img src="./assets/CleanShot%202026-12-05%20at%2012.51.46%20AM@2x.png" alt="CleanShot 2026-12-05 at 12.51.46 AM@2x" style="zoom:50%;" />
+
+```
+Input:  head = [1,2,3,4,5]
+Output: [5,4,3,2,1]
+```
+
+注意，虽然题目使用 `[1,2,3,4,5]` 来表示输入，但实际上给你的并不是 Array，而是一个 `ListNode` Object 的 reference。
+
+### 23.2 Idea
+
+Fundamental Knowledge
+
+What is a Singly Linked List?
+
+一个 Singly Linked List 由多个 Node 组成，每个 Node 包含两个东西：
+
+- `val`：当前 Node 储存的数据。
+- `next`：指向下一个 Node 的 reference。
+
+在 Java 中，LeetCode 已经为我们定义了 `ListNode`：
+
+```
+public class ListNode {
+    int val;
+    ListNode next;
+
+    ListNode(int val) {
+        this.val = val;
+    }
+}
+```
+
+<img src="./assets/CleanShot%202026-12-05%20at%2012.52.11%20AM@2x.png" alt="CleanShot 2026-12-05 at 12.52.11 AM@2x" style="zoom:50%;" />
+
+例如：
+
+```
+head.val       // 1
+head.next.val  // 2
+```
+
+`head` 指向第一个 Node，而我们可以通过不断访问 `.next` 来遍历整个 Linked List。
+
+What does reversing actually mean?
+
+反转 Linked List，并不是交换每个 Node 的 `val`，而是**改变每个 Node 的** `next` **reference 的指向**。
+
+<img src="./assets/CleanShot%202026-12-05%20at%2012.52.38%20AM@2x.png" alt="CleanShot 2026-12-05 at 12.52.38 AM@2x" style="zoom:50%;" />
+
+Node 本身不需要移动，我们只需要改变它们之间的连接关系。
+
+Iterative Approach
+
+The problem we need to solve
+
+假设我们现在有：
+
+```
+1 → 2 → 3 → null
+```
+
+我们想反转第一个 Node 的连接，因此执行：
+
+```
+head.next = null;
+```
+
+结果：
+
+<img src="./assets/CleanShot%202026-12-05%20at%201.03.09%20AM@2x.png" alt="CleanShot 2026-12-05 at 1.03.09 AM@2x" style="zoom:50%;" />
+
+问题出现了：我们切断了 `1` 和 `2` 之间的连接，导致我们无法再通过 `head` 访问剩余的 Node。
+
+因此，**在改变一个 Node 的** `next` **之前，必须先保存下一个 Node 的 reference。**
+
+Using three references
+
+为了完成反转，我们需要三个变量。
+
+| Variable | Purpose                       |
+| -------- | ----------------------------- |
+| `prev`   | 指向已经反转部分的第一个 Node |
+| `curr`   | 指向目前正在处理的 Node       |
+| `next`   | 暂时保存下一个要处理的 Node   |
+
+初始化：
+
+```
+ListNode prev = null;
+ListNode curr = head;
+```
+
+每次 Iteration 执行四个操作：
+
+```
+ListNode next = curr.next; // 1. Save next node
+curr.next = prev;          // 2. Reverse connection
+prev = curr;               // 3. Move prev forward
+curr = next;               // 4. Move curr forward
+```
+
+这四行就是整道题的核心。
+
+### 23.3 Solution
+
+Java
+
+```
+class Solution {
+    public ListNode reverseList(ListNode head) {
+
+        ListNode prev = null;
+        ListNode curr = head;
+
+        while (curr != null) {
+
+            ListNode next = curr.next;
+
+            curr.next = prev;
+
+            prev = curr;
+
+            curr = next;
+        }
+
+        return prev;
+    }
+}
+```
+
+Time and Space Complexity
+
+| Complexity       | Value | Reason                               |
+| ---------------- | ----- | ------------------------------------ |
+| Time Complexity  | O(n)  | 每个 Node 只处理一次                 |
+| Space Complexity | O(1)  | 只使用固定数量的 reference variables |
+
+这是一个 **In-place Algorithm**，因为我们直接修改原本的 Linked List，而不需要创建新的 Node 或 Linked List。
+
+What Should You Remember?
+
+这道题不需要死记整段代码，只需要理解以下四个操作的顺序：
+
+```
+ListNode next = curr.next; // Save
+curr.next = prev;          // Reverse
+prev = curr;               // Move prev
+curr = next;               // Move curr
+```
+
+**Save → Reverse → Move prev → Move curr**
+
+这道题真正考察的是你对 Object Reference 和 Linked List 连接关系的理解，而不仅仅是如何反转一组数字。
+
+---
+
+## 24. Merge Two Sorted Lists
+
+### 24.1 Question
+
+题目给你两个已经排序好的 Linked List：
+
+```
+list1 = [1, 2, 4]
+list2 = [1, 3, 4]
+```
+
+这里的 `list1` 和 `list2` 并不是 Array，而是分别指向两个 Linked List 的第一个 Node（Head）的 Reference。
+
+<img src="./assets/CleanShot%202026-12-06%20at%201.09.41%20AM@2x.png" alt="CleanShot 2026-12-06 at 1.09.41 AM@2x" style="zoom:50%;" />
+
+你的任务是将这两个 Linked List 合并成一个新的排序好的 Linked List。
+
+要求：
+
+- 所有原本的 Node 都必须保留。
+- Node 的值必须按照从小到大的顺序排列，允许重复。
+- 通过修改原本 Node 的 `next` 来完成合并。
+- 最后返回合并后的 Linked List 的 Head。
+
+```
+Output: [1, 1, 2, 3, 4, 4]
+```
+
+### 24.2 Idea
+
+Thinking from First Principles
+
+如何决定下一个 Node？
+
+这道题最重要的信息是：**两个 Linked List 都已经排序好了。**
+
+假设有：
+
+```
+list1:  2 → 5 → 8
+list2:  3 → 4 → 9
+```
+
+如果我们要找出所有 Node 中最小的 Node，需要检查全部 Node 吗？
+
+不需要。
+
+因为两个 Linked List 都已经排序，所以：
+
+- `list1` 中最小的值一定是当前的 `2`。
+- `list2` 中最小的值一定是当前的 `3`。
+
+我们只需要比较两个 Linked List 当前的第一个 Node，就可以找到所有剩余 Node 中最小的 Node。
+
+<img src="./assets/CleanShot%202026-12-06%20at%201.10.03%20AM@2x.png" alt="CleanShot 2026-12-06 at 1.10.03 AM@2x" style="zoom:50%;" />
+
+因为 `2` 比 `3` 小，所以我们将 `2` 放入结果中，然后让 `list1` 移动到下一个 Node。
+
+```
+Result: 2
+
+list1:  5 → 8
+list2:  3 → 4 → 9
+```
+
+接下来比较 `5` 和 `3`，选择 `3`。
+
+```
+Result: 2 → 3
+
+list1:  5 → 8
+list2:  4 → 9
+```
+
+不断重复这个过程，就可以得到排序好的 Linked List。
+
+**核心思想：每次从两个 Linked List 中选择当前较小的 Node，并将它连接到结果的末尾。**
+
+Dummy Node
+
+在实现之前，我们需要解决一个小问题：如何建立结果 Linked List？
+
+假设我们**不使用 Dummy Node**，从零开始建立一个 Linked List。
+
+我们已经知道需要按照以下顺序连接 Node：
+
+```
+1 → 2 → 3
+```
+
+不使用 Dummy Node
+
+一开始，结果 Linked List 是空的：
+
+```
+ListNode head = null;
+ListNode current = null;
+```
+
+<img src="./assets/CleanShot%202026-12-06%20at%201.11.03%20AM@2x.png" alt="CleanShot 2026-12-06 at 1.11.03 AM@2x" style="zoom:50%;" />
+
+添加第一个 Node（1）
+
+由于 `current` 是 `null`，我们不能这样写：
+
+```
+current.next = node; // NullPointerException
+```
+
+因为现在根本没有一个 Node 让我们修改它的 `next`。
+
+所以，我们必须直接赋值：
+
+```
+head = node;
+current = node;
+```
+
+<img src="./assets/CleanShot%202026-12-06%20at%201.11.24%20AM@2x.png" alt="CleanShot 2026-12-06 at 1.11.24 AM@2x" style="zoom:50%;" />
+
+添加第二个 Node（2）
+
+现在已经有一个 Node 了，所以我们可以修改它的 `next`：
+
+```
+current.next = node;
+current = current.next;
+```
+
+<img src="./assets/CleanShot%202026-12-06%20at%201.11.40%20AM@2x.png" alt="CleanShot 2026-12-06 at 1.11.40 AM@2x" style="zoom:50%;" />
+
+你会发现，添加第一个 Node 和添加后续 Node 的代码是不一样的。
+
+| 添加第一个 Node   | 添加后续 Node             |
+| ----------------- | ------------------------- |
+| `head = node;`    | `current.next = node;`    |
+| `current = node;` | `current = current.next;` |
+
+因此，每次添加 Node 时，我们需要判断：
+
+```
+if (head == null) {
+    head = node;
+    current = node;
+} else {
+    current.next = node;
+    current = current.next;
+}
+```
+
+**这就是我所说的「第一个 Node 需要特殊处理」。**
+
+使用 Dummy Node
+
+为了避免这个问题，我们可以提前创建一个辅助 Node。
+
+```
+ListNode dummy = new ListNode(0);
+ListNode current = dummy;
+```
+
+这样，即使还没有添加任何真正的 Node，`current` 也不是 `null`。
+
+<img src="./assets/CleanShot%202026-12-06%20at%201.14.08%20AM@2x.png" alt="CleanShot 2026-12-06 at 1.14.08 AM@2x" style="zoom:50%;" />
+
+现在，无论添加第一个、第二个还是第 N 个 Node，都可以使用完全一样的代码：
+
+```
+current.next = node;
+current = current.next;
+```
+
+不再需要 `if-else` 判断。
+
+最后，我们跳过 Dummy Node，返回真正的 Head：
+
+```
+return dummy.next;
+```
+
+### 24.3 Solution
+
+Java
+
+```
+class Solution {
+    public ListNode mergeTwoLists(ListNode list1, ListNode list2) {
+
+        // 创建 Dummy Node，避免对第一个 Node 进行特殊处理
+        // 其值为 0 并不重要，因为它不属于最终结果
+        ListNode dummy = new ListNode(0);
+
+        // current 用来追踪已合并部分的最后一个 Node
+        // dummy 则始终指向 Dummy Node
+        ListNode current = dummy;
+
+        // 只有当两个 Linked List 都还有 Node 时，才继续比较
+        while (list1 != null && list2 != null) {
+
+            // 因为两个 Linked List 都已经排序，
+            // 所以只需要比较两个当前 Node，就能找到剩余 Node 中最小的一个
+            if (list1.val <= list2.val) {
+
+                // 将 list1 当前的 Node 连接到结果的末尾
+                current.next = list1;
+
+                // 移动 list1 Reference，指向下一个尚未处理的 Node
+                list1 = list1.next;
+
+            } else {
+
+                // 将 list2 当前的 Node 连接到结果的末尾
+                current.next = list2;
+
+                // 移动 list2 Reference，指向下一个尚未处理的 Node
+                list2 = list2.next;
+            }
+
+            // 由于刚刚连接了一个新的 Node，
+            // 将 current 移动到这个 Node，为下一次连接做准备
+            current = current.next;
+        }
+
+        // 当 while loop 结束时，至少有一个 Linked List 已经为空
+        // 由于另一个 Linked List 本身已经排序，
+        // 因此不需要逐个比较，直接连接其剩余的所有 Node
+
+        if (list1 != null) {
+            current.next = list1;
+        } else {
+            current.next = list2;
+        }
+
+        // dummy 是辅助 Node，不属于最终结果
+        // dummy.next 才是真正的 Head
+        return dummy.next;
+    }
+}
+```
+
+Time and Space Complexity
+
+假设 `list1` 有 `m` 个 Node，`list2` 有 `n` 个 Node。
+
+| Complexity       | Value    | 原因                                                    |
+| ---------------- | -------- | ------------------------------------------------------- |
+| Time Complexity  | O(m + n) | 最坏情况下需要遍历两个 Linked List                      |
+| Space Complexity | O(1)     | 复用原本的 Node，只创建一个 Dummy Node 和少量 Reference |
+
+What You Should Remember
+
+这道题有三个值得掌握的概念：
+
+- **Two Pointers**：利用两个 Linked List 已经排序的特性，每次比较两个当前的 Node，选择较小的一个。
+- **Dummy Node**：避免对 Head 进行特殊处理，简化 Linked List 的连接操作。
+- **Reference Manipulation**：通过修改 `next` 来重新组织原本的 Node，而不是复制 Node 的值。
+
+尤其要理解下面三个操作之间的区别：
+
+```
+current.next = list1;      // 连接 Node
+list1 = list1.next;       // 移动 list1 Reference
+current = current.next;  // 移动 current Reference
+```
+
+这三个操作就是整个 Algorithm 的核心。Dummy Node 的技巧在其他 Linked List 题目中也非常常用。
