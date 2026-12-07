@@ -1070,222 +1070,125 @@ Exclusion 的意思是主动排除某个 Transitive Dependency。
 
 ## 4、进行 Maven 工程构建
 
-### 4.1 构建概念和构建过程
+什么是 `target` 文件夹？为什么需要它？
 
-项目构建是指将源代码、依赖库和资源文件等转换成可执行或可部署应用程序的过程。通常包含编译源代码、链接依赖库、打包与部署等步骤。
+先看一个最基础的计算机常识：你在项目里手写的 `.java` 文件（存放在 `src` 文件夹里）是给人看的，电脑无法直接运行它，必须先翻译成电脑能懂的 `.class` 文件，最后还要打包成一个成品。
 
-> 资源文件 = Resource Files
->
-> 在 Java / Maven 中，Resource Files 是程序运行时需要使用，但通常不需要编译的文件。
->
-> 例如：
->
-> - Configuration Files：`application.properties`、`application.yml`
-> - Images：`logo.png`、`background.jpg`
-> - Text Files：`data.txt`
-> - JSON / XML Files：`config.json`、`settings.xml`
-> - SQL Files：`schema.sql`
->
-> ## 1. Example: Maven Project Structure
->
-> ```
-> my-project/
-> ├── pom.xml
-> └── src/
->     └── main/
->         ├── java/
->         │   └── Main.java
->         │
->         └── resources/
->             ├── config.properties
->             ├── data.json
->             └── logo.png
-> ```
->
-> 这里：
->
-> - `src/main/java/`：存放 Java Source Code（`.java`）
-> - `src/main/resources/`：存放 Resource Files
->
-> ## 2. What happens during Maven Build?
->
-> 当你执行：
->
-> ```
-> mvn package
-> ```
->
-> Maven 通常会：
->
-> 1. Compile Source Code：把 `.java` 编译成 `.class`。
-> 2. Copy Resources：将 `src/main/resources/` 中的文件复制到 `target/classes/`。
-> 3. Package：将 `.class` 和 Resource Files 一起打包到 `.jar`。
->
-> 例如：
->
-> ```
-> my-app.jar
-> ├── Main.class
-> ├── config.properties
-> ├── data.json
-> └── logo.png
-> ```
->
-> 因此，Resource Files 通常不会被编译，而是直接复制到构建输出中。
+如果把电脑自动生成的翻译文件和最终成品，和你辛辛苦苦手写的代码混放在同一个文件夹里，项目很快就会乱成一团，清理旧文件时也很容易误删你写的代码。
 
-项目构建是软件开发过程中至关重要的一部分，它能提升开发效率，使开发人员更专注于业务开发与维护，而不必关注构建细节。
+因此，Maven 设计了 `**target**` **文件夹**——你可以把它理解成“自动生成的半成品与成品存放区”。每次你让 Maven 构建项目时，它都会自动创建 `target` 文件夹，把翻译好的 `.class` 文件、复制过来的配置文件以及最终打好的包统一放进去。你随时可以放心地把整个 `target` 文件夹删掉再重新生成，完全不会伤到你手写的 `src` 代码。
 
-同时，项目构建还能将多位开发人员的代码汇合到一起，并支持自动化构建与部署，降低出错风险。
+### 4.1 为什么需要 Project Build？它到底在做什么？
 
-常见构建工具包括 `Maven`、`Gradle`、`Ant` 等。
+在看具体流程前，先认识 4 个核心术语：
 
-![](../../assets/image-iktaew9fuu-3424d6a18638.png)
+- **Source Code**：你亲手写的 `.java` 源代码，存放在 `src/main/java/` 目录下。
+- **Compile**：把人类能看懂的 `.java` 文件翻译成电脑能执行的 `.class` 文件的过程。
+- **Resource Files**：程序运行时需要用到、但**不需要被 Compile** 的文件，存放在 `src/main/resources/` 目录下。常见的包括：配置文件（`application.properties`、`application.yml`）、图片（`logo.png`、`background.jpg`）、文本文件（`data.txt`）、数据文件（`config.json`、`settings.xml`）和数据库脚本（`schema.sql`）。
+- **Package**：把 Compile 好的 `.class` 文件和 Resource Files 打包压缩成一个独立的成品文件（普通 Java 程序是 `.jar`，Java Web 网站程序是 `.war`），方便直接部署到服务器上运行。
 
-### 4.2 命令方式项目构建
+**什么是 Project Build（项目构建）？** 它就是把 Source Code、第三方 Dependency 库和 Resource Files 转换成可运行或可部署成品的完整过程，通常包含 Compile、链接依赖库、Package 和部署等步骤。常见构建工具包括 Maven、Gradle、Ant 等。
 
-| 命令        | 描述                                         |
-| ----------- | -------------------------------------------- |
-| mvn compile | 编译项目，生成 `target` 文件                 |
-| mvn package | 项目打包，在 `target` 中生成 `war/jar` 文件  |
-| mvn clean   | 清理编译或打包后的项目文件，删除 `target`    |
-| mvn install | 打包后上传到 Maven 本地仓库（本地部署）      |
-| mvn deploy  | 打包后上传到 Maven 私服仓库（私服部署）      |
-| mvn site    | 生成站点（报告）                             |
-| mvn test    | 执行测试源码（测试）                         |
+**为什么要用 Maven 来做，而不是自己手动弄？** 它能帮你自动化完成繁琐的构建和部署，让你专心写业务代码，还能把多位开发者的代码顺畅地汇总到一起，大幅降低手动操作出错的风险。
 
-命令触发练习：需在pom.xml所在目录执行命令
+**具体例子：当你运行 `mvn package` 时，Maven 在后台按顺序做了 3 件事：**
 
-```bash
-# 清理
-mvn clean
+1. **Compile Source Code**：把 `src/main/java/` 里的 `.java` 文件 Compile 成 `.class` 文件。
+2. **Copy Resources**：把 `src/main/resources/` 里的 Resource Files 原封不动地复制到 `target/classes/` 目录中（不进行 Compile）。
+3. **Package**：把 `target/classes/` 里的 `.class` 文件和 Resource Files 一起打包成一个 `.jar`（或 `.war`）文件。
 
-# 清理，并重新打包
-mvn clean package
+### 4.2 如何指挥 Maven 干活？（常用命令）
 
-# 执行测试代码
-mvn test
-```
+触发构建有两种方式：在编程软件（IDE）的侧边栏里直接点按钮（可视化方式），或者在命令行终端里敲命令。
 
-### 4.3 可视化方式项目构建
+- **命令行必记前提**：敲 Maven 命令时，**当前终端必须停留在包含 `pom.xml` 文件的那个文件夹里**（Maven 需要读 `pom.xml` 才能认识你的项目）。
 
 <img src="../../assets/image-20251201160230369-73fb368b0c6f.png" alt="image-20251201160230369" style="zoom:60%;" />
 
-### 4.4 构建插件、命令、生命周期命令之间关系
+在看命令表之前，先认识两个存放成品的仓库概念：
 
-> Maven Build Lifecycle 就是一套预先规定好的构建步骤。你只需要告诉 Maven 要执行到哪个 Phase，它就会自动执行之前所需的 Phases。
+- **Local Repository**：位于你**自己电脑本地**的 Maven 仓库，用来存你自己打包好的成品或下载下来的第三方库。
+- **Remote Repository（私服仓库）**：公司或团队搭建在服务器上的共享仓库，用来把你的成品上传给团队里的其他人使用。
 
-- **构建生命周期**  
-  
-  会出现这样的现象：执行 `package` 命令时，也会自动执行 `compile`。
-  
-  ```xml
-  [INFO] --------------------------------[ jar ]---------------------------------
-  [INFO]
-  [INFO] --- maven-resources-plugin:2.6:resources (default-resources) @ mybatis-base-curd ---
-  [INFO] --- maven-compiler-plugin:3.1:compile (default-compile) @ mybatis-base-curd ---
-  [INFO] --- maven-resources-plugin:2.6:testResources (default-testResources) @ mybatis-base-curd ---
-  [INFO] --- maven-compiler-plugin:3.1:testCompile (default-testCompile) @ mybatis-base-curd ---
-  [INFO] --- maven-surefire-plugin:2.12.4:test (default-test) @ mybatis-base-curd ---
-  [INFO] --- maven-jar-plugin:2.4:jar (default-jar) @ mybatis-base-curd ---
-  [INFO] Building jar: D:\javaprojects\backend-engineering\part03-mybatis\mybatis-base-curd\target\mybatis-base-curd-1.0-SNAPSHOT.jar
-  [INFO] ------------------------------------------------------------------------
-  [INFO] BUILD SUCCESS
-  [INFO] ------------------------------------------------------------------------
-  [INFO] Total time:  5.013 s
-  [INFO] Finished at: 2025-06-05T10:03:47+08:00
-  [INFO] ------------------------------------------------------------------------
-  ```
-  
-  这种行为就是因为构建生命周期产生的。构建生命周期可以理解成是一组固定构建命令的有序集合：触发后面的命令，会自动触发前面的命令。
-  
-  **构建周期作用：简化构建过程**  
-  
-  例如：项目打包只需要执行 `mvn clean package` 即可。
-  
-  主要三个构建生命周期：
-  - **清理周期**：对项目编译生成文件进行清理，删除target  
-    
-    包含命令：`clean`
-    
-  - **默认周期**：定义了真正构建时所需执行的所有步骤，是最核心的周期  
-    
-    包含命令：`compile` - `test` - `package` - `install` / `deploy`
-    
-  - **报告周期**  
-    
-    包含命令：`site`
-  
-  打包：`mvn clean package`  
-  
-  本地仓库：`mvn clean install`
-  
-- **插件、命令、周期三者关系（了解）**  
-  
-  周期 → 包含若干命令 → 对应若干插件  
-  
-  使用周期命令构建，可以简化构建过程；最终真正执行构建，干活的是插件。
+| 命令          | 作用                                                         |
+| ------------- | ------------------------------------------------------------ |
+| `mvn clean`   | 删除 `target` 文件夹，把之前 Compile 或 Package 生成的旧文件全部清空。 |
+| `mvn compile` | Compile 项目源代码，自动生成 `target` 文件夹。               |
+| `mvn test`    | 运行你写的测试代码。                                         |
+| `mvn package` | 将项目打包，在 `target` 文件夹里生成 `.jar` 或 `.war` 文件。 |
+| `mvn install` | 打包完成后，把成品上传到你电脑的 Local Repository。          |
+| `mvn deploy`  | 打包完成后，把成品上传到公司/团队的私服仓库。                |
+| `mvn site`    | 生成项目的文档站点/报告。                                    |
 
-### 4.5 构建相关的pom配置说明
+**实际开发习惯**：为了防止旧文件残留引发奇怪的 Bug，开发者经常把命令连在一起敲，比如 `mvn clean package`（先删旧 `target`，再重新打包）或 `mvn clean install`。
 
-在 Maven 中，默认情况下 无需额外配置 即可完成基本构建流程（Maven 自带缺省配置）。当然，我们也可以在 pom.xml 中通过 `<build>` 标签进行定制，来修改默认的构建行为与产物，例如：
+### 4.3 为什么敲一个 `mvn package`，它会自动先 Compile 和 Test？
 
-- 指定构建产物（war/jar）的文件名（不使用默认命名）
-- 控制打包时包含/排除的文件类型或路径
-- 插件版本过低时，升级到更高版本的构建插件
-#### 4.5.1 指定打包命名
+**为什么需要 Maven Build Lifecycle？** 如果每次打包你都得手动按顺序敲一遍“先 Compile → 再处理资源 → 再 Test → 最后 Package”，既麻烦又容易漏步骤。为了简化流程，Maven 提前规定好了一套固定顺序的流水线，叫做 **Maven Build Lifecycle**。
 
-默认打包名称通常为： artifactId-version.打包方式 。 如果要自定义最终产物名称，可以配置 finalName ：
+流水线上的每一个步骤就是一个 **Phase**（对应上面表格里的命令）。**核心规则是：只要你触发了流水线后面的某个命令，Maven 就会自动把排在它前面的所有步骤按顺序全部执行一遍**。
 
-```
-<!-- 自定义打包名称 -->
-<build>
-  <finalName>定义打包名称</finalName>
-</build>
-```
-#### 4.5.2 指定需要打包的资源文件（resources）
+Maven 一共有 **3 条彼此独立的 Lifecycle**：
 
-默认情况下，符合 Maven 标准工程结构的资源文件会被编译/打包到 classes 目录下。需要注意的是：
+1. **Clean Lifecycle（清理周期）**：只负责清理 `target`，包含 `clean`。
+2. **Default Lifecycle（默认周期）**：最核心的构建流水线，按顺序包含 `compile` → `test` → `package` → `install` / `deploy`。
+3. **Site Lifecycle（报告周期）**：负责生成项目报告，包含 `site`。
 
-- 在 src/main/java 下添加的 .java 会被编译并输出到 classes
-- 但在 src/main/java 下添加的 .xml 等文件， 默认不会被打包
-如果希望额外把某些静态资源打包进 classes 根目录，可以通过 <resources> 指定需要打包的目录，并使用 <includes> / <excludes> 控制包含与排除规则：
+*(这就是为什么单独敲 `mvn package` 会自动执行 `compile` 和 `test`，但不会自动执行 `clean`——因为它们属于两条独立的流水线，所以才需要组合写 `mvn clean package`。)*
+
+**那底层到底是谁在干活？（Lifecycle、命令、Plugin 三者关系）** 先认识 **Plugin**：它是真正在后台干具体苦力的功能插件（例如 `maven-compiler-plugin` 专门负责 Compile，`maven-surefire-plugin` 专门负责跑 Test，`maven-jar-plugin` 专门负责打 `.jar` 包）。
+
+你只需要记住一条关系链：
+
+> **Lifecycle（流水线） → 包含多个命令 / Phase（快捷按钮） → 对应多个 Plugin（真正干活的工人）**
+
+敲 Lifecycle 命令只是为了让你省事，背后真正完成构建工作的是一个个 Plugin。
+
+### 4.4 如何自定义构建规则？（`pom.xml` 中的 `<build>` 标签）
+
+Maven 自带一套默认配置，所以普通项目什么都不写也能直接构建。但如果你需要改变默认行为，可以在 `pom.xml` 中添加 `<build>` 标签来定制，最常见有以下 3 种需求：
+
+1. 修改打包出来的文件名（`<finalName>`）
+
+Maven 默认的打包命名规则是 `artifactId-version.打包方式`（比如 `my-app-1.0.jar`）。如果你想自己起名，可以加上 `<finalName>`：
 
 ```xml
-<!-- 打包指定静态资源 -->
+<build>
+  <finalName>my-custom-name</finalName>
+</build>
+```
+
+2. 手动控制要打包哪些 Resource Files（`<resources>`）
+
+**初学者最容易踩的坑**：Maven 默认只会把 `src/main/java` 里的 `.java` 文件 Compile 到 `classes` 目录；如果你把 `.xml` 等非 Java 文件放在了 `src/main/java` 里，Maven **默认会忽略它，不会打包进去**。
+
+如果你需要把特定文件夹里的静态资源打进 `classes` 目录，或者想精准控制“包含哪些文件（`<includes>`）”、“排除哪些文件（`<excludes>`）”，就用 `<resources>` 配置：
+
+```xml
 <build>
   <resources>
     <resource>
-      <!-- 指定要打包资源的文件夹，并配置包含规则 
-      -->
       <directory>src/main/resources</directory>
       <includes>
         <include>**/*.xml</include>
         <include>**/*.properties</include>
       </includes>
-    </resource>
-
-    <resource>
-      <directory>src/main/resources</directory>
       <excludes>
         <exclude>spring/*</exclude>
       </excludes>
-      <includes>
-        <include>*.xml</include>
-        <!--<include>*/*.properties</include>-->
-      </includes>
     </resource>
   </resources>
 </build>
 ```
-#### 4.5.3 配置构建插件（plugins）
 
-在 Maven 中，“依赖”和“插件”是两个不同的概念：
+3. 配置或升级构建工具（`<plugins>`）
 
-- 依赖（dependency） ：项目运行或编译所需要的第三方库/模块，Maven 通过依赖机制自动管理依赖关系 通常写在 `<dependencies>` 中
-- 插件（plugin） ：用于扩展 Maven 构建过程的工具，例如编译、测试、打包、发布等 通常写在` <build><plugins> `中
-常见插件用途包括：调整构建插件版本、配置 JDK 编译版本、使用 Tomcat 插件、MyBatis 逆向工程插件等。
+**一定要分清 Dependency 和 Plugin 的区别**：
 
-例如，遇到 “JDK 17 与低版本 war 插件不兼容” 时，可以在 build/plugins 中提升插件版本：
+- **Dependency（写在 `<dependencies>` 里）**：你的**业务代码**在编写或运行时需要调用的第三方代码库。
+- **Plugin（写在 `<build><plugins>` 里）**：用来控制或扩展 **Maven 构建流程本身**的工具（比如设置 JDK 编译版本、使用 Tomcat 插件、或者升级版本过低的打包插件）。
+
+例如，如果你使用的是 JDK 17，遇到旧版 `.war` 打包插件不兼容报错，就可以在 `<build><plugins>` 中手动把 `maven-war-plugin` 升级到更高版本：
 
 ```xml
 <build>
@@ -1298,6 +1201,32 @@ mvn test
   </plugins>
 </build>
 ```
+
+以下是整理好的 **Q&A 笔记版**，你可以直接复制粘贴到你的笔记软件（如 Typora / Notion / Obsidian）中：
+
+### 4.5：Maven 工程构建（核心 Q&A）
+
+**Q1：为什么只运行 `mvn package`，Maven 会自动帮我执行 `compile` 和 `test`？** **A1：** 这是由 **Maven Build Lifecycle** 机制决定的。**Lifecycle** 是一组预先规定好顺序的构建步骤（**Phase**），当你触发排在后面的命令时，Maven 会自动把该周期内排在它前面的所有步骤按顺序全部执行一遍。因为 `compile`、`test`、`package` 都按顺序属于 **Default Lifecycle**，所以执行 `package` 会自动先跑完 `compile` 和 `test`。
+
+**Q2：`mvn package` 会顺便清理旧的 `target` 文件夹吗？如何做到“先清理，再打包”？** **A2：** 不会。Maven 有 3 条彼此独立的 **Lifecycle**，清理 `target` 文件夹的 `clean` 属于 **Clean Lifecycle**，而 `package` 属于 **Default Lifecycle**，两者互不触发。因此，要实现“先删旧文件，再重新打包”，必须组合执行命令：`mvn clean package`。
+
+**Q3：如果把配置文件（如 `settings.xml`）放在 `src/main/java/` 下，运行 `mvn package` 后为什么 `.java` 文件被打包了，而 `.xml` 文件却不见了？** **A3：** 在 Maven 的默认构建规则中：
+
+- `src/main/java/` 目录下的 `.java` 文件会被 **Compile** 成 `.class` 文件并输出到 `target/classes/` 目录中。
+- 放在 `src/main/java/` 下的 `.xml` 等非 Java 文件默认会被忽略，不会被打包。
+- 只有放在 `src/main/resources/` 目录下的 **Resource Files**，才会在构建时默认被直接复制到 `target/classes/` 并一起打包。
+
+**Q4：如何解决配置文件未被打包进去的问题？** **A4：** 有 2 种解决办法：
+
+- **方法 1（推荐，遵循标准结构）**：将配置文件移动到 `src/main/resources/` 目录下。
+- **方法 2（自定义配置）**：在 `pom.xml` 的 `<build><resources>` 标签中，手动指定需要打包的目录，并使用 `<includes>` / `<excludes>` 控制包含与排除规则。
+
+**Q5：升级 JDK 17 后遇到 `maven-war-plugin` 版本过低报错，把它配置到 `<dependencies>` 标签里可以吗？Dependency 和 Plugin 有什么区别？** **A5：** 不可以。两者的职责完全不同：
+
+- **Dependency（写在 `<dependencies>` 中）**：你的项目代码在编译或运行时所需要的第三方库或模块。
+- **Plugin（写在 `<build><plugins>` 中）**：用于扩展或控制 Maven 自身构建过程的工具（如编译、测试、打包、配置 JDK 编译版本、升级低版本打包插件等）。
+
+**Q6：升级 `maven-war-plugin` 这类构建插件，应该写在 `pom.xml` 的哪个标签下？** **A6：** 应该配置在 `<build>` 标签下的 `<plugins>` 标签内（具体写在 `<plugin>` 中）。
 
 ## 5、Maven 工程继承和聚合关系 Project Inheritance and Aggregation Relationships
 
@@ -1747,5 +1676,5 @@ Maven 仓库主要分为三类：本地仓库（Local Repository）、中央仓�
 > 面试题
 >
 >       1) dependencies和dependencyManagement使用区别？
->        
+>                
 >       2) 如何解决依赖冲突问题？

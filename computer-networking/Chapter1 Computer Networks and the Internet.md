@@ -4110,21 +4110,21 @@ Chapter 1 本质上是一个 **Mini-Course in Computer Networking**，目的是�
 
 后续 Chapters 会重新深入解释这些概念。因此，只要你已经大致理解 Internet 的结构、数据传输过程和基本设计原则，就可以继续进入 **Chapter 2: Application Layer**。
 
-## 1.9 - Exercise 
+## 1.9 Exercise
 
 ### **Section 1.1: What Is the Internet?**
 
-## **R1. Host vs End System**
+**R1. Host vs End System**
 
 **Question:**
 
 What is the difference between a host and an end system? List several different types of end systems. Is a Web server an end system?
 
-### **Answer**
+**Answer**
 
 There is no difference between a host and an end system. Examples of end systems include desktop computers, laptops, smartphones, tablets, Web servers, and IoT devices. A Web server is also an end system.
 
-### **Explanation**
+**Explanation**
 
 在 Computer Networking 中，**Host 和 End System 指的是同一种设备**，只是命名的角度不同。
 
@@ -4143,17 +4143,17 @@ There is no difference between a host and an end system. Examples of end systems
 Host = End System
 ```
 
-## **R2. Diplomatic Protocol**
+**R2. Diplomatic Protocol**
 
 **Question:**
 
 The word protocol is often used to describe diplomatic relations. How does ChatGPT describe diplomatic protocol?
 
-### **Answer**
+**Answer**
 
 Diplomatic protocol is a set of formal rules, procedures, and conventions that govern interactions between diplomats, government officials, and representatives of different countries.
 
-### **Explanation**
+**Explanation**
 
 首先，Diplomatic Protocol 指的是不同国家的代表在进行正式交流时，需要共同遵守的一套规则。
 
@@ -4181,13 +4181,13 @@ Diplomatic protocol is a set of formal rules, procedures, and conventions that g
 
 Protocol 是通信双方共同遵守的一套规则。
 
-## **R3. Why are standards important for protocols?**
+**R3. Why are standards important for protocols?**
 
-### **Answer**
+**Answer**
 
 Standards are important because they ensure that hardware and software developed by different manufacturers can communicate and interoperate with each other by following the same rules.
 
-### **Explanation**
+**Explanation**
 
 假设 Apple、Samsung 和 Google 都设计了自己的 Network Protocol，而且完全没有共同的 Standards。
 
@@ -4210,13 +4210,13 @@ Standards are important because they ensure that hardware and software developed
 
 Standards ensure interoperability between different systems.
 
-### **Section 1.2 The Network Edge**
+### **Section 1.2: The Network Edge**
 
-## **R4. List four access technologies and classify them.**
+**R4. List four access technologies and classify them.**
 
 **题目意思：** 列出四种 Access Technologies，并判断它们属于 Home Access、Enterprise Access 还是 Wide-Area Wireless Access。
 
-### **Answer**
+**Answer**
 
 | Access Technology               | Category                  |
 | ------------------------------- | ------------------------- |
@@ -4225,7 +4225,7 @@ Standards ensure interoperability between different systems.
 | Ethernet                        | Enterprise Access         |
 | 5G                              | Wide-Area Wireless Access |
 
-### **Explanation**
+**Explanation**
 
 Access Network 是负责将 End System 连接到通往其他 End System 路径上的第一个 Router 的网络。
 
@@ -4239,15 +4239,15 @@ Access Network 是负责将 End System 连接到通往其他 End System 路径�
 
 Ethernet 和 WiFi 也可以用于 Home Access，这些分类并不是互斥的。
 
-## **R5. Is HFC transmission rate dedicated or shared? Are downstream collisions possible?**
+**R5. Is HFC transmission rate dedicated or shared? Are downstream collisions possible?**
 
 **题目意思：** HFC 的 Transmission Rate 是每个用户独享的，还是多个用户共享的？在 Downstream Channel 中会不会发生 Collision？
 
-### **Answer**
+**Answer**
 
 HFC transmission rate is shared among users. Collisions do not occur in the downstream HFC channel because the cable head end is the only transmitter on that channel.
 
-### **Explanation**
+**Explanation**
 
 HFC（Hybrid Fiber Coaxial）利用 Fiber Optic Cable 和 Coaxial Cable 将多个家庭连接到 ISP。
 
@@ -4270,11 +4270,11 @@ HFC（Hybrid Fiber Coaxial）利用 Fiber Optic Cable 和 Coaxial Cable 将多�
 
 **记住：** HFC 是 Shared Medium，但 Shared 不代表一定会发生 Collision。
 
-## **R6. List the available residential access technologies in your city.**
+**R6. List the available residential access technologies in your city.**
 
 **题目意思：** 列出你所在城市的 Residential Access Technologies，以及它们的 Downstream Rate、Upstream Rate 和 Monthly Price。
 
-### **Answer**
+**Answer**
 
 以 Bukit Mertajam, Penang, Malaysia 为例，参考以下公开配套：
 
@@ -4286,7 +4286,7 @@ HFC（Hybrid Fiber Coaxial）利用 Fiber Optic Cable 和 Coaxial Cable 将多�
 
 以上为公开配套示例，未确认具体住宅地址的 Coverage，价格也可能随 Promotion 改变。
 
-### **Explanation**
+**Explanation**
 
 - **Downstream Rate：** 从 Internet 接收数据的速度，例如观看 YouTube。
 - **Upstream Rate：** 向 Internet 发送数据的速度，例如上传视频到 Google Drive。
@@ -4295,15 +4295,15 @@ HFC（Hybrid Fiber Coaxial）利用 Fiber Optic Cable 和 Coaxial Cable 将多�
 
 当 Downstream Rate 和 Upstream Rate 不同时，这种 Access 被称为 **Asymmetric Access**。
 
-## **R7. What is the transmission rate of Ethernet LANs?**
+**R7. What is the transmission rate of Ethernet LANs?**
 
 **题目意思：** Ethernet LAN 的 Transmission Rate 是多少？
 
-### **Answer**
+**Answer**
 
 Ethernet LANs typically provide transmission rates ranging from 100 Mbps to tens of Gbps, depending on the Ethernet standard and equipment used.
 
-### **Explanation**
+**Explanation**
 
 Ethernet 是一种常见的 LAN Technology，不同 Ethernet Standards 支持不同的 Transmission Rates。
 
@@ -4317,15 +4317,15 @@ Ethernet 是一种常见的 LAN Technology，不同 Ethernet Standards 支持不
 
 **记住：** Ethernet 是一种 Network Technology，而不是某个固定的 Transmission Rate。
 
-## **R8. What are some of the physical media that Ethernet can run over?**
+**R8. What are some of the physical media that Ethernet can run over?**
 
 **题目意思：** Ethernet 可以使用哪些 Physical Media 来传输数据？
 
-### **Answer**
+**Answer**
 
 Ethernet can run over twisted-pair copper wire, coaxial cable, and fiber-optic cable.
 
-### **Explanation**
+**Explanation**
 
 Physical Medium 是信号从一个设备传播到另一个设备时所使用的实际载体。
 
@@ -4333,11 +4333,11 @@ Physical Medium 是信号从一个设备传播到另一个设备时所使用的�
 
 **记住：** Ethernet 定义了设备如何通信，而 Physical Medium 是承载信号的实际媒介。Ethernet 并不等于 Ethernet Cable。
 
-## **R9. Compare HFC, DSL, FTTH, FWI and LEO Satellite.**
+**R9. Compare HFC, DSL, FTTH, FWI and LEO Satellite.**
 
 **题目意思：** 比较五种 Residential Access Technologies 的 Transmission Rate，并说明它们是 Shared 还是 Dedicated。
 
-### **Answer**
+**Answer**
 
 | Technology    | Downstream              | Upstream               | Shared / Dedicated   |
 | ------------- | ----------------------- | ---------------------- | -------------------- |
@@ -4351,15 +4351,15 @@ HFC 和 DSL 的数值参考教材；FTTH、FWI 和 LEO Satellite 的具体范围
 
 <img src="./assets/CleanShot%202026-12-06%20at%205.40.30%20PM@2x.png" alt="CleanShot 2026-12-06 at 5.40.30 PM@2x" style="zoom:50%;" />
 
-## **R10. Describe and compare popular wireless Internet access technologies.**
+**R10. Describe and compare popular wireless Internet access technologies.**
 
 **题目意思：** 描述目前常见的 Wireless Internet Access Technologies，并比较它们之间的相同点和不同点。
 
-### **Answer**
+**Answer**
 
 The most popular wireless Internet access technologies are WiFi and cellular networks such as 4G and 5G. WiFi provides local-area wireless access through an access point, while 4G and 5G provide wide-area wireless access through cellular base stations.
 
-### **Explanation**
+**Explanation**
 
 <img src="./assets/CleanShot%202026-12-06%20at%205.41.26%20PM@2x.png" alt="CleanShot 2026-12-06 at 5.41.26 PM@2x" style="zoom:50%;" />
 

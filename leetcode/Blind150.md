@@ -30,6 +30,7 @@ typora-copy-images-to: "./assets"
 22. [Permutation in String](#22-permutation-in-string)
 23. [Reverse Linked List](#23-reverse-linked-list)
 24. [Merge Two Sorted Lists](#24-merge-two-sorted-lists)
+25. [Linked List Cycle](#25-linked-list-cycle)
 
 ---
 
@@ -1198,7 +1199,7 @@ class Solution {
 >
 > 如果 key 已经有非 `null` 的 value，就直接返回现有的 value，不会重新计算。
 >
-> ## **1. 基本语法**
+> **1. 基本语法**
 >
 > ```
 > map.computeIfAbsent(key, k -> newValue);
@@ -1211,7 +1212,7 @@ class Solution {
 >
 > 返回值是现有的 value，或者新计算出来的 value。
 >
-> ## **2. 简单例子**
+> **2. 简单例子**
 >
 > ```
 > Map<String, Integer> map = new HashMap<>();
@@ -6548,3 +6549,336 @@ current = current.next;  // 移动 current Reference
 ```
 
 这三个操作就是整个 Algorithm 的核心。Dummy Node 的技巧在其他 Linked List 题目中也非常常用。
+
+---
+
+## 25. Linked List Cycle
+
+### 25.1 Question
+
+**LeetCode 141**
+
+这道题给你一个 Linked List 的 `head`，要求你判断这个 Linked List 是否存在 **Cycle（环）**。
+
+- 如果存在 Cycle，返回 `true`。
+- 如果不存在 Cycle，返回 `false`。
+
+什么是 Cycle？
+
+正常的 Linked List，最后一个 Node 的 `next` 指向 `null`。
+
+<img src="./assets/CleanShot%202026-12-07%20at%207.49.21%20PM.png" alt="CleanShot 2026-12-07 at 7.49.21 PM" style="zoom:80%;" />
+
+当我们不断通过 `next` 遍历第二个 Linked List：
+
+```
+3 → 2 → 0 → -4 → 2 → 0 → -4 → 2 → ...
+```
+
+我们永远无法到达 `null`，因为我们会不断重复访问相同的 Node。
+
+这就是 Cycle。
+
+什么是 `pos`？
+
+题目中的 Example：
+
+```
+Input: head = [3, 2, 0, -4], pos = 1
+Output: true
+```
+
+`pos = 1` 表示最后一个 Node 的 `next` 指向 index 为 `1` 的 Node，也就是 Node `2`。
+
+如果 `pos = -1`，则表示不存在 Cycle。
+
+**注意：**`pos` **只是 LeetCode 用来构建测试数据的参数，并不会传入你的 method。**
+
+你真正获得的只有：
+
+```
+public boolean hasCycle(ListNode head)
+```
+
+你必须自己通过 Linked List 的结构判断是否存在 Cycle。
+
+### 25.2 Idea
+
+HashSet
+
+从 First Principle 思考
+
+我们先不考虑任何复杂的 Algorithm。
+
+正常情况下，遍历 Linked List 时，每一个 Node 只会被访问一次。
+
+但是，如果存在 Cycle，我们一定会再次访问之前访问过的 Node。
+
+所以，一个非常自然的想法是：
+
+**每访问一个 Node，就记录下来。如果发现当前 Node 之前已经被访问过，就说明存在 Cycle。**
+
+我们可以使用 `HashSet` 来记录已经访问过的 Node。
+
+| 当前 Node | HashSet（以 val 表示） | 是否访问过？    |
+| --------- | ---------------------- | --------------- |
+| 3         | `{}`                   | No              |
+| 2         | `{3}`                  | No              |
+| 0         | `{3, 2}`               | No              |
+| -4        | `{3, 2, 0}`            | No              |
+| 2         | `{3, 2, 0, -4}`        | Yes，存在 Cycle |
+
+这个方法很直观，但是需要额外的 Memory。有没有办法不记录任何已经访问过的 Node，也能判断是否存在 Cycle？
+
+Fast and Slow Pointers（最优解）
+
+这个方法也叫做 **Floyd's Cycle Detection Algorithm**，或者 Tortoise and Hare Algorithm。
+
+核心思想
+
+想象有两个人在跑步：
+
+- `slow`：每次向前移动 1 步。
+- `fast`：每次向前移动 2 步。
+
+<img src="./assets/CleanShot%202026-12-07%20at%207.50.16%20PM.png" alt="CleanShot 2026-12-07 at 7.50.16 PM" style="zoom:80%;" />
+
+这就是整个 Algorithm 的核心思想。
+
+如果 Linked List 存在 Cycle，`fast` 和 `slow` 最终一定会指向同一个 Node。
+
+如果不存在 Cycle，`fast` 最终一定会遇到 `null`。
+
+为什么 fast 一定能追上 slow？
+
+你可能会想：`fast` 每次移动两步，会不会刚好跳过 `slow`，导致它们永远无法相遇？
+
+答案是不会。
+
+因为当两个 Pointer 都进入 Cycle 后：
+
+```
+slow 每次移动 1 步
+fast 每次移动 2 步
+
+Relative Speed = 2 - 1 = 1 步
+```
+
+也就是说，每次 Iteration，`fast` 与 `slow` 沿着 Cycle 的追赶距离都会缩短 1 步，直到距离变成 0。
+
+![CleanShot 2026-12-07 at 7.50.43 PM](./assets/CleanShot%202026-12-07%20at%207.50.43%20PM.png)
+
+这就是为什么我们使用一个每次移动 1 步的 Pointer，以及一个每次移动 2 步的 Pointer。
+
+### 25.3 Solution
+
+HashSet — Java
+
+```
+class Solution {
+    public boolean hasCycle(ListNode head) {
+
+        // 记录所有已经访问过的 Node
+        Set<ListNode> visited = new HashSet<>();
+
+        ListNode current = head;
+
+        while (current != null) {
+
+            // 如果之前已经访问过这个 Node
+            // 说明存在 Cycle
+            if (visited.contains(current)) {
+                return true;
+            }
+
+            // 记录当前 Node
+            visited.add(current);
+
+            // 移动到下一个 Node
+            current = current.next;
+        }
+
+        // 能够到达 null，说明不存在 Cycle
+        return false;
+    }
+}
+```
+
+注意，我们使用的是：
+
+```
+Set<ListNode> visited = new HashSet<>();
+```
+
+而不是：
+
+```
+Set<Integer> visited = new HashSet<>();
+```
+
+因为两个不同的 Node 可以拥有相同的 `val`。我们要判断的是是否重复访问了**同一个 Node object**，而不是是否遇到相同的数值。
+
+Time & Space Complexity
+
+| Complexity       | Result | 原因                   |
+| ---------------- | ------ | ---------------------- |
+| Time Complexity  | O(n)   | 每个 Node 最多处理一次 |
+| Space Complexity | O(n)   | HashSet 需要储存 Node  |
+
+Fast and Slow Pointers — Java（Recommended）
+
+```
+class Solution {
+    public boolean hasCycle(ListNode head) {
+
+        // 初始化两个 Pointer，都指向 head
+        ListNode slow = head;
+        ListNode fast = head;
+
+        // 确保 fast 可以安全地向前移动两步
+        while (fast != null && fast.next != null) {
+
+            // slow 每次移动一步
+            slow = slow.next;
+
+            // fast 每次移动两步
+            fast = fast.next.next;
+
+            // 如果两个 Pointer 指向同一个 Node
+            // 说明 Linked List 存在 Cycle
+            if (slow == fast) {
+                return true;
+            }
+        }
+
+        // 如果 fast 到达 Linked List 的末尾
+        // 说明不存在 Cycle
+        return false;
+    }
+}
+```
+
+Understanding Important Parts of the Code
+
+为什么 while condition 这样写？
+
+```
+while (fast != null && fast.next != null)
+```
+
+因为我们需要执行：
+
+```
+fast = fast.next.next;
+```
+
+假设 Linked List 没有 Cycle：
+
+<img src="./assets/CleanShot%202026-12-07%20at%207.51.17%20PM.png" alt="CleanShot 2026-12-07 at 7.51.17 PM" style="zoom:80%;" />
+
+此时：
+
+```
+fast       // Node 3
+fast.next  // null
+```
+
+如果继续执行：
+
+```
+fast.next.next
+```
+
+就相当于尝试访问 `null` 的 `next`，导致 `NullPointerException`。
+
+因此，我们必须确保：
+
+- `fast != null`：当前 Node 存在。
+- `fast.next != null`：下一个 Node 存在。
+
+这样才能安全地移动两步。
+
+为什么不需要检查 `slow != null`？
+
+因为 `fast` 的移动速度比 `slow` 快，而且它们从相同的位置开始。
+
+如果 Linked List 没有 Cycle，`fast` 一定会先到达末尾，所以只需要检查 `fast`。
+
+为什么使用 `slow == fast`？
+
+```
+if (slow == fast)
+```
+
+在 Java 中，使用 `==` 比较两个 Object Reference，是判断它们是否指向同一个 Object。
+
+我们不能写：
+
+```
+if (slow.val == fast.val)
+```
+
+例如：
+
+<img src="./assets/CleanShot%202026-12-07%20at%207.51.37%20PM.png" alt="CleanShot 2026-12-07 at 7.51.37 PM" style="zoom:80%;" />
+
+slow.val == fast.val → true
+
+slow == fast → false
+
+数值相同，但它们是两个完全不同的 Node。
+
+我们要检测的是两个 Pointer 是否指向同一个 Node，而不是它们储存的数值是否相同。
+
+为什么必须先移动，再判断是否相遇？
+
+因为初始化时：
+
+```
+ListNode slow = head;
+ListNode fast = head;
+```
+
+两个 Pointer 本来就指向同一个 Node。
+
+如果一开始就检查 `slow == fast`，即使 Linked List 不存在 Cycle，也可能直接返回 `true`。
+
+所以必须先移动，再判断是否相遇。
+
+Time & Space Complexity
+
+| Complexity       | HashSet | Fast & Slow Pointers |
+| ---------------- | ------- | -------------------- |
+| Time Complexity  | O(n)    | O(n)                 |
+| Space Complexity | O(n)    | **O(1)**             |
+| Extra Memory     | HashSet | 两个 Pointer         |
+
+Fast and Slow Pointers 是这道题的最优解，因为它不需要记录之前访问过的 Node，只需要两个 Pointer。
+
+What You Should Remember
+
+这道题真正需要学习的并不是如何判断 Linked List 是否存在 Cycle，而是一个新的 Algorithm Pattern：**Fast and Slow Pointers**。
+
+它经常用于解决 Linked List 相关的问题，例如：
+
+- 1. Linked List Cycle
+- 1. Linked List Cycle II
+- 1. Middle of the Linked List
+- 1. Palindrome Linked List
+- 1. Find the Duplicate Number
+
+记住它的基本 Code Template：
+
+```
+ListNode slow = head;
+ListNode fast = head;
+
+while (fast != null && fast.next != null) {
+    slow = slow.next;
+    fast = fast.next.next;
+
+    // 根据题目要求进行处理
+}
+```
+
+**核心思想：利用两个 Pointer 不同的移动速度，在不使用额外 Data Structure 的情况下，获取 Linked List 的结构信息。**

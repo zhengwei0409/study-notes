@@ -1009,7 +1009,7 @@ Application Developer 应该先分析 Application 的需求，再选择能够满
 
 ### **2.1.5 Application-Layer Protocols**
 
-## **1. 这一节在讲什么？**
+**1. 这一节在讲什么？**
 
 在之前的章节中，我们已经了解到：
 
@@ -1025,7 +1025,7 @@ Application Developer 应该先分析 Application 的需求，再选择能够满
 
 这就是 Application-Layer Protocol 要解决的问题。
 
-## **2. What is an Application-Layer Protocol?**
+**2. What is an Application-Layer Protocol?**
 
 **Application-Layer Protocol 是一套规则，定义了运行在不同 End Systems 上的 Application Processes 如何交换 Messages。**
 
@@ -1035,11 +1035,11 @@ Application Developer 应该先分析 Application 的需求，再选择能够满
 
 例如，Browser 和 Web Server 都遵守 HTTP，因此即使它们由不同的公司、使用不同的 Programming Languages 开发，也能够互相通信。
 
-## **3. Application-Layer Protocol 定义什么？**
+**3. Application-Layer Protocol 定义什么？**
 
 这是这一节最重要的内容。作者指出，Application-Layer Protocol 主要定义四个方面。
 
-### **3.1 Types of Messages**
+**3.1 Types of Messages**
 
 定义双方可以交换哪些类型的 Messages。
 
@@ -1050,7 +1050,7 @@ Application Developer 应该先分析 Application 的需求，再选择能够满
 | Request Message  | Client 向 Server 发出请求 |
 | Response Message | Server 向 Client 返回结果 |
 
-### **3.2 Syntax**
+**3.2 Syntax**
 
 Syntax 指的是 Message 的结构和格式，包括有哪些 Fields，以及这些 Fields 如何分隔。
 
@@ -1063,7 +1063,7 @@ Host: example.com
 
 HTTP 规定了这些信息应该按照什么格式排列，而不是让 Developer 随意编写。
 
-### **3.3 Semantics**
+**3.3 Semantics**
 
 Semantics 指的是 Message 中各个 Fields 所代表的含义。
 
@@ -1081,7 +1081,7 @@ Semantics 指的是 Message 中各个 Fields 所代表的含义。
 - **Syntax：** 数据应该怎么写？
 - **Semantics：** 写出来的数据是什么意思？
 
-### **3.4 Rules for Sending and Responding**
+**3.4 Rules for Sending and Responding**
 
 定义 Process 应该在什么时候、以什么方式发送 Messages，以及收到 Messages 后应该如何回应。
 
@@ -1089,7 +1089,7 @@ Semantics 指的是 Message 中各个 Fields 所代表的含义。
 
 因此，Protocol 不仅仅规定数据格式，也规定双方的通信行为。
 
-## **4. Public Protocols vs Proprietary Protocols**
+**4. Public Protocols vs Proprietary Protocols**
 
 作者接下来介绍了两类 Application-Layer Protocols。
 
@@ -1099,7 +1099,7 @@ Semantics 指的是 Message 中各个 Fields 所代表的含义。
 | Developer | 可以参考公开规范进行开发 | 通常需要获得相关规范才能实现兼容 |
 | 书中例子  | HTTP                     | Zoom 使用的部分 Protocols        |
 
-### **什么是 RFC？**
+**什么是 RFC？**
 
 RFC（Request for Comments）是一系列公开的技术文档，其中一些用于定义 Internet Protocols 的规范。
 
@@ -1109,7 +1109,7 @@ RFC（Request for Comments）是一系列公开的技术文档，其中一些用
 
 这种不同系统能够互相协作的能力，称为 **Interoperability**。
 
-## **5. Network Application vs Application-Layer Protocol**
+**5. Network Application vs Application-Layer Protocol**
 
 这是作者特别强调的另一个重要概念：
 
@@ -1134,7 +1134,7 @@ HTTP 只负责定义 Browser 和 Web Server 之间的通信规则，并不负责
 
 DASH 只是 Netflix Application 的其中一个组成部分，就像 HTTP 只是 Web Application 的其中一个组成部分。
 
-## **6. Application-Layer Protocol vs Transport-Layer Protocol**
+**6. Application-Layer Protocol vs Transport-Layer Protocol**
 
 为了连接之前章节的知识，可以进一步理解两者的关系。
 
@@ -1150,7 +1150,7 @@ DASH 只是 Netflix Application 的其中一个组成部分，就像 HTTP 只是
 
 这里使用 HTTP/1.1 和 TCP 作为辅助理解的例子，具体实现会在后面的章节介绍。
 
-## **7. What is the author trying to say?**
+**7. What is the author trying to say?**
 
 作者想让你明白，能够传输数据并不代表两个 Applications 就能够有效地沟通。
 
@@ -1158,7 +1158,7 @@ Transport Layer 提供了数据传输的能力，但是 Applications 仍然需�
 
 这套规则就是 Application-Layer Protocol。
 
-## **8. What should you remember?**
+**8. What should you remember?**
 
 - **Application-Layer Protocol** 定义不同 End Systems 上的 Application Processes 如何交换 Messages。
 - 它定义四个方面：Message Types、Syntax、Semantics、Rules for Sending and Responding。
@@ -1169,3 +1169,361 @@ Transport Layer 提供了数据传输的能力，但是 Applications 仍然需�
 **一句话总结：**
 
 Application-Layer Protocol defines how application processes communicate with each other, including what messages they exchange, how the messages are structured, what they mean, and when they are sent.
+
+Section **2.1.6 Network Applications Covered in This Book** serves as a transition and roadmap for the rest of Chapter 2, shifting from general application-layer principles to four real-world Internet applications.
+
+### 2.1.6 Network Applications Covered in This Book
+
+Rather than listing every existing app, the section introduces the four specific applications examined in detail across Sections 2.2 through 2.5 and explains why each was chosen:
+
+- **The Web (Section 2.2):** Selected for its massive popularity and because its application-layer protocol, HTTP, is straightforward and easy to understand as a starting point.
+- **Electronic Mail (Section 2.3):** Included as the Internet's first "killer application" and as a step up in complexity because it relies on multiple application-layer protocols rather than just one.
+- **Directory Service / DNS (Section 2.4):** Included to show an application that users invoke indirectly through other apps (like the Web or email), illustrating how core network functionality—translating network names into network addresses—is built at the application layer.
+- **Video Streaming (Section 2.5):** Included to examine on-demand streaming and how stored video is distributed over Content Distribution Networks (CDNs).
+
+**What the Author Is Trying to Say**
+
+New Internet applications are created every day, so covering them in an encyclopedic, exhaustive way is neither practical nor effective. Instead, the authors deliberately narrow the focus to a small group of pervasive, foundational applications. Each application demonstrates a distinct way protocols operate in practice—progressing from a simple single-protocol model (HTTP), to multi-protocol coordination (email), to behind-the-scenes infrastructure (DNS), and finally to large-scale distributed delivery (video streaming and CDNs).
+
+## 2.2 The Web and HTTP
+
+在正式拆解技术细节之前，教材在 **2.2 The Web and HTTP** 开头（位于 **2.2.1 Overview of HTTP** 之前）放了一段非常简短的引言。这段引言之所以存在，是为了先回答一个最根本的动机问题：**为什么我们要把 `the Web` 和 `HTTP` 放在所有 `network applications` 的第一位来学习？** 在上一节 **2.1.6** 中，作者刚提到 `the Web` 极其普及且它的 `protocol` 相对简单易懂；而 2.2 的这段引言，正是用一段简短的历史对比，让你直观感受到 `the Web` 究竟是如何把原本局限于象牙塔里的 `Internet` 推向全世界的。
+
+**先认识这段引言里的核心术语**
+
+在正式读懂这段历史之前，我们先逐一认识里面会用到的几个基础概念，避免后面的阅读出现障碍：
+
+- `**Internet**`：一个将全球数十亿台计算设备相互连接起来的庞大计算机网络。
+- `**host**`**（也称为 `end system`）**：任何连接到 `Internet` 上的计算设备，比如你的个人电脑、智能手机，或者用来存放网页的 `server`。你在自己面前操作的设备通常叫做 `local host`，而网络另一端、远在别处的设备叫做 `remote host`。
+- `**network application**`**（简称 `application`）**：运行在不同 `end systems` 上的软件程序，它们通过网络互相交换数据来为用户提供服务。
+- `**data network**`：任何用来在设备之间传输数字数据的通信网络。在 1990 年代之前，世界上同时存在很多相互竞争的 `data networks`，`Internet` 当时只是其中之一。
+- `**World Wide Web**`**（常简称为 `the Web`）**：一个运行在 `Internet` 之上的 `client-server` `application`，允许用户按需从 `Web servers` 获取并浏览文档。初学者最容易混淆的一点是：`**the Web**` **并不等于 `Internet`**——`Internet` 是底层的网络基础设施，而 `the Web` 只是跑在这个基础设施上的众多 `applications` 之一。
+- `**application-layer protocol**` 与 `**HTTP**`**（`HyperText Transfer Protocol`）**：`protocol` 是通信双方共同遵守的一套规则，规定了消息的格式、交换顺序以及收到消息后的动作；而 `HTTP` 就是专门服务于 `the Web` 的 `application-layer protocol`，用来规定 `Web browser` 和 `Web server` 之间如何交换消息。
+
+**引言的核心内容：1990 年代前后的历史转折**
+
+这段引言用强烈的“前后对比”，交代了 `Internet` 发展史上最关键的一次跃迁：
+
+**1. 1990 年代初期之前：学术圈的“小众工具”**
+
+- **使用人群非常有限**：当时使用 `Internet` 的主要是研究人员（researchers）、学者（academics）和大学生（university students）。在学术界和研究机构之外，`Internet` 几乎无人知晓。
+- **应用场景比较单一**：当时人们用 `Internet` 主要只做四件事——登录到 `remote hosts`、在 `local hosts` 和 `remote hosts` 之间双向传输文件、收发新闻，以及收发 `electronic mail`。
+- **历史地位不高**：尽管这些早期的 `applications` 非常实用（并且至今仍在被使用），但当时的 `Internet` 仅仅是众多 `data networks` 中的普通一员，远没有今天一统天下的地位。
+
+**2. 1990 年代初期：`World Wide Web` 的横空出世**
+
+- **引爆大众视野**：1990 年代初期，一个重量级的新 `application` 诞生了，这就是 `World Wide Web`（由 `Tim Berners-Lee` 于 1989 至 1991 年间在 `CERN` 发明，同时诞生了初版的 `HTML`、`HTTP`、`Web server` 和 `browser`）。它是第一个真正吸引普通公众目光的 `Internet` `application`。
+- **改变人类交互方式**：`the Web` 极大地改变了人们在工作环境内外的互动方式。
+- **确立 `Internet` 的霸主地位**：正是因为 `the Web` 的巨大吸引力，`Internet` 从原本“众多 `data networks` 中的一个”，一跃成为了几乎“唯一的数据网络”（essentially the one and only `data network`）。
+
+**用一个具体例子理解概念之间的关系**
+
+你可以把 1990 年代前后的变化，想象成“实验室专用仪器”变成“家家户户的日用品”。在 1980 年代末，普通人根本不需要去登录另一所大学的 `remote host` 传文件，所以他们对 `Internet` 毫无概念。但到了 1990 年代中期，随着图形化 `Web browsers`（比如早期的 `Netscape`）的普及，普通人只需要点击网页，背后的 `HTTP` 就会自动帮他们向 `Web server` 取回页面，上网一下子变成了人人都能上手的日常体验。
+
+把这几个概念串起来，你会看到一条非常清晰的因果链：
+
+1. **基础设施与上层应用互相成就**：`Internet` 提供了连接全球 `hosts` 的底层通信能力，让 `the Web` 得以运行；而反过来，`the Web` 的爆发又让全世界的企业和家庭纷纷接入 `Internet`，彻底淘汰了其他竞争性的 `data networks`。
+2. **承上启下的章节桥梁**：这段引言承接了 **2.1.6**（解释为什么先讲 `the Web`），用历史事实证明了 `the Web` 的影响力，然后自然地把我们带入下一节 **2.2.1 Overview of HTTP**，去看看支撑这个现象级应用的幕后功臣——`HTTP` 到底是如何工作的。
+
+### 2.2.1 Overview of HTTP
+
+**HTTP** (HyperText Transfer Protocol) 是 Web 的 Application Layer protocol，定义了 Web client（如 browser）如何向 Web server 请求 Web pages，以及 server 如何将 Web pages 传输给 client。
+
+![CleanShot 2026-12-07 at 5.49.32 PM](./assets/CleanShot%202026-12-07%20at%205.49.32%20PM.png)
+
+**1. Client-Server Model**
+
+HTTP 由运行在不同 end systems 上的两个程序实现：
+
+- **Client program**（如 Chrome、Safari 等 browser）：负责发起 HTTP request 并展示收到的 Web objects。
+- **Server program**（如 Apache、Nginx）：负责存储 Web objects，接收 request 并返回 HTTP response。
+
+**2. Web Page、Objects 与 URL**
+
+- 一个 **Web page** 由多个 **objects** 组成（例如 HTML file、JPEG image、JavaScript file、audio clip 等）。
+- 通常由一个 **base HTML file** 引用其他多个 objects。
+- 每个 object 通过 **URL** (Uniform Resource Locator) 唯一寻址，包含两部分：
+  - **hostname**：存放该 object 的 server 地址（如 `www.someSchool.edu`）。
+  - **path name**：object 在 server 上的路径（如 `/someDepartment/picture.gif`）。
+
+**3. 基于 TCP 的底层传输**
+
+- HTTP 使用 **TCP** 作为其底层 Transport Layer protocol（默认 port 80）。
+- **通信流程**：HTTP client 先向 server 发起 TCP connection；连接建立后，双方通过各自的 **socket interface** 发送和接收 HTTP messages。
+- **分层解耦**：由于 TCP 提供 reliable data transfer service，HTTP 无需关心数据丢包、乱序或底层网络细节，只需把 message 交给 socket 即可。
+
+**4. Stateless Protocol**
+
+- HTTP 是 **stateless** 的：server 不会保存任何关于 client 的历史状态信息。
+- 即使同一个 client 在几秒内连续两次请求同一个 object，server 也会将其视为全新请求，再次发送该 object（如需维持状态，则要依赖后续章节的 Cookies 机制）。
+
+
+### **2.2.2 Non-Persistent and Persistent Connections**
+
+**当 Client 和 Server 需要进行多次 HTTP Request 和 HTTP Response 时，应该每次建立新的 TCP Connection，还是重复使用同一个 TCP Connection？**
+
+这两种设计方式分别称为：
+
+- Non-Persistent Connection
+- Persistent Connection
+
+作者希望通过这个例子，让你理解不同的 Connection Management 方式如何影响网络的性能和资源消耗。
+
+**1. Background：为什么需要 TCP Connection？**
+
+首先，我们需要理解 HTTP 和 TCP 之间的关系。
+
+HTTP 是 Application Layer Protocol，负责定义 Client 和 Server 如何交换 Request 和 Response。
+
+TCP 是 Transport Layer Protocol，负责为 HTTP 提供可靠的数据传输服务。
+
+<img src="./assets/CleanShot%202026-12-07%20at%207.28.04%20PM.png" alt="CleanShot 2026-12-07 at 7.28.04 PM" style="zoom:50%;" />
+
+在 HTTP/1.0、HTTP/1.1 和 HTTP/2 中，Client 通常需要先与 Server 建立 TCP Connection，然后才能交换 HTTP Message。
+
+你可以暂时把 TCP Connection 理解为 Client 和 Server 之间一个可以传输数据的逻辑通道。
+
+但是，完成一次 HTTP Request 和 Response 之后，这个通道应该关闭还是保留？
+
+这就是本节讨论的问题。
+
+**2. 为什么一个 Web Page 需要多个 HTTP Requests？**
+
+假设你访问一个网站：
+
+```
+http://example.com/index.html
+```
+
+这个 Web Page 包含：
+
+<img src="./assets/CleanShot%202026-12-07%20at%207.28.41%20PM.png" alt="CleanShot 2026-12-07 at 7.28.41 PM" style="zoom:80%;" />
+
+在 Computer Networking 中，HTML file、JPEG image、CSS file、JavaScript file 等可以被称为 **Object**。
+
+Browser 首先请求 `index.html`，收到之后解析 HTML，发现里面引用了其他 Objects，例如：
+
+```
+<img src="img1.jpg">
+<img src="img2.jpg">
+<img src="img3.jpg">
+```
+
+然后 Browser 再发送 HTTP Requests 获取这些 Images。
+
+因此，虽然你只点击了一次 Web Page，但 Browser 实际上可能需要发送很多次 HTTP Requests。
+
+在课本的例子中，Browser 一共需要发送 11 个 HTTP Requests，并假设所有 Objects 都位于同一个 Server。
+
+那么，这 11 个 Requests 应该使用 11 个 TCP Connections，还是只使用 1 个？
+
+**3. Non-Persistent Connection**
+
+**3.1 What is it?**
+
+**Non-Persistent Connection 是指每一对 HTTP Request 和 HTTP Response 使用一个独立的 TCP Connection。**
+
+Server 发送完 Response 后，就会关闭该 TCP Connection。如果 Client 需要获取另一个 Object，就必须重新建立 TCP Connection。
+
+<img src="./assets/CleanShot%202026-12-07%20at%207.29.27%20PM.png" alt="CleanShot 2026-12-07 at 7.29.27 PM" style="zoom:80%;" />
+
+**3.2 How does it work?**
+
+以刚才的 Web Page 为例：
+
+1. Browser 与 Server 建立 TCP Connection。
+2. Browser 发送 HTTP Request，请求 `index.html`。
+3. Server 发送 HTTP Response，包含 HTML file。
+4. TCP Connection 在数据可靠传输完成后关闭。
+5. Browser 解析 HTML，发现 10 个 JPEG images。
+6. 对每个 Image 重复上述建立 Connection、发送 Request、接收 Response、关闭 Connection 的过程。
+
+最终：
+
+| Object     | TCP Connection |
+| ---------- | -------------- |
+| index.html | Connection 1   |
+| img1.jpg   | Connection 2   |
+| img2.jpg   | Connection 3   |
+| ...        | ...            |
+| img10.jpg  | Connection 11  |
+
+**11 Objects = 11 TCP Connections。**
+
+注意，Browser 可以并行建立多个 Non-Persistent Connections，不一定需要逐个等待。
+
+**4. RTT (Round-Trip Time)**
+
+在解释 Non-Persistent Connection 的缺点之前，作者先介绍了一个重要概念：RTT。
+
+**RTT (Round-Trip Time)** 是指一个小 Packet 从 Client 到达 Server，再从 Server 返回 Client 所需要的时间。
+
+<img src="./assets/CleanShot%202026-12-07%20at%207.29.57%20PM.png" alt="CleanShot 2026-12-07 at 7.29.57 PM" style="zoom:80%;" />
+
+RTT 包括在 Chapter 1 学过的 Propagation Delay、Queuing Delay 和 Processing Delay。
+
+**4.1 为什么 Non-Persistent Connection 需要 2 RTTs？**
+
+因为获取一个 Object 需要经历两个阶段。
+
+**第一个 RTT：建立 TCP Connection**
+
+TCP 在传输数据之前，需要通过 Three-Way Handshake 建立 Connection。
+
+**第二个 RTT：发送 HTTP Request 并开始接收 HTTP Response**
+
+Client 发送 HTTP Request，Server 收到后返回所请求的 Object。
+
+课本的 Figure 2.7（第 91 页）就是在解释这个过程。
+
+<img src="./assets/CleanShot%202026-12-07%20at%207.30.45%20PM.png" alt="CleanShot 2026-12-07 at 7.30.45 PM" style="zoom:80%;" />
+
+<img src="./assets/CleanShot%202026-12-07%20at%207.31.32%20PM.png" alt="CleanShot 2026-12-07 at 7.31.32 PM" style="zoom:67%;" />
+
+因此，获取一个 Object 的 Response Time 大约为：
+
+\[ \boxed{T=2RTT+T_{\text{transmission}}} \]
+
+假设：
+
+- RTT = 100 ms
+- File Transmission Time = 20 ms
+
+那么：
+
+\[ T=2(100)+20=220\text{ ms} \]
+
+仅仅建立 TCP Connection 就已经消耗了 100 ms。
+
+**4.2 Disadvantages of Non-Persistent Connections**
+
+作者指出两个主要缺点：
+
+**① Higher Latency**
+
+每次获取新的 Object，都需要重新进行 TCP Handshake，造成额外的等待时间。
+
+**② Higher Resource Consumption**
+
+每一个 TCP Connection 都需要 Client 和 Server 分配 TCP Buffers，并维护相关的 TCP Variables。
+
+当 Server 同时服务大量 Clients 时，频繁创建和关闭 Connections 会增加 Server 的负担。
+
+**5. Persistent Connection**
+
+**5.1 What is it?**
+
+**Persistent Connection 是指 Server 发送完 HTTP Response 后，不立即关闭 TCP Connection，而是保留该 Connection，让后续的 HTTP Requests 和 Responses 可以重复使用它。**
+
+<img src="./assets/CleanShot%202026-12-07%20at%207.32.45%20PM.png" alt="CleanShot 2026-12-07 at 7.32.45 PM" style="zoom:80%;" />
+
+多个 HTTP Requests 和 Responses 共用同一个 TCP Connection。
+
+现在，获取刚才的 Web Page 时，只需要建立一次 TCP Connection。
+
+| Object     | TCP Connection |
+| ---------- | -------------- |
+| index.html | Connection 1   |
+| img1.jpg   | Connection 1   |
+| img2.jpg   | Connection 1   |
+| ...        | ...            |
+| img10.jpg  | Connection 1   |
+
+**11 Objects 可以只使用 1 个 TCP Connection。**
+
+甚至同一个 Server 上的多个 Web Pages，也可以通过这个 TCP Connection 进行传输。
+
+**5.2 Advantages of Persistent Connections**
+
+由于不需要每次重新建立 TCP Connection，因此可以：
+
+- 减少 TCP Handshake 次数。
+- 减少 Latency。
+- 减少 Client 和 Server 的资源消耗。
+
+**5.3 Connection 会一直保持吗？**
+
+不会。
+
+如果一段时间内没有新的 HTTP Requests，Server 通常会自动关闭该 TCP Connection。
+
+这个等待时间称为 **Timeout Interval**，通常是可以配置的。
+
+Persistent 的意思是 Connection 可以被重复使用，而不是 Connection 永远不会关闭。
+
+**6. Pipelining**
+
+作者还介绍了一个进一步提高效率的方法：Pipelining。
+
+即使使用 Persistent Connection，Client 仍然可以选择等待上一个 Response 完成后，才发送下一个 Request。
+
+但是，这样做依然会产生等待时间。
+
+**Pipelining 允许 Client 不需要等待之前的 HTTP Response，就可以连续发送多个 HTTP Requests。**
+
+![CleanShot 2026-12-07 at 7.33.45 PM](./assets/CleanShot%202026-12-07%20at%207.33.45%20PM.png)
+
+注意，Persistent Connection 和 Pipelining 是两个不同的概念。
+
+Persistent Connection 解决的是**是否需要重新建立 Connection** 的问题，而 Pipelining 解决的是**是否需要等待上一个 Response 才能发送下一个 Request** 的问题。
+
+补充：HTTP/2 使用的是更先进的 Multiplexing，而不是传统的 HTTP/1.1 Pipelining。这将在 Section 2.2.6 进一步介绍。
+
+**7. Performance Comparison**
+
+下面通过一个简化的例子，看看重复建立 TCP Connection 会产生多少额外的 Latency。
+
+<img src="./assets/CleanShot%202026-12-07%20at%207.35.05%20PM.png" alt="CleanShot 2026-12-07 at 7.35.05 PM" style="zoom:80%;" />
+
+对于依次获取 N 个 Objects 的情况：
+
+Non-Persistent Connection：
+
+\[ T=N(2RTT+T_{trans}) \]
+
+Persistent Connection（Without Pipelining）：
+
+\[ T=RTT+N(RTT+T_{trans}) \]
+
+你会发现，Persistent Connection 节省的主要是重复建立 TCP Connection 的时间。
+
+**8. Non-Persistent vs Persistent Connections**
+
+| Feature              | Non-Persistent       | Persistent                        |
+| -------------------- | -------------------- | --------------------------------- |
+| TCP Connection       | 每个 Object 建立一个 | 多个 Objects 共用一个             |
+| Connection Reuse     | No                   | Yes                               |
+| TCP Handshake        | 每次重新进行         | 建立 Connection 时进行            |
+| Latency              | 较高                 | 通常较低                          |
+| Resource Consumption | 较高                 | 通常较低                          |
+| Connection Closure   | 完成 Response 后关闭 | 可以继续保留，直到 Timeout 等情况 |
+| HTTP Version         | HTTP/1.0 默认方式    | HTTP/1.1 默认方式、HTTP/2         |
+
+**9. Persistent Connection vs Stateless HTTP**
+
+这是一个很容易混淆的概念，也是本节之外值得补充的知识。
+
+之前我们学过 HTTP 是一个 Stateless Protocol。那么为什么 HTTP 又可以使用 Persistent Connection 呢？
+
+因为它们描述的是不同的事情。
+
+| Concept               | 关注的问题                                                  |
+| --------------------- | ----------------------------------------------------------- |
+| Persistent Connection | TCP Connection 是否保留？                                   |
+| Stateless HTTP        | HTTP Protocol 本身是否要求 Server 记住之前的 Request 状态？ |
+
+Persistent Connection 保留的是 Transport Layer 的 Connection，并不代表 HTTP 自动记住用户的登录状态。
+
+所以，HTTP 可以同时是 Stateless Protocol，并使用 Persistent Connection。这两者并不矛盾。
+
+**10. What should you remember?**
+
+这一节最重要的是掌握以下五点：
+
+- **Non-Persistent Connection**：每一对 HTTP Request 和 Response 使用独立的 TCP Connection。
+- **Persistent Connection**：多个 HTTP Requests 和 Responses 可以共用同一个 TCP Connection。
+- **RTT**：一个小 Packet 在 Client 和 Server 之间往返所需要的时间。
+- **Non-Persistent Response Time**：获取单个 Object 大约需要 2 RTTs + File Transmission Time。
+- **Pipelining**：允许 Client 不等待之前的 Response，就连续发送多个 Requests。
+
+**作者真正想传达的核心思想：** 建立 TCP Connection 是有成本的。如果应用程序需要频繁交换数据，重复使用已经建立的 Connection，可以避免不必要的网络通信和资源消耗，从而提高 Application Performance。
