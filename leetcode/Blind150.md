@@ -31,6 +31,11 @@ typora-copy-images-to: "./assets"
 23. [Reverse Linked List](#23-reverse-linked-list)
 24. [Merge Two Sorted Lists](#24-merge-two-sorted-lists)
 25. [Linked List Cycle](#25-linked-list-cycle)
+26. [Reorder List](#26-reorder-list)
+27. [Remove Nth Node From End of List](#27-remove-nth-node-from-end-of-list)
+28. [Copy List with Random Pointer](#28-copy-list-with-random-pointer)
+29. [Add Two Numbers](#29-add-two-numbers)
+30. [Find the Duplicate Number](#30-find-the-duplicate-number)
 
 ---
 
@@ -6882,3 +6887,1787 @@ while (fast != null && fast.next != null) {
 ```
 
 **核心思想：利用两个 Pointer 不同的移动速度，在不使用额外 Data Structure 的情况下，获取 Linked List 的结构信息。**
+
+---
+
+## 26. Reorder List
+
+### 26.1 Question
+
+**LeetCode 143**
+
+题目给你一个 Singly Linked List，要求你重新排列里面的 Node。
+
+原本的排列顺序是：
+
+\[ L_0 \rightarrow L_1 \rightarrow L_2 \rightarrow \cdots \rightarrow L_n \]
+
+要求变成：
+
+\[ L_0 \rightarrow L_n \rightarrow L_1 \rightarrow L_{n-1}\rightarrow L_2 \rightarrow \cdots \]
+
+简单来说，就是按照以下规律重新排列：
+
+**第一个、最后一个、第二个、倒数第二个、第三个、倒数第三个……**
+
+Example 1：偶数个 Node
+
+![CleanShot 2026-12-07 at 11.09.01 PM](./assets/CleanShot%202026-12-07%20at%2011.09.01%20PM.png)
+
+Example 2：奇数个 Node
+
+![CleanShot 2026-12-07 at 11.09.21 PM](./assets/CleanShot%202026-12-07%20at%2011.09.21%20PM.png)
+
+
+
+**题目限制：** 不允许修改 Node 的 `val`，只能通过修改 `next` 来改变 Node 之间的连接关系。
+
+### 26.2 Idea
+
+从 First Principle 思考
+
+假设我们有以下 Linked List：
+
+```
+1 → 2 → 3 → 4 → 5 → 6 → null
+```
+
+我们想要：
+
+```
+1 → 6 → 2 → 5 → 3 → 4 → null
+```
+
+仔细观察，可以发现结果实际上是由两个不同方向的顺序交替组成的。
+
+![CleanShot 2026-12-07 at 11.09.48 PM](./assets/CleanShot%202026-12-07%20at%2011.09.48%20PM.png)
+
+问题在于，Singly Linked List 只有 `next`，没有 `prev`。
+
+我们可以很容易地从 `1` 移动到 `2`，但是无法直接从 `6` 移动到 `5`。
+
+如果每一次都从头开始寻找最后一个 Node，Time Complexity 就会达到 \(O(n^2)\)。
+
+那么，有没有办法让 Linked List 的后半部分也能够按照我们需要的方向遍历？
+
+**只需要 Reverse 后半部分的 Linked List。**
+
+因此，这道题可以拆解成三个小问题：
+
+![CleanShot 2026-12-07 at 11.10.16 PM](./assets/CleanShot%202026-12-07%20at%2011.10.16%20PM.png)
+
+Step 1：Find the Middle of Linked List
+
+首先，我们需要找到 Linked List 的中间位置，将它分成两个部分。
+
+这里可以使用 **Slow and Fast Pointers**。
+
+> **为什么 Slow and Fast Pointers 能找到中间位置？**
+>
+> 先不要考虑 Linked List 或 Java Code。我们从一个最基本的数学原理开始。
+>
+> 假设有一条 **100 米的跑道**，两个人同时从起点出发：
+>
+> - Slow：每秒跑 1 米。
+> - Fast：每秒跑 2 米。
+>
+> 当 Fast 到达终点时，Slow 在哪里？
+>
+> <img src="./assets/CleanShot%202026-12-09%20at%2012.22.38%20AM.png" alt="CleanShot 2026-12-09 at 12.22.38 AM" style="zoom:80%;" />
+>
+> 当 Fast 跑完 100 米时，Slow 刚好跑完 50 米。
+>
+> 因为：
+>
+> \[ \text{Fast Distance}=2\times\text{Slow Distance} \]
+>
+> 所以：
+>
+> \[ \text{Slow Distance}=\frac{\text{Fast Distance}}{2} \]
+>
+> **只要 Fast 走完整段距离，Slow 就会走过一半的距离。**
+>
+> 这就是 Slow and Fast Pointers 的核心数学原理。
+
+它的原理非常简单：
+
+- `slow` 每次移动一个 Node。
+- `fast` 每次移动两个 Node。
+- 当 `fast` 到达末端或无法再移动两步时，`slow` 就位于中间位置。
+
+![CleanShot 2026-12-07 at 11.10.44 PM](./assets/CleanShot%202026-12-07%20at%2011.10.44%20PM.png)
+
+![CleanShot 2026-12-07 at 11.10.51 PM](./assets/CleanShot%202026-12-07%20at%2011.10.51%20PM.png)
+
+![CleanShot 2026-12-07 at 11.10.59 PM](./assets/CleanShot%202026-12-07%20at%2011.10.59%20PM.png)
+
+Java Code
+
+```
+ListNode slow = head;
+ListNode fast = head;
+
+while (fast.next != null && fast.next.next != null) {
+    slow = slow.next;
+    fast = fast.next.next;
+}
+```
+
+执行完毕后，`slow` 指向 Node 3。
+
+接下来，将 Linked List 分成两个独立的 Linked Lists：
+
+```
+ListNode second = slow.next;
+slow.next = null;
+```
+
+![CleanShot 2026-12-07 at 11.11.53 PM](./assets/CleanShot%202026-12-07%20at%2011.11.53%20PM.png)
+
+注意，`slow.next = null` 非常重要。它将两个 Linked Lists 彻底断开，避免之后 Merge 时出现 Cycle。
+
+Step 2：Reverse the Second Half
+
+现在我们有：
+
+```
+First:   1 → 2 → 3 → null
+
+Second:  4 → 5 → 6 → null
+```
+
+我们需要将第二个 Linked List Reverse。
+
+这实际上就是 **206. Reverse Linked List** 的解法。
+
+使用三个 Reference：
+
+| Reference | 作用                      |
+| --------- | ------------------------- |
+| `prev`    | 指向前一个已经处理的 Node |
+| `second`  | 指向当前正在处理的 Node   |
+| `temp`    | 暂时保存下一个 Node       |
+
+Java Code
+
+```
+ListNode prev = null;
+
+while (second != null) {
+    // 保存下一个 Node，避免失去 Reference
+    ListNode temp = second.next;
+
+    // 反转当前 Node 的 next
+    second.next = prev;
+
+    // prev 移动到当前 Node
+    prev = second;
+
+    // second 移动到下一个 Node
+    second = temp;
+}
+```
+
+执行完毕后，`prev` 就是第二个 Linked List 的新 Head。
+
+```
+head → 1 → 2 → 3 → null
+
+prev → 6 → 5 → 4 → null
+```
+
+Step 3：Merge Two Linked Lists Alternately
+
+这是整道题最关键的部分。
+
+现在，我们拥有两个 Linked Lists：
+
+```
+First:   1 → 2 → 3 → null
+
+Second:  6 → 5 → 4 → null
+```
+
+我们不需要比较 Node 的大小，而是交替取出两个 Linked Lists 的 Node。
+
+首先定义：
+
+```
+ListNode first = head;
+second = prev;
+```
+
+第一次 Merge 的过程
+
+假设 `first` 指向 Node 1，`second` 指向 Node 6。
+
+我们需要将：
+
+```
+1 → 2
+6 → 5
+```
+
+变成：
+
+```
+1 → 6 → 2
+```
+
+但是，如果直接修改 `first.next`，就会失去 Node 2 的 Reference。
+
+因此，修改任何连接之前，需要先保存两个 Linked Lists 的下一个 Node。
+
+![CleanShot 2026-12-07 at 11.12.38 PM](./assets/CleanShot%202026-12-07%20at%2011.12.38%20PM.png)
+
+![CleanShot 2026-12-07 at 11.13.02 PM](./assets/CleanShot%202026-12-07%20at%2011.13.02%20PM.png)
+
+![CleanShot 2026-12-07 at 11.13.16 PM](./assets/CleanShot%202026-12-07%20at%2011.13.16%20PM.png)
+
+![CleanShot 2026-12-07 at 11.13.30 PM](./assets/CleanShot%202026-12-07%20at%2011.13.30%20PM.png)
+
+![CleanShot 2026-12-07 at 11.13.45 PM](./assets/CleanShot%202026-12-07%20at%2011.13.45%20PM.png)
+
+Java Code
+
+```
+ListNode first = head;
+second = prev;
+
+while (second != null) {
+
+    // 保存两个 Linked Lists 的下一个 Node
+    ListNode temp1 = first.next;
+    ListNode temp2 = second.next;
+
+    // 将 second 插入 first 后面
+    first.next = second;
+    second.next = temp1;
+
+    // 移动到下一组需要处理的 Node
+    first = temp1;
+    second = temp2;
+}
+```
+
+为什么使用 `while (second != null)`？
+
+因为第二个 Linked List 的长度一定小于或等于第一个 Linked List。
+
+例如，原本有 5 个 Node：
+
+```
+First:   1 → 2 → 3 → null
+
+Second:  5 → 4 → null
+```
+
+Merge 完成后：
+
+```
+1 → 5 → 2 → 4 → 3 → null
+```
+
+当 `second == null` 时，第一个 Linked List 剩余的 Node 已经处于正确的位置，因此不需要额外处理。
+
+### 26.3 Solution
+
+Java
+
+```
+class Solution {
+    public void reorderList(ListNode head) {
+
+        if (head == null || head.next == null) {
+            return;
+        }
+
+        // Step 1: Find the middle
+        // 找到 Linked List 的中间位置
+
+        ListNode slow = head;
+        ListNode fast = head;
+
+        while (fast.next != null && fast.next.next != null) {
+            slow = slow.next;
+            fast = fast.next.next;
+        }
+
+        // 保存第二个 Linked List 的 Head
+        ListNode second = slow.next;
+
+        // 将 Linked List 分成两个独立的部分
+        slow.next = null;
+
+
+        // Step 2: Reverse the second half
+        // 反转第二个 Linked List
+
+        ListNode prev = null;
+
+        while (second != null) {
+
+            // 保存下一个 Node
+            ListNode temp = second.next;
+
+            // 反转当前 Node 的 next
+            second.next = prev;
+
+            // 移动两个 Reference
+            prev = second;
+            second = temp;
+        }
+
+
+        // Step 3: Merge two lists alternately
+        // 交替连接两个 Linked Lists
+
+        ListNode first = head;
+        second = prev;
+
+        while (second != null) {
+
+            // 保存两个 Linked Lists 的下一个 Node
+            ListNode temp1 = first.next;
+            ListNode temp2 = second.next;
+
+            // 将 second 插入 first 后面
+            first.next = second;
+            second.next = temp1;
+
+            // 移动到下一组 Node
+            first = temp1;
+            second = temp2;
+        }
+    }
+}
+```
+
+为什么 Return Type 是 `void`？
+
+因为我们直接修改原本 Linked List 中每个 Node 的 `next`。
+
+而且重新排列之后，第一个 Node 始终没有改变，所以 `head` 仍然指向正确的第一个 Node，不需要返回新的 Head。
+
+Time and Space Complexity
+
+| Operation                 | Time Complexity |
+| ------------------------- | --------------- |
+| Find Middle               | \(O(n)\)        |
+| Reverse Second Half       | \(O(n)\)        |
+| Merge Two Lists           | \(O(n)\)        |
+| **Total Time Complexity** | \(O(n)\)        |
+| **Space Complexity**      | \(O(1)\)        |
+
+Space Complexity 是 \(O(1)\)，因为我们只使用固定数量的 Reference，没有创建新的 Node，也没有使用额外的 Array 或 Stack。
+
+Key Takeaway
+
+这道题看起来比较复杂，但实际上是三个经典 Linked List 技巧的组合。
+
+![CleanShot 2026-12-07 at 11.15.04 PM](./assets/CleanShot%202026-12-07%20at%2011.15.04%20PM.png)
+
+最重要的 Algorithmic Thinking 是：当一个复杂的问题难以直接解决时，观察目标结果的规律，然后将其拆解成多个已经知道如何解决的小问题。
+
+对于这道题，只需要记住：
+
+**Find Middle → Split → Reverse → Merge**
+
+---
+
+## 27. Remove Nth Node From End of List
+
+### 27.1 Question
+
+**LeetCode 19**
+
+给你一个 Linked List 的 `head` 和一个整数 `n`，要求你删除**从尾部数第 n 个 Node**，然后返回删除后的 `head`。
+
+例如：
+
+```
+head = [1, 2, 3, 4, 5]
+n = 2
+```
+
+![CleanShot 2026-12-09 at 9.38.06 AM](./assets/CleanShot%202026-12-09%20at%209.38.06%20AM.png)
+
+因为从尾部数第二个 Node 是 `4`，所以删除它。
+
+```
+Output: [1, 2, 3, 5]
+```
+
+### 27.2 Idea
+
+从 First Principles 思考
+
+如何删除 Linked List 中的 Node？
+
+Linked List 和 Array 不同。我们不需要移动后面的元素，只需要修改 Node 的 `next`。
+
+![CleanShot 2026-12-09 at 9.38.28 AM](./assets/CleanShot%202026-12-09%20at%209.38.28%20AM.png)
+
+假设 `current` 指向 Node `3`，那么只需要：
+
+```
+current.next = current.next.next;
+```
+
+就可以跳过 Node `4`。
+
+因此，这道题真正的核心不是如何删除 Node，而是：
+
+**如何找到需要删除的 Node 的前一个 Node？**
+
+最容易想到的方法：Two Pass
+
+假设 Linked List 的长度是 `L`。
+
+从尾部数第 `n` 个 Node，相当于从头部数第 `L - n + 1` 个 Node。
+
+所以它的前一个 Node，就是从头部数第 `L - n` 个 Node。
+
+例如：
+
+```
+L = 5
+n = 2
+
+L - n = 3
+```
+
+![CleanShot 2026-12-09 at 9.38.56 AM](./assets/CleanShot%202026-12-09%20at%209.38.56%20AM.png)
+
+我们可以：
+
+1. 第一次遍历 Linked List，计算长度。
+2. 第二次遍历，找到第 `L - n` 个位置。
+3. 修改 `next`，删除目标 Node。
+
+这个方法完全正确，但需要遍历两次。
+
+**有没有办法在不知道 Linked List 长度的情况下，只进行一次遍历就找到目标位置？**
+
+这就是 Two Pointers 方法的设计动机。
+
+最优解法：Two Pointers
+
+核心思想
+
+我们使用两个 Pointer：
+
+- `fast`：负责寻找 Linked List 的尾部。
+- `slow`：负责定位需要删除的 Node 的前一个 Node。
+
+假设我们让 `fast` 比 `slow` 提前 `n` 步，然后让它们以相同的速度向前移动。
+
+因为它们的移动速度相同，所以它们之间的距离永远保持不变。
+
+当 `fast` 到达最后一个 Node 时，`slow` 就会刚好位于目标 Node 的前面。
+
+Step-by-step Visualization
+
+这里先加入一个 `dummy` Node，稍后会解释为什么需要它。
+
+<img src="./assets/CleanShot%202026-12-09%20at%209.39.52%20AM.png" alt="CleanShot 2026-12-09 at 9.39.52 AM" style="zoom:80%;" />
+
+<img src="./assets/CleanShot%202026-12-09%20at%209.40.10%20AM.png" alt="CleanShot 2026-12-09 at 9.40.10 AM" style="zoom:80%;" />
+
+<img src="./assets/CleanShot%202026-12-09%20at%209.40.16%20AM.png" alt="CleanShot 2026-12-09 at 9.40.16 AM" style="zoom:80%;" />
+
+<img src="./assets/CleanShot%202026-12-09%20at%209.40.23%20AM.png" alt="CleanShot 2026-12-09 at 9.40.23 AM" style="zoom:80%;" />
+
+<img src="./assets/CleanShot%202026-12-09%20at%209.40.30%20AM.png" alt="CleanShot 2026-12-09 at 9.40.30 AM" style="zoom:80%;" />
+
+<img src="./assets/CleanShot%202026-12-09%20at%209.40.37%20AM.png" alt="CleanShot 2026-12-09 at 9.40.37 AM" style="zoom:80%;" />
+
+<img src="./assets/CleanShot%202026-12-09%20at%209.40.44%20AM.png" alt="CleanShot 2026-12-09 at 9.40.44 AM" style="zoom:80%;" />
+
+为什么这个方法一定有效？
+
+假设 `n = 2`，我们让 `fast` 永远领先 `slow` 两步。
+
+当 `fast` 到达最后一个 Node 时：
+
+<img src="./assets/CleanShot%202026-12-09%20at%209.45.01%20AM.png" alt="CleanShot 2026-12-09 at 9.45.01 AM" style="zoom:80%;" />
+
+因为：
+
+- `fast` 指向倒数第 1 个 Node。
+- `slow` 在 `fast` 后面 `n` 步，所以指向倒数第 `n + 1` 个 Node。
+- `slow.next` 就是倒数第 `n` 个 Node。
+
+所以直接删除 `slow.next` 即可。
+
+这个算法巧妙的地方是：**我们利用两个 Pointer 之间的固定距离，代替了对 Linked List 长度的计算。**
+
+为什么需要 Dummy Node？
+
+考虑一个特殊情况：
+
+```
+head = [1, 2, 3]
+n = 3
+```
+
+我们需要删除第一个 Node，也就是 `head`。
+
+<img src="./assets/CleanShot%202026-12-09%20at%209.45.20%20AM.png" alt="CleanShot 2026-12-09 at 9.45.20 AM" style="zoom:80%;" />
+
+如果没有 `dummy`，第一个 Node 没有前一个 Node，我们就需要额外处理这种情况。
+
+加入 `dummy` 后，每一个真正的 Node 都拥有前一个 Node，包括 `head`。
+
+这样所有删除操作都可以使用相同的代码：
+
+```
+slow.next = slow.next.next;
+```
+
+最后返回 `dummy.next`，因为原本的 `head` 可能已经被删除。
+
+### 27.3 Solution
+
+Java
+
+```
+class Solution {
+    public ListNode removeNthFromEnd(ListNode head, int n) {
+
+        // 创建 dummy Node，避免删除 head 时需要特殊处理
+        ListNode dummy = new ListNode(0);
+        dummy.next = head;
+
+        ListNode fast = dummy;
+        ListNode slow = dummy;
+
+        // 让 fast 提前 n 步
+        // 在两个 Pointer 之间建立固定距离
+        for (int i = 0; i < n; i++) {
+            fast = fast.next;
+        }
+
+        // 两个 Pointer 同时移动
+        // 直到 fast 到达最后一个 Node
+        while (fast.next != null) {
+            fast = fast.next;
+            slow = slow.next;
+        }
+
+        // 此时 slow 指向目标 Node 的前一个 Node
+        // 跳过目标 Node，完成删除
+        slow.next = slow.next.next;
+
+        // 返回删除后的真正 head
+        return dummy.next;
+    }
+}
+```
+
+注意这里使用的是 `while (fast.next != null)`，而不是 `while (fast != null)`，因为我们需要让 `fast` 停留在最后一个 Node，而不是移动到 `null`。
+
+Time and Space Complexity
+
+| Complexity       | Result | 原因                                       |
+| ---------------- | ------ | ------------------------------------------ |
+| Time Complexity  | O(L)   | 一次线性遍历                               |
+| Space Complexity | O(1)   | 只使用固定数量的 Pointer 和一个 dummy Node |
+
+其中 `L` 是 Linked List 的长度。
+
+What should you remember?
+
+这道题最值得学习的不是代码本身，而是两个可以重复使用的设计思想：
+
+- **Fixed-gap Two Pointers**：利用两个 Pointer 之间的固定距离，在不知道 Linked List 长度的情况下定位倒数第几个 Node。
+- **Dummy Node**：人为提供一个前置 Node，让涉及 `head` 的操作和普通 Node 的操作使用相同的逻辑。
+
+以后遇到 Linked List 中涉及 **Nth Node from End** 的问题，应该优先想到 Fixed-gap Two Pointers。
+
+---
+
+## 28. Copy List with Random Pointer
+
+### 28.1 Question
+
+**LeetCode 138**
+
+这道题的核心并不是如何遍历 Linked List，而是如何**复制 Object，以及如何保留 Object 之间的引用关系（Reference）。**
+
+要理解这道题，我们需要先理解 Random Pointer、Deep Copy，以及为什么普通 Linked List 的复制方法无法直接解决这个问题。
+
+普通 Linked List
+
+在之前学习的 Singly Linked List 中，每个 Node 有两个属性：
+
+```
+class ListNode {
+    int val;
+    ListNode next;
+}
+```
+
+- `val`：当前 Node 存储的值。
+- `next`：指向下一个 Node 的 Reference。
+
+![CleanShot 2026-12-10 at 12.09.37 AM](./assets/CleanShot%202026-12-10%20at%2012.09.37%20AM.png)
+
+这道题的 Linked List
+
+每个 Node 多了一个属性：`random`。
+
+```
+class Node {
+    int val;
+    Node next;
+    Node random;
+
+    public Node(int val) {
+        this.val = val;
+        this.next = null;
+        this.random = null;
+    }
+}
+```
+
+`random` 可以指向 Linked List 中的任何一个 Node，包括自己，也可以是 `null`。
+
+![CleanShot 2026-12-10 at 12.10.04 AM](./assets/CleanShot%202026-12-10%20at%2012.10.04%20AM.png)
+
+题目中的 Input：
+
+```
+[[7,null],[13,0],[11,4],[10,2],[1,0]]
+```
+
+每一组数据都是 `[val, random_index]`。
+
+| Index | val  | random_index | random 指向 |
+| ----- | ---- | ------------ | ----------- |
+| 0     | 7    | null         | null        |
+| 1     | 13   | 0            | Node 7      |
+| 2     | 11   | 4            | Node 1      |
+| 3     | 10   | 2            | Node 11     |
+| 4     | 1    | 0            | Node 7      |
+
+注意，`random` 并不是指向一个随机生成的 Node。它的指向关系已经确定，只是不像 `next` 那样必须按照顺序指向下一个 Node。
+
+另外，LeetCode 只是使用 Array 来展示这个 Linked List。你的 Method 实际收到的只有 `head`，而不是这个 Array，也没有直接提供 `random_index`。
+
+什么是 Deep Copy？
+
+题目要求我们创建一个完全独立的新 Linked List。
+
+假设有两个 Node：
+
+```
+Node original = new Node(7);
+Node copy = original;
+```
+
+这并没有创建新的 Node，只是让两个 Reference 指向同一个 Object。
+
+![CleanShot 2026-12-10 at 12.10.22 AM](./assets/CleanShot%202026-12-10%20at%2012.10.22%20AM.png)
+
+要创建新的 Object，需要使用 `new`：
+
+```
+Node copy = new Node(original.val);
+```
+
+但是，仅仅复制 `val` 还不够。
+
+如果这样写：
+
+```
+Node copy = new Node(original.val);
+
+copy.next = original.next;
+copy.random = original.random;
+```
+
+虽然创建了新的 Node，但它的 `next` 和 `random` 仍然指向原本 Linked List 中的 Node。这属于 Shallow Copy，而不是题目要求的 Deep Copy。
+
+**Deep Copy 要求：**
+
+- 创建完全独立的 n 个新 Node。
+- 每个新 Node 保留原本 Node 的 `val`。
+- 保留所有 `next` 和 `random` 的指向关系。
+- 新 Linked List 中的任何 Pointer 都不能指向原本 Linked List 中的 Node。
+
+### 28.2 Idea
+
+从 First Principles 思考解决方法
+
+假设我们有一个简单的 Linked List：
+
+![CleanShot 2026-12-10 at 12.10.39 AM](./assets/CleanShot%202026-12-10%20at%2012.10.39%20AM.png)
+
+当我们遍历到 Node A 时，可以创建一个新的 Node A'：
+
+```
+Node copy = new Node(current.val);
+```
+
+但是马上遇到了一个问题：
+
+**A.random 指向 C，可是我们还没有创建 C'，那么 A'.random 应该指向谁？**
+
+这就是这道题真正的难点。
+
+我们可以将问题拆分成两个独立的步骤：
+
+1. 先创建所有新 Node，暂时不处理任何 Pointer。
+2. 等所有新 Node 都存在之后，再建立它们之间的 Pointer 关系。
+
+但这样又产生另一个问题：我们如何根据原本的 Node C，找到对应的新 Node C'？
+
+这正是 HashMap 可以解决的问题。
+
+HashMap + Two Passes
+
+我们使用一个 HashMap 来记录原本 Node 和新 Node 之间的对应关系。
+
+```
+Map<Node, Node> map = new HashMap<>();
+```
+
+这里：
+
+- Key：Original Node。
+- Value：对应的 Copied Node。
+
+Step 1：第一次遍历，创建所有新 Node
+
+```
+Node current = head;
+
+while (current != null) {
+    map.put(current, new Node(current.val));
+    current = current.next;
+}
+```
+
+![CleanShot 2026-12-10 at 12.10.56 AM](./assets/CleanShot%202026-12-10%20at%2012.10.56%20AM.png)
+
+第一次遍历结束后，HashMap 中存储了：
+
+| Key (Original Node) | Value (Copied Node) |
+| ------------------- | ------------------- |
+| Node 7              | Node 7'             |
+| Node 13             | Node 13'            |
+| Node 11             | Node 11'            |
+| Node 10             | Node 10'            |
+| Node 1              | Node 1'             |
+
+此时，所有新 Node 都已经存在，但它们的 `next` 和 `random` 都还是 `null`。
+
+注意，这里使用的是 `Node` Object 作为 Key，而不是 `int val`。因为不同 Node 可能具有相同的 `val`，但仍然是不同的 Object。
+
+Step 2：第二次遍历，建立 Pointer 关系
+
+现在我们可以通过 HashMap 找到任何 Original Node 对应的 Copied Node。
+
+假设当前正在处理 Node 13：
+
+```
+Node copy = map.get(current);
+```
+
+这会找到 Node 13'。
+
+我们知道：
+
+```
+current.next    // Original Node 11
+current.random  // Original Node 7
+```
+
+因此：
+
+```
+copy.next = map.get(current.next);
+copy.random = map.get(current.random);
+```
+
+就相当于：
+
+```
+13'.next   → 11'
+13'.random → 7'
+```
+
+关键在于，我们不是直接复制 Pointer，而是利用 HashMap 将指向 Original Node 的 Reference 转换为指向 Copied Node 的 Reference。
+
+第二次遍历的完整逻辑：
+
+```
+current = head;
+
+while (current != null) {
+    Node copy = map.get(current);
+
+    copy.next = map.get(current.next);
+    copy.random = map.get(current.random);
+
+    current = current.next;
+}
+```
+
+Step 3：返回新的 head
+
+```
+return map.get(head);
+```
+
+原本的 `head` 指向 Node 7，而 `map.get(head)` 就会返回新创建的 Node 7'。
+
+### 28.3 Solution
+
+Java — HashMap + Two Passes
+
+```
+class Solution {
+    public Node copyRandomList(Node head) {
+
+        // Edge Case：空 Linked List
+        if (head == null) {
+            return null;
+        }
+
+        // Key: Original Node
+        // Value: Copied Node
+        Map<Node, Node> map = new HashMap<>();
+
+        Node current = head;
+
+        // First Pass：创建所有新的 Node
+        while (current != null) {
+
+            // 创建新 Node，并记录对应关系
+            map.put(current, new Node(current.val));
+
+            current = current.next;
+        }
+
+        // 回到 Linked List 的起点
+        current = head;
+
+        // Second Pass：建立 next 和 random 关系
+        while (current != null) {
+
+            // 找到当前 Original Node 对应的新 Node
+            Node copy = map.get(current);
+
+            // 找到 original.next 对应的新 Node
+            copy.next = map.get(current.next);
+
+            // 找到 original.random 对应的新 Node
+            copy.random = map.get(current.random);
+
+            current = current.next;
+        }
+
+        // 返回新 Linked List 的 head
+        return map.get(head);
+    }
+}
+```
+
+为什么不需要判断 random 是否为 null？
+
+你可能会疑惑：
+
+```
+copy.random = map.get(current.random);
+```
+
+如果 `current.random` 是 `null`，会不会发生 NullPointerException？
+
+不会，因为 Java 的 `HashMap` 支持 `null` 作为 Key。
+
+我们的 HashMap 没有存储 `null` 这个 Key，因此：
+
+```
+map.get(null); // returns null
+```
+
+所以同一行代码就能处理正常情况和 `null` 的情况，`next` 也是如此。
+
+Time and Space Complexity
+
+| Complexity                 | Result | 原因                                           |
+| -------------------------- | ------ | ---------------------------------------------- |
+| Time Complexity            | O(n)   | 遍历 Linked List 两次，HashMap 操作平均为 O(1) |
+| Auxiliary Space Complexity | O(n)   | HashMap 存储 n 组对应关系                      |
+
+创建新 Linked List 所需的 O(n) Output Space 通常不计入 Auxiliary Space Complexity。
+
+还有更优化的 Solution 吗？
+
+有，另一种方法叫 **Interweaving（也称 Interleaving）**，不需要 HashMap。
+
+它的核心思想是将每个新 Node 暂时插入对应的 Original Node 后面。
+
+![CleanShot 2026-12-10 at 12.11.44 AM](./assets/CleanShot%202026-12-10%20at%2012.11.44%20AM.png)
+
+因为每个 Original Node 的下一个 Node 暂时就是它对应的 Copied Node，所以可以通过：
+
+```
+current.next.random = current.random.next;
+```
+
+建立 `random` 的关系（需要先判断 `current.random` 是否为 `null`）。
+
+| Solution     | Time | Auxiliary Space |
+| ------------ | ---- | --------------- |
+| HashMap      | O(n) | O(n)            |
+| Interweaving | O(n) | O(1)            |
+
+Interweaving 的空间效率更高，但需要暂时修改并最终恢复 Original Linked List，代码也更加复杂。
+
+建议先掌握 HashMap Solution，因为它不仅适用于 Linked List，也能帮助你理解后续的 Graph Deep Copy 问题，例如 LeetCode 133. Clone Graph。
+
+Key Takeaway
+
+这道题最值得学习的是一种通用的 Object 复制思想：
+
+**先创建所有 Object，再建立 Object 之间的引用关系。**
+
+```
+// 创建对应的 Object
+map.put(original, new Node(original.val));
+
+// 转换 Object 之间的 Reference
+copy.next = map.get(original.next);
+copy.random = map.get(original.random);
+```
+
+HashMap 在这里充当了 Original Object 与 Copied Object 之间的 Mapping Table，让我们能够完整地复制数据结构，同时保留其内部的引用关系。
+
+---
+
+## 29. Add Two Numbers
+
+### 29.1 Question
+
+**LeetCode 2**
+
+题目给你两个 non-empty Linked Lists，分别代表两个非负整数（Non-negative Integers）。
+
+每个 Node 只储存一个 digit（0–9），而且数字以 **Reverse Order** 储存。
+
+<img src="./assets/CleanShot%202026-12-11%20at%208.51.11%20AM.png" alt="CleanShot 2026-12-11 at 8.51.11 AM" style="zoom:80%;" />
+
+注意：
+
+```
+l1 = [2, 4, 3]  →  342
+l2 = [5, 6, 4]  →  465
+```
+
+并不是 `243` 和 `564`。
+
+题目要求你将这两个数字相加：
+
+\[ 342+465=807 \]
+
+然后将答案同样以 Reverse Order 的 Linked List 返回。
+
+<img src="./assets/CleanShot%202026-12-11%20at%208.51.29%20AM.png" alt="CleanShot 2026-12-11 at 8.51.29 AM" style="zoom:80%;" />
+
+```
+Output: [7, 0, 8]
+```
+
+### 29.2 Idea
+
+这道题主要考察三个知识点：
+
+- Linked List 的遍历与构建
+- Carry（进位）的处理
+- Dummy Node 的使用
+
+它的核心思想其实就是我们小学学习的**竖式加法（Column Addition）**，只不过数字不再以 `int` 的形式储存，而是以 Linked List 的形式储存。
+
+为什么题目使用 Reverse Order？
+
+这是理解这道题设计的关键。
+
+回想一下，我们平时做竖式加法时：
+
+<img src="./assets/CleanShot%202026-12-11%20at%208.51.49%20AM.png" alt="CleanShot 2026-12-11 at 8.51.49 AM" style="zoom:80%;" />
+
+我们必须从个位开始计算，因为低位产生的 Carry 会影响高位的计算。
+
+但是 Singly Linked List 只能通过 `next` 从前往后遍历，不能直接向后遍历。
+
+假设数字以正常顺序储存：
+
+```
+3 → 4 → 2 → null
+        ↑
+    需要从这里开始
+```
+
+我们就无法直接从个位开始计算，可能需要使用 Stack 或者 Reverse Linked List 来辅助处理。
+
+但如果使用 Reverse Order：
+
+```
+2 → 4 → 3 → null
+↑
+直接从这里开始
+```
+
+Linked List 的遍历方向就刚好与竖式加法的计算方向一致。
+
+**Reverse Order 让我们只需要遍历一次 Linked List，就能够完成整个加法过程。**
+
+Derive the Solution from First Principles
+
+Step 1：如何计算每一个 digit？
+
+假设现在有两个数字：
+
+```
+int x = 4;
+int y = 6;
+```
+
+相加得到：
+
+```
+int sum = x + y; // 10
+```
+
+但是题目规定，每个 Node 只能储存一个 digit。
+
+所以我们不能直接创建一个储存 `10` 的 Node。
+
+我们需要将 `10` 拆成两个部分：
+
+<img src="./assets/CleanShot%202026-12-11%20at%208.52.21%20AM.png" alt="CleanShot 2026-12-11 at 8.52.21 AM" style="zoom:80%;" />
+
+因此，我们可以使用两个 Mathematical Operations：
+
+```
+int digit = sum % 10;
+int carry = sum / 10;
+```
+
+在 Java 中，两个 `int` 进行除法时，小数部分会被舍弃（向零截断）。
+
+| sum  | `sum % 10` | `sum / 10` |
+| ---- | ---------- | ---------- |
+| 7    | 7          | 0          |
+| 9    | 9          | 0          |
+| 10   | 0          | 1          |
+| 15   | 5          | 1          |
+| 19   | 9          | 1          |
+
+这两个 Operations 可以处理所有可能的 digit 加法。
+
+Step 2：不要忘记上一次的 Carry
+
+假设我们正在计算百位，而上一次计算十位时产生了 Carry。
+
+那么当前的计算就不仅仅是：
+
+```
+sum = x + y;
+```
+
+而应该是：
+
+```
+sum = x + y + carry;
+```
+
+所以，整个 Algorithm 最核心的三行代码就是：
+
+```
+int sum = x + y + carry;
+
+int digit = sum % 10;
+carry = sum / 10;
+```
+
+What about Edge Cases?
+
+现在我们已经理解了最基本的 Algorithm，但是还有两个重要问题必须解决。
+
+Case 1：两个 Linked Lists 的长度不一样
+
+假设：
+
+```
+l1 = 2 → 4 → 3    (342)
+l2 = 5 → 6        (65)
+```
+
+<img src="./assets/CleanShot%202026-12-11%20at%208.53.33%20AM.png" alt="CleanShot 2026-12-11 at 8.53.33 AM" style="zoom:80%;" />
+
+当 `l2` 遍历完毕时，`l1` 还有一个 Node。
+
+我们只需要将不存在的 digit 当作 `0` 处理。
+
+```
+int x = (l1 != null) ? l1.val : 0;
+int y = (l2 != null) ? l2.val : 0;
+```
+
+这里使用的是 Ternary Operator。
+
+例如第一行相当于：
+
+```
+int x;
+
+if (l1 != null) {
+    x = l1.val;
+} else {
+    x = 0;
+}
+```
+
+这样既可以处理长度不一致的问题，也可以避免 `NullPointerException`。
+
+Case 2：最后还有剩余的 Carry
+
+假设：
+
+```
+l1 = [9, 9]  // 99
+l2 = [1]     // 1
+```
+
+\[ 99+1=100 \]
+
+| Iteration | x    | y    | Old Carry | Sum  | Digit | New Carry |
+| --------- | ---- | ---- | --------- | ---- | ----- | --------- |
+| 1         | 9    | 1    | 0         | 10   | 0     | 1         |
+| 2         | 9    | 0    | 1         | 10   | 0     | 1         |
+| 3         | 0    | 0    | 1         | 1    | 1     | 0         |
+
+虽然第二次 Iteration 后，两个 Linked Lists 都已经遍历完毕，但是 Carry 仍然是 `1`。
+
+<img src="./assets/CleanShot%202026-12-11%20at%208.53.55%20AM.png" alt="CleanShot 2026-12-11 at 8.53.55 AM" style="zoom:80%;" />
+
+因此，我们必须额外创建一个 Node 来储存最后的 Carry。
+
+Deriving the While Loop Condition
+
+现在我们可以推导出正确的 Loop Condition。
+
+```
+while (l1 != null || l2 != null || carry != 0)
+```
+
+为什么是 `||`，而不是 `&&`？
+
+因为只要以下任何一个条件成立，我们就还有工作需要完成。
+
+| Condition    | 意思                      |
+| ------------ | ------------------------- |
+| `l1 != null` | 第一个数字还没有处理完    |
+| `l2 != null` | 第二个数字还没有处理完    |
+| `carry != 0` | 还有剩余的 Carry 需要处理 |
+
+只有当三个条件都不成立时，我们才能结束 Loop。
+
+这个设计很巧妙，因为不需要在 Loop 外面额外处理长度不一致或最后剩余 Carry 的情况。
+
+How to Build the Result Linked List?
+
+每次计算出一个 digit，我们都需要创建一个新的 Node，并将它连接到 Result Linked List 的末尾。
+
+这里可以使用 **Dummy Node**。
+
+```
+ListNode dummy = new ListNode(0);
+ListNode current = dummy;
+```
+
+Dummy Node 是一个辅助 Node，它不属于最终答案。
+
+<img src="./assets/CleanShot%202026-12-11%20at%208.54.15%20AM.png" alt="CleanShot 2026-12-11 at 8.54.15 AM" style="zoom:80%;" />
+
+这里两个 References 有不同的职责：
+
+| Reference | 职责                                                         |
+| --------- | ------------------------------------------------------------ |
+| `dummy`   | 永远指向 Dummy Node，用来找到最终 Linked List 的 head        |
+| `current` | 永远指向当前 Result Linked List 的最后一个 Node，用来连接新的 Node |
+
+每次加入新的 Node 时，我们执行：
+
+```
+current.next = new ListNode(digit);
+current = current.next;
+```
+
+最后返回：
+
+```
+return dummy.next;
+```
+
+使用 Dummy Node 的好处是，我们不需要对第一个 Node 进行特殊处理。每个 Node 都可以使用完全相同的方式加入 Linked List。
+
+### 29.3 Solution
+
+Java
+
+```
+class Solution {
+    public ListNode addTwoNumbers(ListNode l1, ListNode l2) {
+
+        // 创建 Dummy Node，方便构建 Result Linked List
+        ListNode dummy = new ListNode(0);
+
+        // current 永远指向 Result Linked List 的最后一个 Node
+        ListNode current = dummy;
+
+        // 储存上一次计算产生的 Carry
+        int carry = 0;
+
+        // 只要还有 digit 或 Carry 需要处理，就继续 Loop
+        while (l1 != null || l2 != null || carry != 0) {
+
+            // 如果 Node 已经不存在，就将 digit 当作 0
+            int x = (l1 != null) ? l1.val : 0;
+            int y = (l2 != null) ? l2.val : 0;
+
+            // 当前两个 digit 加上之前的 Carry
+            int sum = x + y + carry;
+
+            // 计算下一次 Iteration 所需要的 Carry
+            carry = sum / 10;
+
+            // 取出个位数字，创建并连接新的 Node
+            current.next = new ListNode(sum % 10);
+
+            // 将 current 移动到刚刚创建的 Node
+            current = current.next;
+
+            // 将 l1 移动到下一个 Node（如果存在）
+            if (l1 != null) {
+                l1 = l1.next;
+            }
+
+            // 将 l2 移动到下一个 Node（如果存在）
+            if (l2 != null) {
+                l2 = l2.next;
+            }
+        }
+
+        // 跳过 Dummy Node，返回真正的 head
+        return dummy.next;
+    }
+}
+```
+
+注意，我们不可以直接写：
+
+```
+l1 = l1.next;
+l2 = l2.next;
+```
+
+因为两个 Linked Lists 的长度可能不一样。如果其中一个已经是 `null`，访问它的 `next` 就会产生 `NullPointerException`。
+
+为什么不直接将 Linked List 转换成 Integer？
+
+你可能会想到一个更直观的 Solution：
+
+```
+Linked List → Integer
+Linked List → Integer
+         ↓
+     两数相加
+         ↓
+Integer → Linked List
+```
+
+对于比较小的数字，这确实可行。
+
+但是 Linked List 可能代表一个非常大的整数，而 Java 的 Primitive Data Types 有固定的储存范围。
+
+| Data Type | Maximum Value             |
+| --------- | ------------------------- |
+| `int`     | 2,147,483,647             |
+| `long`    | 9,223,372,036,854,775,807 |
+
+如果 Linked List 代表一个拥有几十位 digit 的整数，那么转换成 `int` 或 `long` 就会遇到 Integer Overflow。
+
+虽然也可以使用 `BigInteger`，但是直接进行 digit-by-digit addition 不需要将整个数字转换成其他 Data Type。
+
+我们每一次计算的 `sum` 最大只会是：
+
+\[ 9+9+1=19 \]
+
+因此，即使数字非常大，我们也可以安全地完成加法。
+
+这也是这道题背后一个更通用的概念：**Arbitrary-Precision Arithmetic**，即不受固定整数位数限制的算术运算。
+
+Time and Space Complexity
+
+假设 `l1` 的长度是 \(m\)，`l2` 的长度是 \(n\)。
+
+| Complexity      | Value            | Explanation                                   |
+| --------------- | ---------------- | --------------------------------------------- |
+| Time Complexity | \(O(\max(m,n))\) | 遍历两个 Linked Lists，最多额外处理一次 Carry |
+| Auxiliary Space | \(O(1)\)         | 只使用固定数量的 Variables 和 References      |
+| Output Space    | \(O(\max(m,n))\) | 需要创建新的 Result Linked List               |
+
+这里需要区分 Auxiliary Space 和 Output Space。即使 Result Linked List 占用了额外空间，Algorithm 本身所使用的辅助空间仍然是 \(O(1)\)。
+
+Summary Notes
+
+这道题不需要复杂的 Data Structure 或 Algorithm。它实际上是将人类进行竖式加法的过程转换成 Linked List 操作。
+
+记住以下四个核心设计即可：
+
+| Problem                        | Solution                                             |
+| ------------------------------ | ---------------------------------------------------- |
+| 如何计算每一个 digit？         | `sum = x + y + carry`                                |
+| 如何处理 Carry？               | `digit = sum % 10`，`carry = sum / 10`               |
+| 如何处理不同长度和剩余 Carry？ | `while (l1 != null \|\| l2 != null \|\| carry != 0)` |
+| 如何构建 Result Linked List？  | Dummy Node + current Reference                       |
+
+最重要的是理解以下三行，而不是背诵整个 Solution：
+
+```
+int sum = x + y + carry;
+carry = sum / 10;
+current.next = new ListNode(sum % 10);
+```
+
+**整个 Algorithm 的本质就是：每次处理一个 digit，将当前结果储存在新的 Node，然后通过 Carry 将低位的计算结果传递给高位。**
+
+---
+
+## 30. Find the Duplicate Number
+
+### 30.1 Question
+
+**LeetCode 287**
+
+题目给你一个 Array `nums`，并且有以下条件：
+
+- Array 包含 `n + 1` 个 integers。
+- 每个 integer 的取值范围都是 `[1, n]`。
+- 只有一种数字重复出现，但这个数字可能出现两次或更多次。
+- 不允许修改原本的 Array。
+- 只能使用 O(1) extra space。
+
+例如：
+
+```
+nums = [1, 3, 4, 2, 2];
+```
+
+![CleanShot 2026-12-13 at 9.20.47 AM](./assets/CleanShot%202026-12-13%20at%209.20.47%20AM-7124875.png)
+
+Output：
+
+```
+2
+```
+
+注意，题目要求返回的是重复的 **value**，而不是它的 index。
+
+例如 `[3, 3, 3, 3, 3]` 也是一个合法的 input，因为只有 `3` 这一种数字重复出现。
+
+为什么一定存在重复数字？
+
+因为有 `n + 1` 个元素，却只有 `n` 种可能的数字。
+
+假设你有 5 个球，却只有 4 个盒子，每个球都必须放进一个盒子，那么至少有一个盒子会包含两个球。
+
+这就是 **Pigeonhole Principle**，也是题目保证一定存在 duplicate number 的数学基础。
+
+### 30.2 Idea
+
+这道题表面上是一道 Array 题，但实际上最经典的解法是将 **Array 转换成 Linked List 的思维模型，再使用 Floyd's Cycle Detection Algorithm（Fast and Slow Pointers）**。
+
+它真正考察的是：如何利用数据本身的特性，在不额外存储数据的情况下寻找重复元素。
+
+为什么不使用普通的解法？
+
+如果没有任何限制，这道题其实非常简单。
+
+| Approach                | Time       | Extra Space | 符合题目要求？   |
+| ----------------------- | ---------- | ----------- | ---------------- |
+| Brute Force             | O(n²)      | O(1)        | 是，但很慢       |
+| HashSet                 | O(n)       | O(n)        | 否，使用额外空间 |
+| Sorting（in-place）     | O(n log n) | 视实现而定  | 否，修改 Array   |
+| Binary Search on Value  | O(n log n) | O(1)        | 是               |
+| Floyd's Cycle Detection | O(n)       | O(1)        | 是               |
+
+例如，使用 `HashSet`，每遇到一个数字就将它存进去。如果发现某个数字已经存在，那么它就是 duplicate number。
+
+但是 `HashSet` 最坏需要存储 n 个数字，违反了 O(1) extra space 的限制。
+
+因此，我们需要寻找一种不依赖额外数据结构的方法。
+
+从 First Principles 思考：如何将 Array 变成 Linked List？
+
+这是整道题最重要、也最不容易想到的地方。
+
+重新理解 Array 中的数字
+
+正常情况下，我们只是将 Array 中的数字当作普通的数据。
+
+```
+nums = [1, 3, 4, 2, 2];
+```
+
+但是，请注意题目一个非常特殊的设计：
+
+- Index 的范围是 `[0, n]`。
+- Value 的范围是 `[1, n]`。
+
+这意味着，**每一个 value 都是一个合法的 index！**
+
+因此，我们可以将每个 value 理解为一个指向下一个 index 的 pointer。
+
+```
+next = nums[current];
+```
+
+就像 Linked List 中的：
+
+```
+next = current.next;
+```
+
+两者本质上都是告诉你下一个位置在哪里。
+
+<img src="./assets/CleanShot%202026-12-13%20at%209.21.30%20AM.png" alt="CleanShot 2026-12-13 at 9.21.30 AM" style="zoom:80%;" />
+
+从 index 0 开始不断移动
+
+假设我们从 index `0` 开始，每次读取当前 index 对应的 value，然后跳到那个 index。
+
+| Current index | `nums[current]` | Next index |
+| ------------- | --------------- | ---------- |
+| 0             | `nums[0] = 1`   | 1          |
+| 1             | `nums[1] = 3`   | 3          |
+| 3             | `nums[3] = 2`   | 2          |
+| 2             | `nums[2] = 4`   | 4          |
+| 4             | `nums[4] = 2`   | 2          |
+| 2             | `nums[2] = 4`   | 4          |
+| 4             | `nums[4] = 2`   | 2          |
+
+你会发现，我们永远在 `2` 和 `4` 之间循环。
+
+将整个过程画出来：
+
+<img src="./assets/CleanShot%202026-12-13%20at%209.21.47%20AM.png" alt="CleanShot 2026-12-13 at 9.21.47 AM" style="zoom:80%;" />
+
+这不就是我们之前学过的 Linked List Cycle 吗？
+
+虽然原本的数据结构是 Array，但是通过将 value 解释为 pointer，我们在逻辑上构建出了一个 Linked List，而且完全不需要创建任何 `ListNode` object。
+
+为什么 Duplicate Number 一定是 Cycle Entrance？
+
+这是这道题的核心逻辑。
+
+为什么一定存在 Cycle？
+
+因为每一个 index 都会指向另一个合法的 index。
+
+与普通的 Linked List 不同，这里不存在 `null`，所以我们永远可以继续移动。
+
+但是 Array 的 index 数量是有限的。
+
+当我们不断移动，又永远不能停止，最终就一定会再次访问某个已经访问过的 index，从而形成 Cycle。
+
+为什么 Cycle Entrance 就是 Duplicate Number？
+
+观察刚才的 Array：
+
+```
+nums = [1, 3, 4, 2, 2];
+```
+
+其中：
+
+```
+nums[3] = 2;
+nums[4] = 2;
+```
+
+两个不同的 index，拥有相同的 value。
+
+换成 Linked List 的思维，就是两个不同的 Node 指向同一个 Node。
+
+<img src="./assets/CleanShot%202026-12-13%20at%209.22.07%20AM.png" alt="CleanShot 2026-12-13 at 9.22.07 AM" style="zoom:80%;" />
+
+还有一个很重要的条件：所有 value 都至少是 `1`，所以没有任何 Node 可以指向 index `0`。
+
+因此，从 index `0` 出发，一定是从 Cycle 外部进入 Cycle。
+
+而 Cycle Entrance 一定至少有两个 incoming pointers：
+
+- 一个来自 Cycle 外部。
+- 一个来自 Cycle 内部。
+
+这两个 pointer 指向同一个 index，意味着 Array 中至少有两个相同的 value。
+
+由于题目保证只有一种数字重复出现，所以：
+
+**找到 Cycle Entrance，就等于找到 Duplicate Number。**
+
+现在，我们已经成功将一道 Array 问题转换成一道 Linked List Cycle 问题。
+
+Floyd's Cycle Detection Algorithm
+
+这个 Algorithm 也叫 Tortoise and Hare Algorithm。
+
+它分成两个 Phase：
+
+| Phase   | 目的                                   |
+| ------- | -------------------------------------- |
+| Phase 1 | 找到 Slow 和 Fast 的 Meeting Point     |
+| Phase 2 | 利用 Meeting Point 找到 Cycle Entrance |
+
+注意：**Meeting Point 不一定是 Cycle Entrance。**
+
+Phase 1：让 Slow 和 Fast 相遇
+
+我们创建两个 pointers：
+
+```
+int slow = 0;
+int fast = 0;
+```
+
+每次 iteration：
+
+```
+slow = nums[slow];
+fast = nums[nums[fast]];
+```
+
+`slow` 每次移动一步，而 `fast` 每次移动两步。
+
+这里的：
+
+```
+fast = nums[nums[fast]];
+```
+
+其实就等同于 Linked List 中的：
+
+```
+fast = fast.next.next;
+```
+
+下面可以逐步模拟整个 Algorithm。
+
+<img src="./assets/CleanShot%202026-12-13%20at%209.22.29%20AM.png" alt="CleanShot 2026-12-13 at 9.22.29 AM" style="zoom:80%;" />
+
+<img src="./assets/CleanShot%202026-12-13%20at%209.22.44%20AM.png" alt="CleanShot 2026-12-13 at 9.22.44 AM" style="zoom:80%;" />
+
+<img src="./assets/CleanShot%202026-12-13%20at%209.23.00%20AM.png" alt="CleanShot 2026-12-13 at 9.23.00 AM" style="zoom:80%;" />
+
+<img src="./assets/CleanShot%202026-12-13%20at%209.23.12%20AM.png" alt="CleanShot 2026-12-13 at 9.23.12 AM" style="zoom:80%;" />
+
+<img src="./assets/CleanShot%202026-12-13%20at%209.23.24%20AM.png" alt="CleanShot 2026-12-13 at 9.23.24 AM" style="zoom:80%;" />
+
+<img src="./assets/CleanShot%202026-12-13%20at%209.23.38%20AM.png" alt="CleanShot 2026-12-13 at 9.23.38 AM" style="zoom:80%;" />
+
+<img src="./assets/CleanShot%202026-12-13%20at%209.24.01%20AM.png" alt="CleanShot 2026-12-13 at 9.24.01 AM" style="zoom:80%;" />
+
+<img src="./assets/CleanShot%202026-12-13%20at%209.24.14%20AM.png" alt="CleanShot 2026-12-13 at 9.24.14 AM" style="zoom:80%;" />
+
+<img src="./assets/CleanShot%202026-12-13%20at%209.24.27%20AM.png" alt="CleanShot 2026-12-13 at 9.24.27 AM" style="zoom:80%;" />
+
+Phase 1 的 Java code：
+
+```
+int slow = 0;
+int fast = 0;
+
+do {
+    slow = nums[slow];
+    fast = nums[nums[fast]];
+} while (slow != fast);
+```
+
+这里使用 `do-while` 而不是普通的 `while`，是因为一开始 `slow` 和 `fast` 都等于 `0`。
+
+如果直接使用 `while (slow != fast)`，Loop 根本不会执行。
+
+`do-while` 可以保证两个 pointers 至少移动一次之后，才判断它们是否相遇。
+
+Phase 2：寻找 Cycle Entrance
+
+现在 Slow 和 Fast 都在 index `4`，但是答案实际上是 `2`。
+
+接下来：
+
+1. 将 Slow 重置到起点 `0`。
+2. Fast 保持在 Meeting Point。
+3. 两个 pointers 都改为每次移动一步。
+4. 再次相遇的位置就是 Cycle Entrance。
+
+```
+slow = 0;
+
+while (slow != fast) {
+    slow = nums[slow];
+    fast = nums[fast];
+}
+```
+
+| Step  | Slow  | Fast  |
+| ----- | ----- | ----- |
+| Reset | 0     | 4     |
+| 1     | 1     | 2     |
+| 2     | 3     | 4     |
+| 3     | **2** | **2** |
+
+最终它们在 `2` 相遇，因此答案就是 `2`。
+
+为什么 Phase 2 一定能够找到 Cycle Entrance？
+
+Phase 2 看起来有点像魔法：为什么将一个 pointer 放回起点，然后以相同速度移动，就一定会在 Cycle Entrance 相遇？
+
+实际上，这是一个数学关系。
+
+<img src="./assets/CleanShot%202026-12-13%20at%209.24.49%20AM.png" alt="CleanShot 2026-12-13 at 9.24.49 AM" style="zoom:80%;" />
+
+Step 1：比较两个 Pointer 移动的距离
+
+假设 Slow 移动的总距离为 \(d\)。
+
+由于 Fast 的速度是 Slow 的两倍，所以：
+
+\[ \begin{aligned} Slow &= d\\ Fast &= 2d \end{aligned} \]
+
+当它们在 Cycle 中相遇时，Fast 比 Slow 多走的距离一定是若干个完整的 Cycle。
+
+假设 Cycle 的长度为 \(L\)：
+
+\[ 2d-d=kL \]
+
+因此：
+
+\[ d=kL \]
+
+也就是说，相遇时 Slow 移动的总距离一定是 Cycle 长度的整数倍。
+
+Step 2：建立距离之间的关系
+
+Slow 到达 Meeting Point 时，至少走过距离 \(a+b\)，也可能额外绕了几圈。
+
+因此可以得出：
+
+\[ a+b=mL \]
+
+又因为：
+
+\[ L=b+c \]
+
+所以：
+
+\[ \begin{aligned} a+b&=mL\\ a&=mL-b\\ a&=(m-1)L+c \end{aligned} \]
+
+**这就是整个 Algorithm 最关键的数学关系。**
+
+如果 Slow 从起点走 \(a\) 步，它会到达 Cycle Entrance。
+
+与此同时，Fast 从 Meeting Point 走同样的 \(a\) 步，相当于走 \(c\) 步，再额外绕若干个完整的 Cycle。
+
+最终也会到达 Cycle Entrance。
+
+因此，即使我们不知道 Cycle 有多长，也不需要计算任何距离，只需要将 Slow 重置到起点，然后让它们以相同速度移动即可。
+
+### 30.3 Solution
+
+Java
+
+```
+class Solution {
+    public int findDuplicate(int[] nums) {
+
+        // 两个 pointers 都从 index 0 开始
+        int slow = 0;
+        int fast = 0;
+
+        // Phase 1: Find the Meeting Point
+        do {
+
+            // Slow 每次移动一步
+            slow = nums[slow];
+
+            // Fast 每次移动两步
+            fast = nums[nums[fast]];
+
+        } while (slow != fast);
+
+
+        // Phase 2: Find the Cycle Entrance
+
+        // 将 Slow 重置到起点
+        // Fast 保持在 Meeting Point
+        slow = 0;
+
+        while (slow != fast) {
+
+            // 两个 pointers 都每次移动一步
+            slow = nums[slow];
+            fast = nums[fast];
+        }
+
+        // 相遇的位置就是 Cycle Entrance
+        // 也就是 Duplicate Number
+        return slow;
+    }
+}
+```
+
+虽然这个 Algorithm 背后的数学原理比较复杂，但实际的 code 非常简洁。
+
+Complexity Analysis
+
+| Complexity       | Result | 原因                                |
+| ---------------- | ------ | ----------------------------------- |
+| Time Complexity  | O(n)   | 两个 Phase 都最多需要线性数量的移动 |
+| Space Complexity | O(1)   | 只使用两个 integer variables        |
+| Modify Array     | No     | 只读取 Array，从不修改元素          |
+
+完全满足题目的要求。
+
+与 Linked List Cycle 的关系
+
+你之前学习过的 Linked List Cycle 和这道题，其实使用的是同一个 Algorithm。
+
+|                    | 141. Linked List Cycle | 142. Linked List Cycle II | 287. Find the Duplicate Number |
+| ------------------ | ---------------------- | ------------------------- | ------------------------------ |
+| Data Structure     | Linked List            | Linked List               | Array                          |
+| 目的               | 判断是否有 Cycle       | 找到 Cycle Entrance       | 找到 Duplicate                 |
+| 移动一步           | `node.next`            | `node.next`               | `nums[index]`                  |
+| Phase 1            | 需要                   | 需要                      | 需要                           |
+| Phase 2            | 不需要                 | 需要                      | 需要                           |
+| Cycle 是否一定存在 | 否                     | 否                        | 是                             |
+
+实际上，287 可以看作是隐藏了 Linked List 结构的 142。
+
+Key Takeaway
+
+<img src="./assets/CleanShot%202026-12-13%20at%209.25.19%20AM.png" alt="CleanShot 2026-12-13 at 9.25.19 AM" style="zoom:80%;" />
+
+这道题最值得学习的不是 Floyd's Algorithm 的 code，而是 **Problem Transformation** 的思维方式。
+
+Data Structure 不一定只取决于数据在 Memory 中是如何存储的，也取决于我们如何解释数据之间的关系。
+
+虽然题目给的是 Array，但通过利用 value 与 index 之间的关系，我们可以将它视为一个 Linked List，甚至更广义地视为一个 Directed Graph。
+
+一旦成功转换问题，原本看起来很难解决的 Array 问题，就变成了一个已经学习过的经典问题。
+

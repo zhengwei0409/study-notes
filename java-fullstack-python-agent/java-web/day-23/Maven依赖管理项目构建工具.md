@@ -1228,186 +1228,619 @@ Maven 默认的打包命名规则是 `artifactId-version.打包方式`（比如 
 
 **Q6：升级 `maven-war-plugin` 这类构建插件，应该写在 `pom.xml` 的哪个标签下？** **A6：** 应该配置在 `<build>` 标签下的 `<plugins>` 标签内（具体写在 `<plugin>` 中）。
 
-## 5、Maven 工程继承和聚合关系 Project Inheritance and Aggregation Relationships
+## 5、**Maven Project Inheritance and Aggregation Relationships**
 
-### 5.1 Maven 工程继承关系
+这一章节主要介绍：当一个 Java Project 变得越来越大，被拆分成多个 Maven Modules 后，Maven 如何统一管理这些 Modules 的配置与构建过程。
 
-> Inheritance 允许多个 Maven Projects 继承同一个 Parent Project 的配置。
+Maven 提供了两种不同的机制：
 
-1. **继承概念**  
+- **Inheritance**：解决多个 Modules 重复配置的问题。
+- **Aggregation**：解决多个 Modules 需要分别执行 Build 的问题。
 
-   Maven 继承是指在 Maven 项目中，让一个项目从另一个项目中继承配置信息的机制。继承可以让多个项目共享同一份**配置信息**，简化管理与维护工作。
+这两个机制经常一起使用，但它们是两个独立的概念。
 
-   <img src="../../assets/image-gwh0jhem-p-d8029e802c28.png" style="zoom:50%;" />
+## **5.0 为什么需要 Inheritance 和 Aggregation？**
 
-2. **继承作用**
-   - 统一版本：大型项目拆多个模块后，父工程集中管理依赖版本，所有子模块直接复用，避免各模块版本不一致导致冲突
-   - 复用经验：把调试好的依赖组合声明在父工程，子模块直接继承，避免重复声明
+首先，我们需要理解它们出现的背景。
 
-   简单说：父工程当“依赖管家”，子模块省心又规范。
+假设你正在开发一个 Shopping System。随着项目规模扩大，你决定按照功能将它拆分成多个 Maven Modules。
 
-3. **继承语法**
+![CleanShot 2026-12-08 at 7.15.38 PM](../../assets/CleanShot%202026-12-08%20at%207.15.38%20PM.png)
 
-   - 父工程 Parent Project 
-     ```xml
-     <groupId>com.atguigu.maven</groupId>
-     <artifactId>pro03-maven-parent</artifactId>
-     <version>1.0-SNAPSHOT</version>
-     <!-- 当前工程作为父工程，它要去管理子工程，所以打包方式必须是 pom -->
-     <packaging>pom</packaging>
-     ```
-   - 子工程 Child Project
-     ```xml
-     <!-- 使用 parent 标签指定当前工程的父工程 -->
-     <parent>
-       <!-- 父工程的坐标 -->
-       <groupId>com.atguigu.maven</groupId>
-       <artifactId>pro03-maven-parent</artifactId>
-       <version>1.0-SNAPSHOT</version>
-     </parent>
-     
-     <!-- 子工程的坐标 -->
-     <!-- 如果子工程坐标中的 groupId 和 version 与父工程一致，那么可以省略 -->
-     <!-- <groupId>com.atguigu.maven</groupId> -->
-     <artifactId>pro04-maven-module</artifactId>
-     <!-- <version>1.0-SNAPSHOT</version> -->
-     ```
+这里的 Maven Module 本身就是一个 Maven Project，拥有自己的 `pom.xml`、Source Code 和 Build Configuration。
 
-4. **父工程依赖统一管理**
+但是，这种结构会带来两个问题。
 
-   > dependencies(只要声明就下载) ： 父模块的dependencies里声明的依赖，子模块直接使用，无需任何声明
-   >
-   > dependencyManagement(只声明下载，孩子模块用时才会下载)： 父模块dependencyManagement里声明的依赖，子模块需要声明后才能使用
+### **Problem 1：重复的 Configuration**
 
-   - 父工程声明版本
-     ```xml
-     <!-- 使用 dependencyManagement 标签配置对依赖的管理 -->
-     <!-- 被管理的依赖并没有真正被引入到工程 -->
-     <dependencyManagement>
-       <dependencies>
-         <dependency>
-           <groupId>org.springframework</groupId>
-           <artifactId>spring-core</artifactId>
-           <version>6.0.6</version>
-         </dependency>
-         <dependency>
-           <groupId>org.springframework</groupId>
-           <artifactId>spring-beans</artifactId>
-           <version>6.0.6</version>
-         </dependency>
-         <dependency>
-           <groupId>org.springframework</groupId>
-           <artifactId>spring-context</artifactId>
-           <version>6.0.6</version>
-         </dependency>
-         <dependency>
-           <groupId>org.springframework</groupId>
-           <artifactId>spring-expression</artifactId>
-           <version>6.0.6</version>
-         </dependency>
-         <dependency>
-           <groupId>org.springframework</groupId>
-           <artifactId>spring-aop</artifactId>
-           <version>6.0.6</version>
-         </dependency>
-       </dependencies>
-     </dependencyManagement>
-     ```
-   - 子工程引用版本
-     ```xml
-     <!-- 子工程引用父工程中的依赖信息时，可以把版本号去掉 -->
-     <!-- 去掉版本号表示子工程依赖版本由父工程决定 -->
-     <!-- 具体来说由父工程的 dependencyManagement 决定 -->
-     <dependencies>
-       <dependency>
-         <groupId>org.springframework</groupId>
-         <artifactId>spring-core</artifactId>
-       </dependency>
-       <dependency>
-         <groupId>org.springframework</groupId>
-         <artifactId>spring-beans</artifactId>
-       </dependency>
-       <dependency>
-         <groupId>org.springframework</groupId>
-         <artifactId>spring-context</artifactId>
-       </dependency>
-       <dependency>
-         <groupId>org.springframework</groupId>
-         <artifactId>spring-expression</artifactId>
-       </dependency>
-       <dependency>
-         <groupId>org.springframework</groupId>
-         <artifactId>spring-aop</artifactId>
-       </dependency>
-     </dependencies>
-     ```
+假设三个 Modules 都需要使用 Spring Framework。
 
-### 5.2 Maven 工程聚合关系
+| Module          | Spring Version | Java Version |
+| --------------- | -------------- | ------------ |
+| user-service    | 6.0.6          | 17           |
+| order-service   | 6.0.6          | 17           |
+| payment-service | 6.0.6          | 17           |
 
-> Aggregation 允许你通过一个 Maven Project，同时构建多个 Modules。
+我们需要在三个 `pom.xml` 中重复声明相同的配置。
 
-1. **聚合概念**  
+如果未来有 50 个 Modules，需要升级 Spring Version，难道要修改 50 个 `pom.xml`？
 
-   Maven 聚合是指将多个项目组织到一个父级项目中，以便一起构建和管理的机制。聚合可以帮助我们更好地管理一组相关的子项目，同时简化它们的构建与部署过程。
+这就是 **Inheritance** 要解决的问题。
 
-2. **聚合作用**
-   
-   1. 管理多个子项目：通过聚合将多个子项目组织在一起，方便管理与维护
-   2. 构建和发布一组相关项目：一个命令构建和发布多个相关项目，简化部署与维护
-   3. 优化构建**顺序**：对多个项目进行顺序控制，避免依赖混乱导致构建失败
-4. 统一管理依赖项：父项目统一管理公共依赖与插件，避免重复定义
-   
-3. **聚合语法**  
+### **Problem 2：重复的 Build 操作**
 
-   父项目中包含的子项目列表：
+如果需要构建整个 Shopping System，你可能需要分别执行：
 
-   ```xml
-   <project>
-       
-     <groupId>com.example</groupId>
-     <artifactId>parent-project</artifactId>
-     <version>1.0.0</version>
-       
-     <packaging>pom</packaging>
-     
-     <modules>
-       <module>child-project1</module>
-       <module>child-project2</module>
-     </modules>
-       
-   </project>
-   ```
+```
+cd user-service
+mvn clean package
 
-4. **聚合演示**  
-   通过触发父工程构建命令，引发所有子模块构建（产生反应堆）：
+cd ../order-service
+mvn clean package
 
-   <img src="../../assets/image-sopelm6plb-79c63cae78e4.png" style="zoom: 50%;" />
+cd ../payment-service
+mvn clean package
+```
+
+如果有 50 个 Modules，操作就会非常繁琐。而且，如果 Modules 之间存在 Dependency Relationship，还需要考虑 Build Order。
+
+这就是 **Aggregation** 要解决的问题。
+
+## **5.1 Maven Project Inheritance**
+
+### **5.1.1 什么是 Inheritance？**
+
+Inheritance 允许多个 Maven Projects 继承同一个 Parent Project 的 Configuration，从而实现配置复用和统一管理。
+
+它的思想与你在 Java OOP 中学习的 Inheritance 类似：
+
+```
+class Child extends Parent {
+}
+```
+
+不过，两者继承的东西不同。
+
+|          | Java Inheritance   | Maven Inheritance   |
+| -------- | ------------------ | ------------------- |
+| 继承对象 | Class              | POM                 |
+| 继承内容 | Fields、Methods 等 | Configuration       |
+| 声明方式 | `extends`          | `<parent>`          |
+| 核心目的 | Code Reuse         | Configuration Reuse |
+
+Maven Inheritance 的本质是 **POM Configuration Reuse**，而不是 Java Source Code 的继承。
+
+<img src="../../assets/CleanShot%202026-12-08%20at%207.16.05%20PM.png" alt="CleanShot 2026-12-08 at 7.16.05 PM" style="zoom:80%;" />
+
+<img src="../../assets/image-gwh0jhem-p-d8029e802c28.png" style="zoom:50%;" />
+
+### **5.1.2 如何实现 Inheritance？**
+
+假设我们有以下 Project Structure：
+
+```
+shopping-system/
+├── pom.xml                  # Parent POM
+├── user-service/
+│   └── pom.xml              # Child POM
+├── order-service/
+│   └── pom.xml
+└── payment-service/
+    └── pom.xml
+```
+
+**Step 1：定义 Parent POM**
+
+```
+shopping-system/pom.xml
+<groupId>com.example</groupId>
+<artifactId>shopping-system</artifactId>
+<version>1.0.0</version>
+
+<packaging>pom</packaging>
+
+<properties>
+    <maven.compiler.source>17</maven.compiler.source>
+    <maven.compiler.target>17</maven.compiler.target>
+</properties>
+```
+
+为什么这里的 `packaging` 必须是 `pom`？
+
+因为这个 Parent Project 的主要职责是提供 Configuration，而不是生成包含 Java Code 的 `.jar` 或 `.war` 文件。
+
+**Step 2：Child POM 声明 Parent**
+
+```
+user-service/pom.xml
+<parent>
+    <groupId>com.example</groupId>
+    <artifactId>shopping-system</artifactId>
+    <version>1.0.0</version>
+</parent>
+
+<artifactId>user-service</artifactId>
+```
+
+`<parent>` 告诉 Maven：
+
+这个 Project 需要继承 `shopping-system` 的 POM Configuration。
+
+Child Project 还可以直接继承 Parent Project 的 `groupId` 和 `version`，所以不需要重复声明。
+
+最终，`user-service` 的 GAV 为：
+
+| Attribute    | Value        | 来源       |
+| ------------ | ------------ | ---------- |
+| `groupId`    | com.example  | Parent POM |
+| `artifactId` | user-service | Child POM  |
+| `version`    | 1.0.0        | Parent POM |
+
+补充理解：Maven 会读取 Parent POM 和 Child POM，并合并相关 Configuration，形成用于实际构建的 **Effective POM**。
+
+可以使用以下命令查看：
+
+```
+mvn help:effective-pom
+```
+
+### **5.1.3 Parent POM 中的** `dependencies` **与** `dependencyManagement`
+
+这是 Inheritance 最重要的知识点之一。
+
+假设 Parent Project 需要统一管理 Spring Framework 的 Dependency Version，有两种不同的方式。
+
+#### **方式一：**`<dependencies>`
+
+Parent POM：
+
+```
+<dependencies>
+    <dependency>
+        <groupId>org.springframework</groupId>
+        <artifactId>spring-core</artifactId>
+        <version>6.0.6</version>
+    </dependency>
+</dependencies>
+```
+
+所有继承这个 Parent POM 的 Child Projects 都会继承这个 Dependency，不需要再次声明。
+
+![CleanShot 2026-12-08 at 7.17.21 PM](../../assets/CleanShot%202026-12-08%20at%207.17.21%20PM.png)
+
+但是，这样可能产生一个问题：如果 `payment-service` 根本不需要 `spring-core`，它仍然会继承这个 Dependency。
+
+我们希望统一管理版本，但不希望强制所有 Child Projects 使用相同的 Dependencies。
+
+因此，Maven 提供了 `dependencyManagement`。
+
+#### **方式二：**`<dependencyManagement>`
+
+Parent POM：
+
+```
+<dependencyManagement>
+    <dependencies>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-core</artifactId>
+            <version>6.0.6</version>
+        </dependency>
+    </dependencies>
+</dependencyManagement>
+```
+
+这里并没有真正引入 `spring-core`，而是定义了一条管理规则：
+
+当 Child Project 使用 `spring-core` 且没有另外指定版本时，使用 `6.0.6`。
+
+如果 `user-service` 需要使用它，只需要声明：
+
+```
+<dependencies>
+    <dependency>
+        <groupId>org.springframework</groupId>
+        <artifactId>spring-core</artifactId>
+    </dependency>
+</dependencies>
+```
+
+注意，这里不需要写 `<version>`。
+
+![CleanShot 2026-12-08 at 7.17.37 PM](../../assets/CleanShot%202026-12-08%20at%207.17.37%20PM.png)
+
+这就是课程中介绍这两个 XML Tags 的原因。
+
+| 对比                      | `dependencies`   | `dependencyManagement` |
+| ------------------------- | ---------------- | ---------------------- |
+| 真正引入 Dependency       | Yes              | No                     |
+| Child 自动继承 Dependency | Yes              | No                     |
+| Child 需要主动声明        | No               | Yes（直接使用时）      |
+| 统一管理 Version          | Yes              | Yes                    |
+| 主要目的                  | Dependency Reuse | Dependency Management  |
+
+**记住：**`dependencies` **决定引入什么，**`dependencyManagement` **管理 Dependency 被引入时使用什么配置。**
+
+### **5.1.4 与 Spring Boot 有什么关系？**
+
+你之前学习 Spring Boot 时，应该见过以下 Configuration：
+
+```
+<parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>3.3.12</version>
+    <relativePath/>
+</parent>
+```
+
+这就是 Maven Inheritance 的实际应用。
+
+```
+spring-boot-dependencies
+          │
+          │ Inheritance
+          ▼
+spring-boot-starter-parent
+          │
+          │ Inheritance
+          ▼
+Your Spring Boot Project
+```
+
+Spring Boot 已经为你管理了大量 Dependencies 的兼容版本以及常用 Plugins 的配置。
+
+所以你可以直接写：
+
+```
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-web</artifactId>
+</dependency>
+```
+
+而不需要自己指定 Version。
+
+这也是为什么学习 Maven Inheritance 对理解 Spring Boot 非常重要。
+
+## **5.2 Maven Project Aggregation**
+
+### **5.2.1 什么是 Aggregation？**
+
+Aggregation 是将多个 Maven Projects 组织起来，使 Maven 可以通过一次 Build Command 构建多个 Modules 的机制。
+
+为什么叫 Aggregation？
+
+因为它将原本独立的多个 Projects 集合起来，作为一个整体进行 Build。
+
+执行一次：
+
+```
+mvn clean package
+```
+
+![CleanShot 2026-12-08 at 7.18.21 PM](../../assets/CleanShot%202026-12-08%20at%207.18.21%20PM.png)
+
+### **5.2.2 如何实现 Aggregation？**
+
+使用 `<modules>` Tag。
+
+在 `shopping-system/pom.xml` 中：
+
+```
+<groupId>com.example</groupId>
+<artifactId>shopping-system</artifactId>
+<version>1.0.0</version>
+
+<packaging>pom</packaging>
+
+<modules>
+    <module>user-service</module>
+    <module>order-service</module>
+    <module>payment-service</module>
+</modules>
+```
+
+`<module>` 中填写的是 Module 相对于当前 POM 所在目录的路径，而不是 Maven GAV。
+
+现在，只需要在 `shopping-system` 目录执行：
+
+```
+mvn clean package
+```
+
+Maven 就会收集这些 Modules，并进行统一构建。
+
+注意，Aggregation 并不是将所有 Modules 合并成一个 `.jar` 文件。每个 Module 仍然可以拥有自己的 Build Artifact。
+
+### **5.2.3 Maven Reactor 是什么？**
+
+假设我们有三个 Modules：
+
+```
+controller
+    │ depends on
+    ▼
+service
+    │ depends on
+    ▼
+dao
+```
+
+显然，不能随意决定 Build Order，因为 `controller` 需要 `service`，而 `service` 又需要 `dao`。
+
+Maven 使用一个称为 **Reactor** 的机制来管理 Multi-module Build。
+
+它会收集 Modules、分析它们之间的 Dependencies、确定正确的 Build Order，然后依次构建。
+
+![CleanShot 2026-12-08 at 7.18.45 PM](../../assets/CleanShot%202026-12-08%20at%207.18.45%20PM.png)
+
+这就是课程中提到的 Reactor 和 Build Order 的意义。
+
+## **5.3 Inheritance vs Aggregation**
+
+虽然两者通常使用同一个 Root POM，但是它们的职责完全不同。
+
+![CleanShot 2026-12-08 at 7.19.13 PM](../../assets/CleanShot%202026-12-08%20at%207.19.13%20PM.png)
+
+| 对比                         | Inheritance        | Aggregation    |
+| ---------------------------- | ------------------ | -------------- |
+| 主要目的                     | 统一 Configuration | 统一 Build     |
+| 解决问题                     | 配置重复           | 构建操作重复   |
+| XML Tag                      | `<parent>`         | `<modules>`    |
+| 配置位置                     | Child POM          | Aggregator POM |
+| 关注对象                     | Configuration      | Build Process  |
+| Parent 必须包含 Child 目录？ | No                 | No             |
+| 两者是否必须一起使用？       | No                 | No             |
+
+实际上，一个 Project 可以继承 Parent POM，却不属于该 Parent 的 Aggregation。
+
+例如，你的 Spring Boot Project 继承了 `spring-boot-starter-parent`，但显然 Spring Boot 官方并不会负责构建你的 Project。
+
+同样，一个 Aggregator 也可以构建多个没有继承它的 Modules。
+
+这里需要特别区分课程中的一个表述：**统一管理 Dependency Version 和 Plugin Configuration 是 Inheritance 的功能，而不是 Aggregation 本身的功能。** 只是实际开发中通常将两者结合使用。
+
+## **5.4 实际企业开发中如何结合使用？**
+
+通常，Root POM 同时承担 Parent POM 和 Aggregator POM 两种角色。
+
+```
+<groupId>com.example</groupId>
+<artifactId>shopping-system</artifactId>
+<version>1.0.0</version>
+
+<packaging>pom</packaging>
+
+<!-- Aggregation: 统一构建 Modules -->
+<modules>
+    <module>user-service</module>
+    <module>order-service</module>
+    <module>payment-service</module>
+</modules>
+
+<!-- Inheritance: 共享 Configuration -->
+<properties>
+    <maven.compiler.source>17</maven.compiler.source>
+    <maven.compiler.target>17</maven.compiler.target>
+</properties>
+
+<!-- Inheritance: 统一管理 Dependency Version -->
+<dependencyManagement>
+    <dependencies>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-core</artifactId>
+            <version>6.0.6</version>
+        </dependency>
+    </dependencies>
+</dependencyManagement>
+```
+
+每个 Child POM 则通过 `<parent>` 声明 Inheritance。
+
+这样既能统一管理 Configuration，又能通过一次 Build Command 构建整个 Project。
+
+以上使用 Shopping System 作为统一的教学示例，XML 省略了标准 POM Header，以便集中理解核心机制。
+
+## **5.5 What should you remember?**
+
+| Concept                  | 核心理解                                      |
+| ------------------------ | --------------------------------------------- |
+| Inheritance              | 多个 Projects 共享 POM Configuration          |
+| Aggregation              | 多个 Projects 统一执行 Build                  |
+| Parent POM               | 提供公共 Configuration                        |
+| Aggregator POM           | 组织需要构建的 Modules                        |
+| `<parent>`               | 指定继承谁                                    |
+| `<modules>`              | 指定构建谁                                    |
+| `<dependencies>`         | 真正引入 Dependencies                         |
+| `<dependencyManagement>` | 管理 Dependencies 的 Version 等配置           |
+| Reactor                  | 管理 Multi-module Build 和 Build Order        |
+| Effective POM            | Maven 合并相关 Configuration 后实际使用的 POM |
+
+最重要的是理解三个不同维度的 Relationship：
+
+- **Inheritance Relationship**：我使用谁的 Configuration？
+- **Aggregation Relationship**：我要统一构建哪些 Projects？
+- **Dependency Relationship**：我的 Project 需要使用哪些 Libraries 或其他 Modules？
+
+这三个 Relationship 相互独立，但可以同时存在于一个 Maven Multi-module Project 中。
 
 ## 6、Maven 仓库之间的关系和优先级
 
-### 6.1 仓库类型介绍
+这个章节主要解释一个问题：**当我们在** `pom.xml` **中声明一个 Dependency 时，Maven 究竟去哪里寻找并下载这个 Dependency？**
 
-Maven 仓库主要分为三类：本地仓库（Local Repository）、中央仓库（Central Repository）、远程仓库（Remote Repository）。
+前面的章节介绍了 Maven 如何管理 Dependencies，而这一章节进一步介绍支撑 Dependency Management 的存储机制，也就是 **Maven Repository**。
 
-1. **本地仓库**  
+## **6.1 为什么需要 Maven Repository？**
 
-   Maven 在本地系统上创建的目录，用于存储构建所需的依赖与插件。每个用户都有一个本地仓库，位于用户主目录下的 `.m2` 文件夹。当 Maven 需要某个依赖时，会先查本地仓库：若存在则直接使用，否则向远程仓库请求下载。
+在没有 Maven 的情况下，假设你的 Java Project 需要 Jackson，你通常需要手动完成以下操作：
 
-2. **中央仓库**  
+1. 到 Jackson 的网站寻找对应的 JAR 文件。
+2. 下载 JAR 文件。
+3. 将 JAR 文件添加到 Project。
+4. 寻找 Jackson 所依赖的其他 JAR 文件。
 
-   Maven 官方维护的仓库，包含大量开源构件，是默认访问的仓库。当本地仓库不存在所需依赖时，Maven 会从中央仓库下载并缓存到本地。也可以配置使用其他公共或私有的中央仓库。
+这种方式非常麻烦，而且每创建一个新 Project，都可能需要重复这些操作。
 
-3. **远程仓库**  
+因此，Maven 引入了 Repository 机制。
 
-   通常由管理员或团队维护，用于共享内部构件或作为第三方依赖的备选源。Maven 会检查远程仓库中是否存在所需依赖：存在则下载并缓存到本地。远程仓库可以是私有的或公共的，也可能作为镜像仓库使用。
+**Maven Repository 是一个按照统一规则存储和组织 Artifacts 的地方，让 Maven 能够根据 Coordinates 自动定位、获取和管理它们。**
 
-仓库优先级：**本地仓库 > 远程仓库 > 中央仓库**。也就是说，只要本地仓库中已存在所需依赖，Maven 会直接使用本地依赖，不再访问远程/中央仓库。
+Artifact 指的是一个 Project 构建或发布后产生的文件，例如 `.jar`、`.war`、`.pom`。
 
-总之，Maven 仓库机制为依赖与插件管理提供了核心支持，使项目构建与部署更加便捷高效。理解并掌握仓库机制对于 Maven 使用至关重要。
+## **6.2 Maven Repository 的类型**
 
-### 6.2 仓库关系和流程图解
+教材主要介绍三种 Repository：Local Repository、Central Repository 和 Remote Repository。
 
-<img src="../../assets/image-86438ac971a1.png" alt="仓库关系" style="zoom:100%;" />
+![CleanShot 2026-12-08 at 7.52.14 PM](../../assets/CleanShot%202026-12-08%20at%207.52.14%20PM.png)
+
+### **1. Local Repository**
+
+Local Repository 是存储在你电脑上的一个目录。
+
+在 macOS 中，默认位置是：
+
+```
+~/.m2/repository/
+```
+
+假设你之前下载过 Jackson，那么你的 Local Repository 可能包含：
+
+```
+.m2/
+└── repository/
+    └── com/
+        └── fasterxml/
+            └── jackson/
+                └── core/
+                    └── jackson-databind/
+                        └── 2.15.0/
+                            ├── jackson-databind-2.15.0.jar
+                            └── jackson-databind-2.15.0.pom
+```
+
+为什么采用这样的目录结构？因为 Maven 可以直接根据 GAV 定位文件，而不需要遍历整个 Repository。
+
+Local Repository 的核心设计思想是 **Cache**。
+
+假设你的电脑有三个 Projects，它们都使用 Jackson 2.15.0：
+
+![CleanShot 2026-12-08 at 7.52.31 PM](../../assets/CleanShot%202026-12-08%20at%207.52.31%20PM.png)
+
+Maven 通常只需要下载一次，之后其他 Projects 就可以直接使用。
+
+这样可以减少重复下载、节省存储空间，并加快 Build 速度。
+
+### **2. Central Repository**
+
+**Maven Central Repository** 是 Maven 默认使用的公共 Remote Repository，存储大量开源 Artifacts。
+
+地址：
+
+[https://repo.maven.apache.org/maven2/](https://repo.maven.apache.org/maven2/?utm_source=chatgpt.com)
+
+例如 Spring Framework、Jackson、MyBatis、JUnit 等 Libraries 都可以从这里获取。
+
+当你第一次创建 Maven Project 时，即使没有配置任何 Repository，Maven 也能够自动下载 Dependencies，因为 Maven 已经预设了 Central Repository。
+
+### **3. Remote Repository**
+
+Remote Repository 是位于另一台机器或 Server 上、可以通过网络访问的 Repository。
+
+除了 Maven Central，企业也可以建立自己的 Remote Repository，例如使用 Nexus Repository 或 JFrog Artifactory。
+
+**为什么企业需要自己的 Repository？**
+
+假设一家公司开发了一个内部 Library：
+
+```
+company-common-utils-1.0.0.jar
+```
+
+公司的 User Service、Order Service 和 Payment Service 都需要使用它。
+
+但是这个 Library 属于公司的内部代码，不适合公开发布到 Maven Central。
+
+因此，公司可以建立一个 Private Repository。
+
+![CleanShot 2026-12-08 at 7.52.50 PM](../../assets/CleanShot%202026-12-08%20at%207.52.50%20PM.png)
+
+公司内部的 Developers 只需要在 `pom.xml` 中声明这个 Dependency，Maven 就可以从公司的 Private Repository 下载它。
+
+**注意：Central Repository 本身也是一种 Remote Repository。**
+
+严格来说，Maven Repository 只有两大类型：
+
+```
+Maven Repository
+├── Local Repository
+└── Remote Repository
+    ├── Maven Central Repository
+    ├── Private Repository
+    └── Other Public Repository
+```
+
+教材将 Central Repository 单独列出来，是因为它是 Maven 默认使用的 Repository。
+
+## **6.3 Repository 的查找优先级**
+
+教材给出的典型优先级是：
+
+**Local Repository → 自定义 Remote Repository → Central Repository**
+
+假设你在 `pom.xml` 中声明：
+
+```
+<dependency>
+    <groupId>com.fasterxml.jackson.core</groupId>
+    <artifactId>jackson-databind</artifactId>
+    <version>2.15.0</version>
+</dependency>
+```
+
+Maven 会进行 Dependency Resolution。
+
+![CleanShot 2026-12-08 at 7.53.07 PM](../../assets/CleanShot%202026-12-08%20at%207.53.07%20PM.png)
+
+最重要的是：**从 Remote Repository 下载的 Artifact 会被保存到 Local Repository，之后再供 Project 使用。**
+
+需要注意，教材中的优先级是简化模型，并不是绝对固定的规则。实际 Remote Repository 的查找顺序取决于 Maven Configuration、Mirror Configuration 和 Update Policy 等因素，例如 `SNAPSHOT` 版本可能需要联网检查更新。
+
+## **6.4 Repository 与** `mvn install`**、**`mvn deploy` **的关系**
+
+这也解释了前面学习 Maven Build Lifecycle 时，为什么需要 `install` 和 `deploy`。
+
+| Command       | Artifact 存放位置        | 用途                     |
+| ------------- | ------------------------ | ------------------------ |
+| `mvn package` | Project 的 `target/`     | 生成 Artifact            |
+| `mvn install` | Local Repository         | 供本机其他 Projects 使用 |
+| `mvn deploy`  | 配置的 Remote Repository | 供其他 Developers 使用   |
+
+![CleanShot 2026-12-08 at 7.53.26 PM](../../assets/CleanShot%202026-12-08%20at%207.53.26%20PM.png)
+
+换句话说，你不仅可以通过 Maven 下载别人开发的 Libraries，也可以将自己开发的 Library 发布到 Repository，让其他 Projects 引用。
+
+## **6.5 本章需要记住什么？**
+
+| Concept             | 核心理解                                                     |
+| ------------------- | ------------------------------------------------------------ |
+| Repository          | 按照统一规则存储 Artifacts 的地方                            |
+| Local Repository    | 本机的 Cache，也存储本地安装的 Artifacts                     |
+| Central Repository  | Maven 默认使用的公共 Remote Repository                       |
+| Private Repository  | 用于企业内部共享 Artifacts                                   |
+| GAV                 | 帮助 Maven 定位特定版本的 Artifact                           |
+| Repository Priority | 优先使用可用的本地 Artifact，再按照配置访问 Remote Repository |
+
+**整个 Repository 机制的核心设计思想是：将 Dependency 的声明、存储和获取分离。**
+
+Developer 只需要声明自己需要什么 Dependency，至于它存在哪里、如何下载、如何缓存以及如何复用，都由 Maven 负责。
+
+
+
+
+
+
 
 ## 7、Maven 实战案例：分布式 Maven 工程架构
 
@@ -1676,5 +2109,5 @@ Maven 仓库主要分为三类：本地仓库（Local Repository）、中央仓�
 > 面试题
 >
 >       1) dependencies和dependencyManagement使用区别？
->                
+>                    
 >       2) 如何解决依赖冲突问题？
