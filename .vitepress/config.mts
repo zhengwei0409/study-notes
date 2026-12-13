@@ -70,7 +70,7 @@ export default defineConfig({
             if (aliases.has(href)) continue
             aliases.add(href)
             const alias = new state.Token('html_inline', '', 0)
-            alias.content = `<span id="${href.slice(1)}" aria-hidden="true"></span>`
+            alias.content = `<span id="${href.slice(1)}" aria-hidden="true" style="scroll-margin-top: 120px"></span>`
             heading.children.unshift(alias)
           }
         }
