@@ -9,5 +9,9 @@
   "devDependencies": {
     "markdown-it-mathjax3": "^4.3.0",
     "vitepress": "1.6.4"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
+    "ts-fsrs": "^6.0.1"
   }
 }

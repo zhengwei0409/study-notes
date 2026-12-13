@@ -8,7 +8,7 @@ function filePage(folder: string, file: string): DefaultTheme.SidebarItem {
   const source = readFileSync(new URL(`${folder}/${encodeURIComponent(file)}`, root), 'utf8')
   const name = file.replace(/\.md$/i, '')
   const heading = source.match(/^#\s+(.+)$/m)?.[1]
-  const text = heading?.replace(/\*\*|\x60/g, '').trim() || name
+  const text = heading?.replace(/<!--\s*review(?::[\w.-]+)?\s*-->\s*$/, '').replace(/\*\*|\x60/g, '').trim() || name
   return { text, link: '/' + folder + '/' + encodeURI(name) }
 }
 
@@ -89,6 +89,7 @@ export default defineConfig({
   },
   themeConfig: {
     nav: [
+      { text: 'Revision', link: '/revision' },
       { text: 'Java', link: javaStart || '/' },
       { text: 'Computer Networking', link: introductoryPages[1].link },
       { text: 'Blind 150', link: '/leetcode/Blind150' }

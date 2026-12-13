@@ -3,6 +3,10 @@ layout: home
 hero:
   name: Study Notes
   text: 编程与计算机网络笔记
+  actions:
+    - theme: brand
+      text: 今日复习
+      link: /revision
 features:
   - title: JavaFullStack + PythonAgent
     details: Java 基础、Maven、Spring 与 MyBatis。
