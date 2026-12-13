@@ -47,6 +47,35 @@ export default defineConfig({
     math: true,
     languageAlias: { mysql: 'sql', '.properties': 'properties' },
     config(md) {
+      // Keep Typora's numeric links in the source, but use VitePress IDs on the site.
+      md.core.ruler.push('blind150_contents', state => {
+        if (state.env.relativePath !== 'leetcode/Blind150.md') return
+        const headings = new Map()
+        state.tokens.forEach((token, i) => {
+          if (token.type !== 'heading_open' || token.tag !== 'h2') return
+          const id = token.attrGet('id')
+          if (id) headings.set(id, state.tokens[i + 1])
+        })
+        const aliases = new Set<string>()
+        for (const token of state.tokens) {
+          for (const link of token.children ?? []) {
+            if (link.type !== 'link_open') continue
+            const href = link.attrGet('href') ?? ''
+            if (!/^#\d+-[a-z0-9-]+$/.test(href)) continue
+            const id = '_' + href.slice(1).replace(/-+/g, '-')
+            const heading = headings.get(id)
+            if (!heading) continue
+            link.attrSet('href', '#' + id)
+            // Old bookmarks still land on the same heading.
+            if (aliases.has(href)) continue
+            aliases.add(href)
+            const alias = new state.Token('html_inline', '', 0)
+            alias.content = `<span id="${href.slice(1)}" aria-hidden="true"></span>`
+            heading.children.unshift(alias)
+          }
+        }
+      })
+
       // Typora accepts TeX delimiters in addition to Markdown's dollar signs.
       md.inline.ruler.before('escape', 'typora_inline_math', (state, silent) => {
         const start = state.pos + 2
