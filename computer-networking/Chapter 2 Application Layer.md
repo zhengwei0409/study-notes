@@ -6151,7 +6151,7 @@ This section we will provide an overview of how popular video streaming services
 
 理解这一节之后，你就能够更自然地理解接下来的 HTTP Streaming、DASH 和 Content Distribution Network (CDN)。
 
-## **1. Streaming Stored Video**
+**1. Streaming Stored Video**
 
 首先，书中讨论的是 **Streaming Stored Video**，也就是事先录制好、储存在 Server 上，用户可以随时请求观看的 Video。
 
@@ -6170,11 +6170,11 @@ Server 储存事先录制好的 Video，Client 请求并接收 Video Data。
 
 注意，这一节主要讨论 prerecorded video，而不是 Live Streaming 或 Zoom 之类的 Video Conferencing。
 
-## **2. 从第一性原理理解：Video 到底是什么？**
+**2. 从第一性原理理解：Video 到底是什么？**
 
 在讨论如何通过 Internet 传输 Video 之前，我们首先要理解 Computer 是如何表示 Video 的。
 
-### **2.1 Video = Sequence of Images**
+**2.1 Video = Sequence of Images**
 
 Video 本质上是一系列连续显示的 Images，每一张 Image 称为一个 **Frame**。
 
@@ -6193,7 +6193,7 @@ Video 本质上是一系列连续显示的 Images，每一张 Image 称为一个
 
 所以，一个小时的 30 FPS Video，实际上包含了 108,000 张 Frame。
 
-### **2.2 Image = Array of Pixels**
+**2.2 Image = Array of Pixels**
 
 那么，一张 Image 又是如何储存在 Computer 里面的？
 
@@ -6217,7 +6217,7 @@ Video 本质上是一系列连续显示的 Images，每一张 Image 称为一个
 
 这就是为什么 Video 可以通过 Computer Network 传输。对于 Network 而言，Video 最终也是大量的 bits。
 
-## **3. The Problem: Video Requires Too Much Data**
+**3. The Problem: Video Requires Too Much Data**
 
 现在假设我们有一个未经 Compression 的 Video：
 
@@ -6252,7 +6252,7 @@ Server 需要极大的 Storage，用户需要非常快的 Internet Connection，
 
 因此，我们需要 **Video Compression**。
 
-## **4. Video Compression**
+**4. Video Compression**
 
 Video Compression 的主要目的是减少表示 Video 所需要的 bits。
 
@@ -6260,7 +6260,7 @@ Video Compression 的主要目的是减少表示 Video 所需要的 bits。
 
 为了帮助理解书中的 Compression 概念，这里补充两个基本原理。
 
-### **4.1 Spatial Redundancy**
+**4.1 Spatial Redundancy**
 
 同一张 Frame 内部存在许多相似的信息。
 
@@ -6272,7 +6272,7 @@ Video Compression 的主要目的是减少表示 Video 所需要的 bits。
 
 这就是 Spatial Redundancy。
 
-### **4.2 Temporal Redundancy**
+**4.2 Temporal Redundancy**
 
 连续的 Frame 之间也存在大量重复信息。
 
@@ -6288,7 +6288,7 @@ Video Compression 的主要目的是减少表示 Video 所需要的 bits。
 
 实际的 Video Compression Algorithm，例如 H.264、H.265 和 AV1，会使用更复杂的技术实现类似的目标，而不只是简单记录不同的 Pixels。
 
-## **5. Bit Rate 与 Video Quality 的 Trade-off**
+**5. Bit Rate 与 Video Quality 的 Trade-off**
 
 **Bit Rate 指的是每秒播放内容所对应的数据量。** 单位通常是 bits per second（bps）。
 
@@ -6305,7 +6305,7 @@ Video Compression 的主要目的是减少表示 Video 所需要的 bits。
 
 需要注意，Bit Rate 和 Resolution 不是同一个概念。两个 Video 即使都是 1080p，也可以拥有不同的 Bit Rate 和 Video Quality。Compression Algorithm 的效率同样会影响最终的 Quality。
 
-## **6. 最重要的 Networking Requirement：Throughput**
+**6. 最重要的 Networking Requirement：Throughput**
 
 这是这一节从 Computer Networking 角度来看最重要的知识点。
 
@@ -6322,7 +6322,7 @@ Video Compression 的主要目的是减少表示 Video 所需要的 bits。
 
 假设我们正在观看一个 3 Mbps 的 Video。
 
-### **情况 A：Throughput > Bit Rate**
+**情况 A：Throughput > Bit Rate**
 
 Network 每秒提供 5 Mb，而 Video Player 每秒只需要消耗 3 Mb。
 
@@ -6332,7 +6332,7 @@ Network 每秒提供 5 Mb，而 Video Player 每秒只需要消耗 3 Mb。
 
 因此，在这个简化模型中，Video 可以顺畅播放。
 
-### **情况 B：Throughput < Bit Rate**
+**情况 B：Throughput < Bit Rate**
 
 Network 每秒只能提供 1 Mb，但 Video Player 每秒需要消耗 3 Mb。
 
@@ -6350,7 +6350,7 @@ Client Buffer 中已经储存的数据会越来越少。
 
 短暂的 Network Slowdown 不一定会造成卡顿，只要之前已经储存了足够多的 Video Data。
 
-## **7. Multiple Versions of the Same Video**
+**7. Multiple Versions of the Same Video**
 
 现在我们面临另一个问题。
 
@@ -6382,7 +6382,7 @@ Client Buffer 中已经储存的数据会越来越少。
 
 这就是下一节 **2.5.2 HTTP Streaming and DASH** 所要解决的问题。
 
-## **8. Summary Notes**
+**8. Summary Notes**
 
 | Concept                | Explanation                           |
 | ---------------------- | ------------------------------------- |
@@ -6396,7 +6396,7 @@ Client Buffer 中已经储存的数据会越来越少。
 | Client Buffer          | 暂时储存已经接收但尚未播放的数据      |
 | Multiple Encodings     | 同一个 Video 拥有不同 Bit Rate 的版本 |
 
-## **9. Key Takeaway**
+**9. Key Takeaway**
 
 这一节的整体逻辑可以总结为：
 
@@ -6404,3 +6404,390 @@ Client Buffer 中已经储存的数据会越来越少。
 
 最值得记住的是：**Video Streaming 的核心挑战，不只是如何将 Video 从 Server 传输到 Client，而是如何在有限且不断变化的 Network Throughput 下，尽可能维持高质量、连续的 Video Playback。**
 
+### **2.5.2 HTTP Streaming and DASH**
+
+这一节主要解释一个我们每天都在使用，但很少思考背后原理的技术：**Internet Video Streaming**。
+
+例如，当你在 YouTube 上观看视频时：
+
+- 为什么不需要下载完整的视频，就可以开始观看？
+- 为什么网络突然变慢时，视频会自动从 1080p 降到 480p？
+- 为什么网络暂时断开，视频有时还能继续播放几秒？
+- 为什么普通的 HTTP 就能够实现 Video Streaming？
+
+这些现象背后的核心就是 **HTTP Streaming、Buffering 和 DASH**。
+
+本节对应教材第 125–126 页。我会按照教材的知识顺序，从最初的问题出发，解释这些技术为什么存在，以及它们如何工作。
+
+**1. 基础知识：Video Bitrate**
+
+在理解 Streaming 之前，需要先理解上一节 2.5.1 提到的 Video Bitrate。
+
+一个 Video 本质上是大量连续显示的图片，每一张图片称为一个 **Frame**。
+
+例如，一个 30 FPS 的视频，每秒钟就会显示 30 个 Frames。计算机需要将这些画面编码成 binary data，并通过 Video Compression 减少数据量。
+
+**Video Bitrate 指的是编码后，每秒视频内容所包含的数据量。**
+
+假设我们将同一个视频编码成四个不同的版本：
+
+| Video Quality | Video Bitrate（假设） | 10 秒视频的数据量 |
+| ------------- | --------------------- | ----------------- |
+| 360p          | 0.3 Mbps              | 0.375 MB          |
+| 480p          | 1 Mbps                | 1.25 MB           |
+| 720p          | 3 Mbps                | 3.75 MB           |
+| 1080p         | 6 Mbps                | 7.5 MB            |
+
+通常，在其他编码条件相近的情况下，越高的 Bitrate 可以保留越多画面细节，但也需要传输更多数据。
+
+这里需要区分两个非常重要的概念：
+
+| Concept            | Meaning                        |
+| ------------------ | ------------------------------ |
+| Video Bitrate      | 播放每秒视频平均需要多少数据   |
+| Network Throughput | 网络每秒实际上能够传输多少数据 |
+
+假设你正在观看一个 Bitrate 为 6 Mbps 的视频，但你的 Network Throughput 只有 2 Mbps。
+
+这意味着视频消耗数据的速度比下载数据的速度更快。如果这种情况持续下去，视频最终就会卡住。
+
+因此，对于持续播放固定 Bitrate 的视频来说，长期的平均 Network Throughput 至少需要达到 Video Bitrate。
+
+这也是理解 DASH 的基础。
+
+**2. HTTP Streaming**
+
+**2.1 为什么需要 Streaming？**
+
+假设你想观看一个大小为 3 GB、时长为一小时的电影。
+
+最直接的方法就是使用普通的 HTTP 下载整个文件，然后再播放。
+
+<img src="./assets/CleanShot%202026-12-13%20at%201.29.24%20PM.png" alt="CleanShot 2026-12-13 at 1.29.24 PM" style="zoom:80%;" />
+
+Traditional Download 的问题是，用户可能需要等待很长时间才能开始观看。
+
+但我们真的需要整部电影的数据，才能播放电影的第一秒吗？
+
+当然不需要。我们只需要电影开头的那一部分数据，就可以开始播放。
+
+剩下的部分可以在观看过程中继续下载。
+
+**这就是 Streaming 的基本思想：一边接收数据，一边使用已经接收到的数据。**
+
+**2.2 HTTP Streaming 如何工作？**
+
+教材所描述的基础 HTTP Streaming，并不需要一种全新的 Network Protocol。它仍然使用之前 2.2 学习过的 HTTP。
+
+假设 Server 上存储了一个普通的视频文件：
+
+```
+https://example.com/videos/movie.mp4
+```
+
+整个过程如下：
+
+<img src="./assets/CleanShot%202026-12-13%20at%201.29.41%20PM.png" alt="CleanShot 2026-12-13 at 1.29.41 PM" style="zoom:80%;" />
+
+具体来说：
+
+1. Client 与 HTTP Server 建立 TCP Connection。
+2. Client 发送 HTTP GET Request，请求视频文件。
+3. Server 通过 HTTP Response 传输视频数据，尽可能快地发送。
+4. Client 将收到的数据存入 Application Buffer。
+5. 当 Buffer 中的数据达到一定的 Threshold，Client 就开始播放视频。
+6. Client 一边从 Buffer 获取 Frames、进行 Decompression 并显示画面，一边继续接收后续的视频数据。
+
+这里的关键是：**Server 传输视频的速度和 Client 播放视频的速度是相互独立的。**
+
+Server 不一定每秒只发送一秒的视频内容。如果网络足够快，它完全可以在一秒钟内发送十秒钟的视频内容。
+
+教材这里采用的是基于 TCP 的经典 HTTP Streaming 模型。
+
+**3. Application Buffer**
+
+**3.1 什么是 Buffer？**
+
+Buffer 是一块用于暂时存储数据的空间。
+
+在 Video Streaming 中，Application Buffer 用于存放已经下载、但还没有播放的视频数据。
+
+<img src="./assets/CleanShot%202026-12-13%20at%201.30.04%20PM.png" alt="CleanShot 2026-12-13 at 1.30.04 PM" style="zoom:80%;" />
+
+你可以将 Buffer 想象成一个水桶：
+
+- Server 不断往水桶里加水。
+- Video Player 不断从水桶里取水。
+- 即使 Server 暂时停止加水，只要水桶里还有水，Player 就可以继续工作。
+
+这就是为什么你的网络突然断开时，YouTube 有时仍然能够继续播放几秒钟。
+
+**3.2 YouTube 的 Progress Bar**
+
+![CleanShot 2026-12-13 at 1.30.19 PM](./assets/CleanShot%202026-12-13%20at%201.30.19%20PM.png)
+
+假设你正在观看第 3 分钟的视频，而 Buffer 中已经存储了接下来 30 秒的视频。
+
+那么即使网络突然断开，你仍然可以继续观看这 30 秒。
+
+但是，当 Buffer 中的数据全部被消耗后，视频就必须暂停，等待新的数据到达。这种现象称为 **Rebuffering（或 Playback Stall）**。
+
+**3.3 Network Throughput 如何影响 Buffer？**
+
+只需要记住这三个情况：
+
+| Condition               | Result                    |
+| ----------------------- | ------------------------- |
+| Throughput > Bitrate    | Buffer 增加               |
+| Throughput = Bitrate    | Buffer 保持稳定           |
+| Throughput 小于 Bitrate | Buffer 减少，最终可能卡顿 |
+
+**4. Traditional HTTP Streaming 的问题**
+
+教材指出，基础 HTTP Streaming 有一个非常重要的缺陷：**所有 Clients 接收到的是相同的 Video Encoding。**
+
+假设 Server 只存储了一个 1080p、6 Mbps 的视频。
+
+<img src="./assets/CleanShot%202026-12-13%20at%201.30.48%20PM.png" alt="CleanShot 2026-12-13 at 1.30.48 PM" style="zoom:80%;" />
+
+不同用户的网络速度是不一样的。
+
+而且，即使是同一个用户，他的网络速度也可能一直变化。
+
+例如，你在家里使用 WiFi 观看视频，之后离开家，切换到 Mobile Network，再进入电梯。
+
+你的 Network Throughput 可能从 50 Mbps 下降到 2 Mbps，甚至暂时变为 0 Mbps。
+
+如果 Server 始终提供相同的 6 Mbps 视频，那么网络较差的用户就会不断遇到 Rebuffering。
+
+那如果 Server 只提供低 Bitrate 的视频呢？
+
+虽然网络较差的用户可以流畅观看，但拥有高速网络的用户也只能观看低质量的视频，无法充分利用自己的网络能力。
+
+所以我们真正需要的不是一个固定的视频质量，而是一个**可以根据当前网络状况动态改变的视频质量**。
+
+这就是 DASH 被开发出来的原因。
+
+**5. DASH — Dynamic Adaptive Streaming over HTTP**
+
+首先理解它为什么叫这个名字。
+
+| Word      | Meaning                            |
+| --------- | ---------------------------------- |
+| Dynamic   | 在播放过程中可以不断改变           |
+| Adaptive  | 根据网络状况和 Buffer 状态进行调整 |
+| Streaming | 一边下载，一边播放                 |
+| over HTTP | 使用 HTTP 传输视频数据             |
+
+DASH 的核心思想是：
+
+**Server 提前准备同一个视频的多个 Bitrate 版本，Client 根据当前网络状况，动态选择接下来要下载哪个版本的视频片段。**
+
+为了实现这一点，需要两个重要的设计。
+
+**5.1 Design 1：Multiple Video Encodings**
+
+Server 不再只存储一个版本的视频，而是提前将同一个视频编码成多个版本。
+
+![CleanShot 2026-12-13 at 1.31.12 PM](./assets/CleanShot%202026-12-13%20at%201.31.12%20PM.png)
+
+相同的视频内容，不同的 Encoding 和 Bitrate。
+
+注意，这些不是四个不同内容的视频，而是同一个视频的四个不同质量版本。
+
+例如，电影在第 10 秒出现同一个场景，无论选择 360p 还是 1080p，看到的内容都是一样的，只是画面质量不同。
+
+**5.2 Design 2：Video Chunks**
+
+仅仅存储多个版本还不够。
+
+如果 Client 一开始选择了 1080p，之后网络突然变慢，难道要重新下载整个 480p 视频吗？
+
+显然不合理。
+
+因此，DASH 允许 Client 将视频视为多个短时间长度的 **Chunks**，每个 Chunk 通常对应几秒钟的视频内容。
+
+假设每个 Chunk 对应 4 秒的视频。
+
+<img src="./assets/CleanShot%202026-12-13%20at%201.31.36%20PM.png" alt="CleanShot 2026-12-13 at 1.31.36 PM" style="zoom:80%;" />
+
+同一列的 Chunks 对应相同的播放时间，但具有不同的 Bitrate。
+
+现在，Client 不需要一次决定整部视频的质量。
+
+它只需要决定：
+
+**接下来的 4 秒视频，我应该下载哪个质量的 Chunk？**
+
+这让 Client 可以在视频播放过程中不断切换质量，而不需要重新下载已经播放的部分。
+
+**6. DASH 如何动态调整视频质量？**
+
+假设你打开一个视频，网络速度在观看过程中不断变化。
+
+<img src="./assets/CleanShot%202026-12-13%20at%201.31.54%20PM.png" alt="CleanShot 2026-12-13 at 1.31.54 PM" style="zoom:80%;" />
+
+| Chunk   | Network Throughput | Client 选择 |
+| ------- | ------------------ | ----------- |
+| Chunk 1 | 8.5 Mbps           | 1080p       |
+| Chunk 2 | 4 Mbps             | 720p        |
+| Chunk 3 | 1.5 Mbps           | 480p        |
+| Chunk 4 | 4 Mbps             | 720p        |
+| Chunk 5 | 8.5 Mbps           | 1080p       |
+
+虽然这五个 Chunks 的画面质量不同，但它们对应的是连续的视频内容，所以 Player 仍然能够正常播放。
+
+这就是为什么你观看 YouTube 时，画面可能突然变模糊，过了一段时间又重新变清晰，但视频内容并没有中断。
+
+DASH 的设计理念是：**在网络条件有限时，适当牺牲画面质量，以尽可能维持连续播放。**
+
+**7. Manifest File**
+
+现在出现了另一个问题。
+
+Client 怎么知道 Server 上有哪些视频版本？怎么知道每个版本的 Bitrate？又怎么知道应该请求哪个 URL？
+
+答案就是 **Manifest File**。
+
+Manifest File 相当于一份视频资源目录，告诉 Client 有哪些资源可以下载。
+
+按照教材中的模型，Manifest File 包含不同视频版本的 URL 以及对应的 Bitrate。
+
+例如：
+
+| Version | Bitrate  | URL                |
+| ------- | -------- | ------------------ |
+| 360p    | 300 kbps | `/movie/360p.mp4`  |
+| 480p    | 1 Mbps   | `/movie/480p.mp4`  |
+| 720p    | 3 Mbps   | `/movie/720p.mp4`  |
+| 1080p   | 6 Mbps   | `/movie/1080p.mp4` |
+
+Manifest File 本身并不是视频，而是描述视频资源的 **Metadata**。
+
+Metadata 就是用来描述其他数据的数据。
+
+在实际的 MPEG-DASH 中，Manifest 通常被称为 **MPD（Media Presentation Description）**。教材这一节主要关注 Manifest 的作用，没有深入讨论 MPD 的文件格式。
+
+**7.1 Client 如何请求 Chunk？**
+
+教材描述的方法是：Client 在 HTTP GET Request 中指定 URL 和 Byte Range。
+
+例如：
+
+```
+GET /movie/1080p.mp4 HTTP/1.1
+Host: example.com
+Range: bytes=0-2999999
+```
+
+这里的 `Range` 表示 Client 只请求这个文件的特定部分，而不是整个文件。
+
+如果 Server 支持 Byte Range Request，可以返回：
+
+```
+HTTP/1.1 206 Partial Content
+Content-Range: bytes 0-2999999/2700000000
+Content-Type: video/mp4
+```
+
+假设接下来网络变差，Client 就可以请求 480p 版本中对应下一段播放时间的 Byte Range。
+
+需要注意，Byte Range 是根据视频的组织结构和索引来确定的，不能随意截取一些 Bytes 就认为它们是一个可播放的 Chunk。
+
+以上 HTTP Message 是为了帮助你连接之前学习的 HTTP 知识而补充的示例。在实际实现中，DASH 也可以将 Chunks 存储成独立文件，并直接请求各自的 URL，而不一定使用 Byte Range。
+
+**8. Rate Determination Algorithm**
+
+这是 DASH 最重要的决策部分。
+
+Client 需要运行一个 **Rate Determination Algorithm**，实际应用中也常称为 **Adaptive Bitrate (ABR) Algorithm**。
+
+它负责决定下一次应该下载哪个 Bitrate 版本的 Chunk。
+
+根据教材，Client 主要考虑两个因素：
+
+![CleanShot 2026-12-13 at 1.32.19 PM](./assets/CleanShot%202026-12-13%20at%201.32.19%20PM.png)
+
+**8.1 为什么需要测量 Throughput？**
+
+假设 Client 下载一个大小为 12 Mbits 的 Chunk，花费了 2 秒钟。
+
+那么测量到的平均 Throughput 就是：
+
+\[ \text{Throughput}=\frac{12\text{ Mbits}}{2\text{ s}} =6\text{ Mbps} \]
+
+Client 可以利用这个信息，估计下一个 Chunk 的下载速度。
+
+但这个测量结果只是对近期网络状况的观察，并不保证下一次下载仍然有 6 Mbps 的速度。
+
+**8.2 为什么还需要考虑 Buffer？**
+
+只考虑 Network Throughput 是不够的，因为网络速度可能随时改变。
+
+假设有两个 Clients，它们目前测量到的 Throughput 都是 5 Mbps。
+
+![CleanShot 2026-12-13 at 1.32.33 PM](./assets/CleanShot%202026-12-13%20at%201.32.33%20PM.png)
+
+虽然两个 Clients 的网络速度一样，但是它们面临的风险完全不同。
+
+Client A 可以比较积极地选择高 Bitrate 的 Chunk，而 Client B 可能更适合暂时选择低 Bitrate 的 Chunk，快速补充 Buffer。
+
+| Throughput | Buffer | 可能的策略                          |
+| ---------- | ------ | ----------------------------------- |
+| High       | High   | 选择更高 Bitrate                    |
+| High       | Low    | 谨慎提高 Bitrate，优先恢复 Buffer   |
+| Low        | High   | 可以利用 Buffer 应对短暂波动        |
+| Low        | Low    | 降低 Bitrate，减少 Rebuffering 风险 |
+
+这不是 DASH 强制规定的具体 Algorithm，而是帮助理解其决策逻辑的示例。教材没有规定一个固定的 Rate Determination Algorithm。
+
+**9. Complete DASH Workflow**
+
+现在将这一节所有知识连接起来。
+
+<img src="./assets/CleanShot%202026-12-13%20at%201.32.51%20PM.png" alt="CleanShot 2026-12-13 at 1.32.51 PM" style="zoom:80%;" />
+
+Client 重复进行测量、选择和下载，直到视频播放结束。
+
+整个过程最值得注意的地方是：**决定视频质量的是 Client，而不是 Server。**
+
+Server 负责准备不同版本的视频、提供 Manifest File，以及响应 HTTP Requests。
+
+Client 则负责测量下载速度、管理 Buffer、运行 Rate Determination Algorithm、选择下一个 Chunk，并播放视频。
+
+这是一个重要的架构设计：将 Adaptation Logic 放在 Client 端，因为 Client 最了解自己的网络下载情况和 Buffer 状态。
+
+**10. Traditional HTTP Streaming vs DASH**
+
+| Feature                      | Traditional HTTP Streaming | DASH            |
+| ---------------------------- | -------------------------- | --------------- |
+| Protocol                     | HTTP                       | HTTP            |
+| Video Encoding               | 单一版本（教材基础模型）   | 多个版本        |
+| Download Method              | 请求视频文件               | 逐个请求 Chunks |
+| Video Quality                | 固定                       | 动态调整        |
+| Application Buffer           | 有                         | 有              |
+| Manifest File                | 不需要 DASH Manifest       | 有              |
+| Rate Determination Algorithm | 不需要                     | 有              |
+| Adapt to Network Changes     | 能力有限                   | 支持            |
+| Server Storage Requirement   | 相对较低                   | 相对较高        |
+| Client Complexity            | 较低                       | 较高            |
+
+DASH 并没有取代 HTTP。
+
+它是在 HTTP 的基础上，增加 Multiple Encodings、Chunks、Manifest File 和 Adaptive Bitrate Logic，从而实现更灵活的视频传输。
+
+这样设计的一个好处是，可以继续利用现有的 HTTP Server、HTTP Caching 和 CDN Infrastructure，而不需要为 Video Streaming 完全重新设计一套 Network Infrastructure。
+
+**11. Summary Notes**
+
+![CleanShot 2026-12-13 at 1.33.15 PM](./assets/CleanShot%202026-12-13%20at%201.33.15%20PM.png)
+
+**12. 与下一节 CDN 的关系**
+
+DASH 解决的是：**当网络速度发生变化时，应该传输哪个质量的视频？**
+
+但是，假设全球数百万用户同时观看视频，而所有视频都存储在美国的同一个 Server 上，即使使用 DASH，仍然会面临 Network Congestion、Throughput 不足以及 Server 负载等问题。
+
+所以，下一节 **2.5.3 Content Distribution Networks (CDNs)** 将进一步解决另一个问题：应该从哪个 Server 向用户传输视频？
+
+DASH 负责适应网络状况，CDN 负责改善内容分发的基础设施。两者配合，构成大规模 Video Streaming 的重要基础。
