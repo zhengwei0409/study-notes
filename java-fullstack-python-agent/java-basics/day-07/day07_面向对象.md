@@ -650,33 +650,75 @@ public class Test01 {
 
 # 第五章 static关键字
 
-## 5.1 static关键字的介绍和使用
+这一章主要讲解 `static` 如何修饰 Field 和 Method，以及使用 `static` 之后，Class 与 Object 之间的关系会发生什么变化。
 
-<img src="../../assets/image-20260117152735010-cb986ccaac6e.png" alt="image-20260117152735010" style="zoom:80%;" />
+理解 `static` 的核心，其实不是记住语法，而是理解一个问题：
 
-```java
-1.概述:static是静态关键字
-2.可以修饰一个方法,修饰一个成员变量
-   a.修饰方法: 权限修饰符 static 返回值类型 方法名(形参){
-                              方法体
-                              return 结果
-                     }
+**一个 Field 或 Method，究竟应该属于某一个 Object，还是属于整个 Class？**
 
-   b.修饰一个成员变量:
-     权限修饰符 static 数据类型 变量名
+- 非 `static`：属于 Object（Instance-level）。
+- `static`：属于 Class（Class-level）。
 
+这是整个 `static` 机制的设计基础。
 
-3.static关键字的特点:
-   a.静态成员属于类成员,不属于对象成员,非静态成员属于对象成员
-   b.静态成员会随着类的加载而加载
-   c.静态成员优先于对象存在
-   d.凡是根据static关键字所在的类创建出来的对象,都可以共享这个静态成员
+## 5.1 为什么 Java 需要 `static`？
 
-4.调用:
-   类名直接调用
+**从没有 `static` 的情况开始**
+
+假设我们正在开发一个学生管理系统。
+
+```
+public class Student {
+    int id;
+    String name;
+    String classRoom;
+}
 ```
 
-```java
+接着创建三个 Student Object：
+
+```
+Student s1 = new Student();
+s1.id = 1;
+s1.name = "Tom";
+s1.classRoom = "Room 6";
+
+Student s2 = new Student();
+s2.id = 2;
+s2.name = "Jack";
+s2.classRoom = "Room 6";
+
+Student s3 = new Student();
+s3.id = 3;
+s3.name = "Alice";
+s3.classRoom = "Room 6";
+```
+
+此时，每个 Object 都拥有自己独立的 Field。
+
+<img src="../../assets/CleanShot%202026-12-14%20at%2012.41.05%20PM.png" alt="CleanShot 2026-12-14 at 12.41.05 PM" style="zoom:80%;" />
+
+这样设计对于 `id` 和 `name` 来说很合理，因为每个学生都有不同的 ID 和名字。
+
+但是，假设系统中的所有学生永远使用同一个教室，那么每个 Object 都保存一个 `classRoom` 就没有必要了。
+
+而且，如果所有学生需要更换教室：
+
+```
+s1.classRoom = "Room 7";
+s2.classRoom = "Room 7";
+s3.classRoom = "Room 7";
+```
+
+假如有 1000 个学生，就需要修改 1000 个 Object 中的 Field。
+
+这就引出了一个设计需求：能不能让所有 Student Object 共享同一个 Field？
+
+这就是 `static` 的其中一个用途。
+
+**使用 `static` 解决问题**
+
+```
 public class Student {
     int id;
     String name;
@@ -684,117 +726,553 @@ public class Student {
 }
 ```
 
-```java
-public class Demo01Static {
-    public static void main(String[] args) {
-        Student.classRoom = "教研室6";
+我们只需要给 `classRoom` 加上 `static`，它就从 Instance Variable 变成了 Class Variable。
 
-        Student s1 = new Student();
-        s1.id = 1;
-        s1.name = "张三";
-        //s1.classRoom = "教研室7";
-        System.out.println(s1.id+"..."+s1.name+"..."+Student.classRoom);
-        System.out.println("=======================================");
-        Student s2 = new Student();
-        s2.id = 2;
-        s2.name = "李四";
-        //s2.classRoom = "教研室7";
-        System.out.println(s2.id+"..."+s2.name+"..."+Student.classRoom);
+<img src="../../assets/CleanShot%202026-12-14%20at%2012.41.32%20PM.png" alt="CleanShot 2026-12-14 at 12.41.32 PM" style="zoom:67%;" />
+
+现在只需要修改一次：
+
+```
+Student.classRoom = "Room 7";
+```
+
+所有 Student Object 访问 `classRoom` 时，都会得到 `"Room 7"`。
+
+这不是 Java 在背后帮你逐个修改 Object，而是因为**从一开始就只有一份共享的** `classRoom` **Field。**
+
+## 5.2 `static` 的基本使用
+
+`static` 可以修饰 Field 和 Method。本章主要讨论这两种情况。
+
+**Static Variable**
+
+```
+public class Student {
+    int id;                  // Instance Variable
+    String name;             // Instance Variable
+    static String classRoom; // Static Variable
+}
+```
+
+访问方式：
+
+```
+// Instance Variable：通过 Object 访问
+Student s1 = new Student();
+s1.name = "Tom";
+
+// Static Variable：通过 Class Name 访问
+Student.classRoom = "Room 6";
+```
+
+其实 Java 也允许这样写：
+
+```
+s1.classRoom = "Room 7";
+```
+
+但是不推荐，因为这种写法容易让其他程序员误以为 `classRoom` 属于 `s1`，实际上它属于 `Student` Class。
+
+**Static Method**
+
+除了 Field，Method 也可以属于整个 Class。
+
+例如，我们需要一个计算两个数字之和的功能。
+
+如果没有 `static`：
+
+```
+public class Calculator {
+    public int add(int a, int b) {
+        return a + b;
     }
 }
 ```
 
-## 5.2 static成员的访问特点
+调用时必须创建或取得一个 Object：
 
-```java
-1.在静态方法中能直接访问非静态成员嘛?不能
-  想访问:new对象访问
-      
-2.在静态方法中能直接访问静态成员嘛?能
-  a.在同一个类中:直接调用
-  b.不在同一个类中:类名调用
-      
-3.在非静态方法中能直接访问静态成员嘛?能
-  a.在同一个类中:直接调用
-  b.不在同一个类中:类名调用
-      
-4.在非静态方法中能直接访问非静态成员嘛?能  
-  a.在同一个类中:直接调用
-  b.不在同一个类中:new对象调用
+```
+Calculator calculator = new Calculator();
+
+int result = calculator.add(10, 20);
 ```
 
-> 1.只要是访问静态成员,能直接调用就直接调用,不能直接调用就类名调用
->
-> 2.只要是访问非静态成员,能直接调用就直接调用,不能直接调用就new对象调用
+但仔细想想，计算 `10 + 20` 为什么需要一个 Calculator Object？
 
-## 5.3 static使用场景
+这个 Method 不依赖任何 Object 的数据，只需要传入两个数字就能完成计算。
 
-```java
-1.问题:既然静态成员这么好使用,那么将来能不能将所有的成员都定义成静态的呢? -> 不能
-2.原因:如果将所有成员都定义成静态成员,那么静态成员不管是有用的,没用的,都会随着类的加载而加载,会占用内存
-3.static成员什么时候使用呢?
-  定义工具类的时候,工具类中的成员都是静态成员
-    
-4.啥是工具类:拥有多个通用性功能的类
-5.工具类怎么形成:
-  将来我们发现在多个类中都要频繁实现某个功能,我们就不用在每个类中写重复代码,重复实现同一个功能了,我们可以这些通用的代码封装到工具类中
-      
-6.工具类要求:
-  a.构造私有化
-  b.成员都是静态的    
+因此，我们可以将它设计成 Static Method：
+
+```
+public class Calculator {
+    public static int add(int a, int b) {
+        return a + b;
+    }
+}
 ```
 
-```java
+现在就可以直接调用：
+
+```
+int result = Calculator.add(10, 20);
+```
+
+这也解释了为什么之前学习的 Java API 中，有些 Method 不需要 `new` 就可以使用。
+
+```
+Math.max(10, 20);
+
+Arrays.sort(arr);
+
+Integer.parseInt("123");
+
+System.arraycopy(src, 0, dest, 0, 5);
+```
+
+因为这些都是 Static Method。
+
+## 5.3 `static` 的四大特点
+
+你的笔记中列出了四个特点。
+
+| 特点                    | 背后的含义                                              |
+| ----------------------- | ------------------------------------------------------- |
+| 属于 Class              | 不属于某个特定 Object                                   |
+| 随着 Class Loading 产生 | 不需要等待 Object 创建                                  |
+| 可以优先于 Object 存在  | 不使用 `new` 也能访问                                   |
+| 所有 Object 共享        | 同一个 Class 的所有 Instance 访问同一份 Static Variable |
+
+严格来说，Class Loading、Linking 和 Initialization 是不同的阶段，笔记中的第二点是一种简化描述，后面会进一步解释。
+
+## 5.4 `static` Member 的访问特点
+
+这是本章最重要、也最容易混淆的部分。
+
+你的笔记列出了四种访问关系。
+
+| 从哪里访问      | Static Member | Instance Member |
+| --------------- | ------------- | --------------- |
+| Static Method   | 可以直接访问  | 不可以直接访问  |
+| Instance Method | 可以直接访问  | 可以直接访问    |
+
+以上指的是同一个 Class 中的直接访问，并且满足 Access Modifier 的限制。
+
+但我不建议死记这个表格。只要理解 `this` 的存在，就能推导出所有规则。
+
+**Instance Method 为什么可以访问 Instance Variable？**
+
+```
+public class Student {
+
+    String name;
+
+    public void showName() {
+        System.out.println(name);
+    }
+}
+```
+
+假设有两个 Object：
+
+```
+Student s1 = new Student();
+s1.name = "Tom";
+
+Student s2 = new Student();
+s2.name = "Jack";
+
+s1.showName(); // Tom
+s2.showName(); // Jack
+```
+
+问题来了：两个 Object 调用的是同一个 Method，为什么它知道应该打印哪个 `name`？
+
+因为 Instance Method 拥有一个隐含的 Reference：`this`。
+
+实际上：
+
+```
+public void showName() {
+    System.out.println(name);
+}
+```
+
+在这个例子中等价于：
+
+```
+public void showName() {
+    System.out.println(this.name);
+}
+```
+
+<img src="../../assets/CleanShot%202026-12-14%20at%2012.42.14%20PM.png" alt="CleanShot 2026-12-14 at 12.42.14 PM" style="zoom:67%;" />
+
+this 决定了 Method 正在操作哪一个 Object
+
+所以 Instance Method 知道应该访问哪一个 Object 的 Field。
+
+**Static Method 为什么不能直接访问 Instance Variable？**
+
+现在我们给 `showName()` 加上 `static`。
+
+```
+public class Student {
+
+    String name;
+
+    public static void showName() {
+        System.out.println(name); // Compilation Error
+    }
+}
+```
+
+假设我们调用：
+
+```
+Student.showName();
+```
+
+Java 应该打印谁的名字？
+
+是 Tom？Jack？还是 Alice？甚至有可能一个 Student Object 都还没有创建。
+
+<img src="../../assets/CleanShot%202026-12-14%20at%2012.42.30%20PM.png" alt="CleanShot 2026-12-14 at 12.42.30 PM" style="zoom:67%;" />
+
+这就是根本原因：
+
+**Static Method 不属于任何特定 Object，因此没有** `this`**，也就不知道应该访问哪一个 Object 的 Instance Member。**
+
+如果真的需要访问，只要明确提供 Object 就可以了。
+
+方式一：创建 Object。
+
+```
+public static void showName() {
+    Student s = new Student();
+    s.name = "Tom";
+
+    System.out.println(s.name);
+}
+```
+
+方式二：通过 Parameter 接收已经存在的 Object。
+
+```
+public static void showName(Student s) {
+    System.out.println(s.name);
+}
+Student s1 = new Student();
+s1.name = "Tom";
+
+Student.showName(s1); // Tom
+```
+
+所以，准确来说，并不是 Static Method 不能访问 Instance Member，而是**不能在没有指定 Object 的情况下直接访问。**
+
+**为什么 Instance Method 可以访问 Static Variable？**
+
+```
+public class Student {
+
+    String name;
+    static String classRoom = "Room 6";
+
+    public void showInfo() {
+        System.out.println(name);
+        System.out.println(classRoom);
+    }
+}
+```
+
+因为 `classRoom` 不需要任何 Object 就已经可以访问，所以 Instance Method 当然也可以访问它。
+
+在这个例子中，完整的理解方式是：
+
+```
+public void showInfo() {
+    System.out.println(this.name);
+    System.out.println(Student.classRoom);
+}
+```
+
+**完整代码总结**
+
+```
+public class Student {
+
+    String name = "Tom";
+    static String classRoom = "Room 6";
+
+    public static void method1() {
+
+        // 正确：static 访问 static
+        System.out.println(classRoom);
+
+        // 错误：没有指定 Object
+        // System.out.println(name);
+
+        // 错误：没有 this
+        // method2();
+    }
+
+    public void method2() {
+
+        // 正确：instance 访问 static
+        System.out.println(classRoom);
+
+        // 正确：instance 访问 instance
+        System.out.println(name);
+
+        // 正确：instance 调用 static method
+        method1();
+    }
+}
+```
+
+记住一句话就够了：
+
+**Instance Method 有** `this`**，Static Method 没有** `this`**。**
+
+## 5.5 为什么 `main()` Method 是 `static`？
+
+这是前面知识的一个很好应用。
+
+从学习 Java 的第一天开始，你就一直在写：
+
+```
+public static void main(String[] args) {
+
+}
+```
+
+在你笔记使用的 Java 17 中，传统程序入口 `main()` 必须使用 `static`。
+
+当 Java Launcher 启动程序时，需要调用入口 Method。但此时不需要先创建入口 Class 的 Object。
+
+由于 `main()` 是 Static Method，因此可以直接调用它。
+
+可以概念性地理解为：
+
+```
+Main.main(args);
+```
+
+这也是为什么以下代码会报错：
+
+```
+public class Main {
+
+    public void hello() {
+        System.out.println("Hello");
+    }
+
+    public static void main(String[] args) {
+
+        hello(); // Compilation Error
+    }
+}
+```
+
+而下面就没有问题：
+
+```
+public class Main {
+
+    public static void hello() {
+        System.out.println("Hello");
+    }
+
+    public static void main(String[] args) {
+
+        hello(); // OK
+    }
+}
+```
+
+以前我们定义的 Method 几乎都带有 `static`，其实就是为了能够在 Static Method `main()` 中直接调用它们。
+
+## 5.6 `static` 的使用场景
+
+你的笔记重点介绍了 Utility Class。
+
+**Utility Class**
+
+假设你正在开发一个大型系统，里面有很多地方需要计算 Array 中所有元素的总和。
+
+与其让每一个 Class 都重复实现这个功能，不如将它封装到一个通用的 Utility Class 中。
+
+```
 public class ArrayTools {
-    //构造私有
-    private ArrayTools(){}
 
-    /**
-     * 提供一个方法,专门求int数组的元素和
-     */
+    // 防止外部代码创建 ArrayTools Object
+    private ArrayTools() {}
+
     public static int getSum(int[] arr) {
+
         int sum = 0;
+
         for (int i = 0; i < arr.length; i++) {
             sum += arr[i];
         }
+
         return sum;
     }
 }
-
 ```
 
-```java
-public class Test01 {
-    public static void main(String[] args) {
-        int[] arr = {10, 20, 30, 40, 50};
-       /* int sum = 0;
-        for (int i = 0; i < arr.length; i++) {
-            sum+=arr[i];
-        }
-        System.out.println(sum);*/
-        System.out.println(ArrayTools.getSum(arr));
+其他 Class 可以直接使用：
+
+```
+int[] arr = {10, 20, 30, 40, 50};
+
+int result = ArrayTools.getSum(arr);
+
+System.out.println(result); // 150
+```
+
+**为什么 Constructor 要使用 `private`？**
+
+因为 Utility Class 的功能不需要 Object。
+
+下面这种行为没有必要：
+
+```
+ArrayTools tools = new ArrayTools();
+```
+
+既然没有创建 Object 的需求，那么直接通过 `private Constructor` 禁止外部创建即可。
+
+这也是 `Math`、`Arrays`、`Collections` 等 Utility Class 所采用的设计方式。
+
+**为什么不把所有 Member 都定义成 `static`？**
+
+笔记主要从 Memory 占用的角度解释这个问题。不过，从 Software Design 的角度来看，还有一个更根本的原因：**不是所有数据都应该被共享。**
+
+假设银行系统这样设计：
+
+```
+public class BankAccount {
+
+    static double balance;
+}
+```
+
+然后：
+
+```
+BankAccount account1 = new BankAccount();
+BankAccount account2 = new BankAccount();
+
+account1.balance = 1000;
+account2.balance = 5000;
+
+System.out.println(account1.balance);
+```
+
+你可能以为会输出 `1000`，实际上却输出 `5000`。
+
+因为所有 BankAccount Object 都在共享同一个 `balance`。
+
+决定是否使用 `static` 时，不应该只考虑它是否方便调用，而是应该考虑这个 Member 在逻辑上应该属于 Class 还是 Object。
+
+**其他常见使用场景（补充知识）**
+
+除了 Utility Class，`static` 还有很多重要用途。
+
+| 使用场景                    | Example             |
+| --------------------------- | ------------------- |
+| Utility Method              | `Math.max()`        |
+| Constant                    | `Math.PI`           |
+| Shared Variable             | `Student.classRoom` |
+| Object Counter              | `Student.count`     |
+| Static Factory Method       | `LocalDate.now()`   |
+| Static Initialization Block | `static { ... }`    |
+| Static Nested Class         | `static class Node` |
+
+例如，统计总共创建了多少个 Student Object：
+
+```
+public class Student {
+
+    String name;
+    static int count = 0;
+
+    public Student(String name) {
+        this.name = name;
+        count++;
     }
 }
+Student s1 = new Student("Tom");
+Student s2 = new Student("Jack");
+Student s3 = new Student("Alice");
 
+System.out.println(Student.count); // 3
 ```
 
-```java
-public class Test02 {
-    public static void main(String[] args) {
-        int[] arr = {1,2,3,4,5};
-/*        int sum = 0;
-        for (int i = 0; i < arr.length; i++) {
-            sum+=arr[i];
-        }
-        System.out.println(sum);*/
-        System.out.println(ArrayTools.getSum(arr));
-    }
-}
-```
+这里的 `count` 记录所有 Student Object 的累计创建次数，而不是某一个 Student Object 自己的数据，因此适合使用 `static`。
 
-> 除了工具类的成员是静态的,其他的成员一般都是非静态的
+不过，在 Multithreading 环境中，`count++` 本身并不是 Thread-safe 的。这个问题在后续学习 Multithreading 时会遇到。
 
-## 5.4 **静态变量的内存解析**
+## 5.7 Static Variable 的 Memory 原理
 
 ![Screenshot 2026-10-31 at 4.56.16 PM](../../assets/screenshot-2026-10-31-at-4-56-16-pm-ecdc6d864c43.png)
 
+## 5.8 `static` 和 `final` 的区别
+
+`static` 并不代表数据不能改变。
+
+```
+static int count = 0;
+
+count = 10; // OK
+count = 20; // OK
+```
+
+`static` 负责的是归属问题，`final` 负责的是限制重新赋值的问题。
+
+| 定义                      | 含义                           |
+| ------------------------- | ------------------------------ |
+| `int x`                   | 每个 Object 独立，可以重新赋值 |
+| `static int x`            | Class 共享，可以重新赋值       |
+| `final int x = 10`        | 每个 Object 独立，不能重新赋值 |
+| `static final int X = 10` | Class 共享，不能重新赋值       |
+
+例如：
+
+```
+public class Config {
+
+    public static final int MAX_RETRY = 3;
+}
+System.out.println(Config.MAX_RETRY);
+```
+
+这就是 Java 中常见的 Constant 定义方式。
+
+## 5.9 Summary
+
+|                        | Static Member               | Instance Member               |
+| ---------------------- | --------------------------- | ----------------------------- |
+| 归属                   | Class                       | Object                        |
+| Field 数量             | 每个已加载的 Class 一份     | 每个 Object 一份              |
+| 是否需要 Object        | 不需要                      | 需要                          |
+| 推荐访问方式           | `ClassName.member`          | `object.member`               |
+| Method 中是否有 `this` | 没有                        | 有                            |
+| 生命周期               | 与 Class 有关               | 与 Object 有关                |
+| 典型用途               | Shared Data、Utility Method | Object State、Object Behavior |
+
+以后在设计 Class 时，你只需要问自己两个问题：
+
+**对于 Field：** 这份数据应该由所有 Object 共享，还是每个 Object 独立拥有？
+
+**对于 Method：** 这个功能是否需要依赖某一个特定 Object 的状态？
+
+如果属于整个 Class，可以考虑 `static`；如果属于某一个 Object，就应该使用 Instance Member。
+
+这才是 `static` 在 OOP 中最核心的设计思想。
+
+> 注意： 
+>
+> 在 **Java 中，不存在 Static Local Variable**。
+>
+> `static` 可以修饰 Field、Method、Nested Class，也可以用于 Static Initialization Block，但是不能修饰 Local Variable。
