@@ -662,137 +662,429 @@ public class Test01 {
 
 # 第四章 final关键字
 
-```java
-1.概述:代表的是最终的
-2.使用:
-  a.修饰一个类
-  b.修饰一个方法
-  c.修饰一个成员变量
-  d.修饰一个局部变量
-  e.修饰一个对象
+这一章主要讲解 `final` 的五种使用方式：Class、Method、Member Variable、Local Variable 和 Object Reference。
+
+不过，在学习这五种用法之前，我们应该先理解：**为什么 Java 需要设计** `final` **这个 Keyword？它究竟解决了什么问题？**
+
+## 4.1 为什么需要 `final`？
+
+在 Java 中，默认情况下，很多东西都是允许改变的。
+
+例如：
+
+```
+int age = 18;
+age = 20;
+age = 30;
 ```
 
-## 4.1 修饰类
+Variable 可以被重新赋值。
 
-```java
-1.格式:public final class 类名{}
-2.特点:
-  被final修饰的类不能被继承
 ```
-
-```java
-public /*final*/ class Animal {
-}
-```
-
-```java
-public class Dog extends Animal{
-}
-```
-
-## 4.2 修饰方法
-
-```java
-1.格式:
-  修饰符 final 返回值类型 方法名(形参){
-      方法体
-      return 结果
-  }
-
-2.特点:
-  a.被final修饰的方法不能被重写
-  b.final和abstract不能一起使用    
-```
-
-```java
-public /*final*/ class Animal {
-    public final void eat(){
-        System.out.println("吃吃吃");
+public class Animal {
+    public void eat() {
+        System.out.println("Eating");
     }
+}
+```
 
-    //public abstract final void drink();
+Class 可以被继承，Method 可以被 Override。
+
+这些设计给了程序员很大的灵活性，但是有时候，我们并不希望这种灵活性存在。
+
+例如，PI 的值不应该在程序运行过程中被意外修改，某个核心 Method 不应该被 Subclass 改写，某个 Class 的设计也可能不允许其他 Class 继承。
+
+因此，Java 提供了 `final`，让程序员能够明确表达某种限制，并由 Compiler 强制执行，而不是依靠其他程序员自觉遵守。
+
+`final` **的核心设计思想，就是限制某些东西被进一步改变。**
+
+![CleanShot 2026-12-14 at 11.00.32 AM](../../assets/CleanShot%202026-12-14%20at%2011.00.32%20AM.png)
+
+虽然课件将 `final` 分成五种使用方式，但从 Java 的语法角度来看，其实可以归纳为三类：Class、Method 和 Variable。Member Variable、Local Variable 和 Object Reference 都属于 Variable，只是使用场景不同。
+
+## 4.2 `final` 修饰 Class
+
+**被** `final` **修饰的 Class 不允许被继承。**
+
+**普通 Class**
+
+```
+public class Animal {
+}
+public class Dog extends Animal {
+}
+```
+
+这是合法的，因为普通 Class 默认允许 Inheritance（假设没有其他限制）。
+
+**`final` Class**
+
+```
+public final class Animal {
+}
+public class Dog extends Animal { // Compilation Error
+}
+```
+
+<img src="../../assets/CleanShot%202026-12-14%20at%2011.00.56%20AM.png" alt="CleanShot 2026-12-14 at 11.00.56 AM" style="zoom:67%;" />
+
+**为什么要禁止 Inheritance？**
+
+因为 Class 的设计者可能希望保护原本的行为，避免 Subclass 通过 Method Overriding 改变其设计保证。
+
+一个非常经典的例子就是 Java 的 `String`。
+
+```
+public final class String {
+    // ...
+}
+```
+
+假设 `String` 允许被继承，那么其他程序员就可能创建自己的 Subclass，并 Override 某些 Method，破坏其他代码对 `String` 行为的预期。
+
+因此，`String` 被设计为 `final` Class。
+
+Java 中常见的 `final` Class 还有 `Integer`、`Double`、`Boolean` 和 `Math`。
+
+**注意：** `final` Class 仍然可以创建 Object（只要 Constructor 可访问），也可以继承其他 Class、实现 Interface。它只是不能拥有 Subclass。
+
+## 4.3 `final` 修饰 Method
+
+被 `final` 修饰的 Method 不允许被 Override。
+
+**普通 Method**
+
+```
+public class Animal {
+
+    public void eat() {
+        System.out.println("Animal is eating");
+    }
+}
+public class Dog extends Animal {
+
+    @Override
+    public void eat() {
+        System.out.println("Dog is eating");
+    }
+}
+```
+
+Subclass 可以通过 Overriding 改变 Superclass 的 Method 实现。
+
+**`final` Method**
+
+```
+public class Animal {
+
+    public final void eat() {
+        System.out.println("Animal is eating");
+    }
+}
+public class Dog extends Animal {
+
+    @Override
+    public void eat() { // Compilation Error
+        System.out.println("Dog is eating");
+    }
+}
+```
+
+但是，`Dog` 仍然可以继承并调用 `eat()`。
+
+```
+Dog dog = new Dog();
+dog.eat(); // Animal is eating
+```
+
+**`final` Class vs `final` Method**
+
+![CleanShot 2026-12-14 at 11.01.32 AM](../../assets/CleanShot%202026-12-14%20at%2011.01.32%20AM.png)
+
+**为什么 `final` 和 `abstract` 不能一起使用？**
+
+```
+public abstract final void eat(); // Compilation Error
+```
+
+因为两者的设计目的互相矛盾。
+
+| Keyword    | 设计目的                             |
+| ---------- | ------------------------------------ |
+| `abstract` | 要求 Subclass 提供 Method 的具体实现 |
+| `final`    | 禁止 Subclass Override Method        |
+
+一个要求你实现，另一个禁止你 Override，自然不能同时存在。
+
+同样的道理，Class 也不能同时被声明为 `abstract` 和 `final`。
+
+**`final` Method 可以被 Overload 吗？**
+
+可以。这是课件之外值得补充的一个知识点。
+
+```
+public final void eat() {
+    System.out.println("Eating");
 }
 
-```
-
-```java
-public class Dog extends Animal{
-/*    public final void eat(){
-        System.out.println("吃吃吃");
-    }*/
+public void eat(String food) {
+    System.out.println(food);
 }
-
 ```
 
-## 4.3 修饰成员变量
+因为 Overloading 是定义不同 Parameter List 的 Method，而不是修改原本的 Method 实现。
 
-```java
-1.格式: final 数据类型 变量名
-2.特点:
-  被final修饰的成员变量,不能二次赋值,相当于常量
+`final` 禁止的是 Overriding，而不是 Overloading。
+
+## 4.4 `final` 修饰 Member Variable
+
+被 `final` 修饰的 Member Variable 只能被赋值一次。
+
 ```
-
-```java
 public class Person {
-    public final String name = "张三";
 
-    public Person() {
-    }
-    
-/*    public Person(String name) {
+    public final String name = "Tom";
+
+}
+```
+
+之后不能再重新赋值：
+
+```
+Person p = new Person();
+
+p.name = "Jack"; // Compilation Error
+```
+
+课件将这种 Variable 描述为相当于 Constant。更准确地说，它是不能被重新赋值的 Variable，但不一定是 Compile-time Constant。
+
+**必须在声明时赋值吗？**
+
+不一定。我们也可以在 Constructor 中进行第一次赋值。
+
+```
+public class Person {
+
+    private final String name;
+
+    public Person(String name) {
         this.name = name;
-    }*/
+    }
 
     public String getName() {
         return name;
     }
-    
-/*    public void setName(String name) {
-        this.name = name;
-    }*/
 }
 ```
 
-## 4.4 修饰局部变量
+使用：
 
-```java
-1.格式: final 数据类型 变量名 = 值
-2.特点:不能二次赋值    
+```
+Person p1 = new Person("Tom");
+Person p2 = new Person("Jack");
 ```
 
-```java
-public class Test01 {
-    public static void main(String[] args) {
-        final int i = 10;
-        //i = 20;
-        System.out.println(i);
-    }
+![CleanShot 2026-12-14 at 11.02.04 AM](../../assets/CleanShot%202026-12-14%20at%2011.02.04%20AM.png)
+
+这说明 `final` 并不是要求所有 Object 的 Field Value 都相同，而是要求**每个 Object 的这个 Field 只能被赋值一次。**
+
+如果 Class 有多个 Constructor，那么每条正常完成初始化的 Constructor 路径，都必须保证该 `final` Field 已经被赋值。
+
+**`static final` 是什么？**
+
+你在实际开发中会经常看到：
+
+```
+public static final int MAX_RETRY = 3;
+```
+
+这里实际上组合了两个不同的 Keyword：
+
+| Keyword        | 作用                               |
+| -------------- | ---------------------------------- |
+| `static`       | 属于 Class，而不是某个 Object      |
+| `final`        | 不允许重新赋值                     |
+| `static final` | Class 共享一个不能重新赋值的 Field |
+
+例如：
+
+```
+public class Config {
+
+    public static final int MAX_RETRY = 3;
+
+    public static final int TIMEOUT = 5000;
+
+    public static final String APP_NAME = "MyApp";
+}
+```
+
+不需要创建 Object 就能使用：
+
+```
+System.out.println(Config.MAX_RETRY);
+```
+
+Java 的 Naming Convention 通常使用 `UPPER_SNAKE_CASE` 为 Constant 命名。
+
+## 4.5 `final` 修饰 Local Variable
+
+Local Variable 指的是在 Method、Block 或 Parameter 中声明的 Variable。
+
+```
+public static void main(String[] args) {
+
+    final int i = 10;
+
+    i = 20; // Compilation Error
+}
+```
+
+同样，不允许第二次赋值。
+
+但是允许延迟第一次赋值：
+
+```
+final int x;
+
+x = 100; // 合法：第一次赋值
+
+System.out.println(x);
+
+x = 200; // Compilation Error
+```
+
+甚至可以根据不同的条件进行初始化：
+
+```
+final int discount;
+
+if (isMember) {
+    discount = 20;
+} else {
+    discount = 10;
 }
 
+System.out.println(discount);
 ```
 
-> ## **总结**
->
-> | 变量类型         | 必须声明时初始化？ | 可以在哪里初始化？                |
-> | ---------------- | ------------------ | --------------------------------- |
-> | Local `final`    | 否                 | 声明时或之后、使用前              |
-> | Instance `final` | 否                 | 声明时、实例初始化块、Constructor |
-> | `static final`   | 否                 | 声明时、静态初始化块              |
+虽然代码中出现了两条 Assignment Statement，但是每次执行时只会进入其中一个分支，所以是合法的。
 
-## 4.5 修饰对象
+Compiler 会检查每条可能的执行路径，确保 Variable 在被读取之前已经赋值，而且不会被重复赋值。
 
-```java
-1.格式: final 类名 对象名 = new 类名()
-2.特点:被final修饰的对象,地址值不能改变,但是对象的属性值可以改变    
+这个机制称为 **Definite Assignment Analysis**，是课件中初始化规则背后的原理。
+
+**不同 `final` Variable 的初始化规则**
+
+课件中的总结如下：
+
+| Variable 类型    | 必须在声明时初始化？ | 可以初始化的位置                                     |
+| ---------------- | -------------------- | ---------------------------------------------------- |
+| Local `final`    | 否                   | 声明时或之后、使用前                                 |
+| Instance `final` | 否                   | Declaration、Instance Initializer Block、Constructor |
+| `static final`   | 否                   | Declaration、Static Initializer Block                |
+
+它们的共同规则都是：必须完成初始化，并且不能重新赋值。
+
+## 4.6 `final` 修饰 Object Reference
+
+**这是整章最容易产生误解，也是最值得理解的部分。**
+
+课件指出，使用 `final` 后，Object 的 Reference 不可以改变，但是 Object 内部的 Field Value 仍然可以改变。
+
+day09_面向对象.md
+
+
+
+例如：
+
+```
+final Student s1 = new Student(1, "Tom");
+
+s1.setName("Jack");           // 合法
+
+s1 = new Student(2, "Amy");   // Compilation Error
 ```
 
-```java
-public class Student {
-    private int id;
-    private String name;
+为什么会这样？
 
-    public Student() {
-    }
+**从 Memory 的角度理解**
+
+首先需要理解，下面这行代码实际上涉及两个不同的东西。
+
+```
+Student s1 = new Student(1, "Tom");
+```
+
+`s1` 是 Reference Variable，而 `new Student(1, "Tom")` 创建了一个 Object。
+
+![CleanShot 2026-12-14 at 11.02.31 AM](../../assets/CleanShot%202026-12-14%20at%2011.02.31%20AM.png)
+
+当我们加入 `final`：
+
+```
+final Student s1 = new Student(1, "Tom");
+```
+
+Java 锁定的是 `s1` 这个 Reference Variable，而不是 Heap 中的整个 Object。
+
+**`final` 修饰 Array**
+
+Array 同样属于 Reference Type，所以遵守相同规则。
+
+```
+final int[] arr = {1, 2, 3};
+
+arr[0] = 100;               // 合法
+
+arr = new int[]{4, 5, 6};   // Compilation Error
+```
+
+![CleanShot 2026-12-14 at 11.03.08 AM](../../assets/CleanShot%202026-12-14%20at%2011.03.08%20AM.png)
+
+Array Reference 不能改变，但 Array Element 可以改变。
+
+同样的规则也适用于 `ArrayList`、`HashMap` 等 Mutable Object。
+
+```
+final List<String> list = new ArrayList<>();
+
+list.add("Tom");    // 合法
+list.add("Jack");   // 合法
+list.clear();       // 合法
+
+list = new ArrayList<>(); // Compilation Error
+```
+
+## 4.7 `final` 和 Immutability 的区别
+
+下面是课件之外的进一步延伸，这个区别在实际 Java 开发中非常重要。
+
+很多初学者会认为：
+
+```
+final Student student = new Student();
+```
+
+就代表这个 Student Object 是 Immutable 的。
+
+实际上不是。
+
+| Concept          | 含义                                  |
+| ---------------- | ------------------------------------- |
+| `final` Variable | Variable 不能被重新赋值               |
+| Immutable Object | Object 创建之后，其状态不能被改变     |
+| Mutable Object   | Object 创建之后，其状态仍然可以被改变 |
+
+这两个概念处于不同的层面。
+
+例如，我们可以尝试设计一个 Immutable Class：
+
+```
+public final class Student {
+
+    private final int id;
+    private final String name;
 
     public Student(int id, String name) {
         this.id = id;
@@ -803,32 +1095,72 @@ public class Student {
         return id;
     }
 
-    public void setId(int id) {
-        this.id = id;
-    }
-
     public String getName() {
         return name;
     }
-
-    public void setName(String name) {
-        this.name = name;
-    }
-}
-
-```
-
-```java
-public class Test02 {
-    public static void main(String[] args) {
-        final Student s1 = new Student(1,"张三");
-        System.out.println(s1);
-        //s1 = new Student();
-        s1.setName("李四");
-        System.out.println(s1.getName());
-    }
 }
 ```
+
+这里的设计包括：
+
+- `final class`：禁止 Subclass 破坏原本的设计。
+- `private`：禁止外部直接访问 Field。
+- `final` Field：初始化之后不能重新赋值。
+- 不提供 Setter：不允许外部修改 Object 的状态。
+
+由于这里的 Field 是 `int` 和 Immutable 的 `String`，因此这种设计可以保证 Object 的 Immutability。
+
+如果 Field 是 Array 或 `ArrayList` 等 Mutable Object，就还需要额外的保护，例如 Defensive Copy，单靠 `final` 是不够的。
+
+## 4.8 实际 Java Backend 开发中的 `final`
+
+一个非常常见的场景是 Spring Framework 中的 Constructor Injection。
+
+```
+@Service
+public class UserService {
+
+    private final UserMapper userMapper;
+
+    public UserService(UserMapper userMapper) {
+        this.userMapper = userMapper;
+    }
+
+    public User getUserById(Integer id) {
+        return userMapper.selectById(id);
+    }
+}
+```
+
+为什么这里要使用 `final`？
+
+因为 `UserService` 的 Dependency 在创建时就应该被确定下来，之后通常不应该被意外替换。
+
+![CleanShot 2026-12-14 at 11.03.29 AM](../../assets/CleanShot%202026-12-14%20at%2011.03.29%20AM.png)
+
+Dependency 在初始化时注入，之后 Reference 保持不变。
+
+这能够提高代码的可预测性，减少意外修改，并明确表达 Class 的设计意图。不过，`final` 本身并不负责 Dependency Injection，也不会使 `UserMapper` 自动变成 Immutable Object。
+
+## 4.9 知识点总结
+
+| 使用位置         | 示例                        | 限制                     |
+| ---------------- | --------------------------- | ------------------------ |
+| Class            | `final class Animal`        | 不能被继承               |
+| Method           | `final void eat()`          | 不能被 Override          |
+| Member Variable  | `final int id`              | 不能重新赋值             |
+| Local Variable   | `final int x = 10`          | 不能重新赋值             |
+| Object Reference | `final Student s`           | 不能指向其他 Object      |
+| Array Reference  | `final int[] arr`           | 不能指向其他 Array       |
+| Static Field     | `static final int MAX = 10` | Class 共享且不能重新赋值 |
+
+
+
+**最终，你不需要死记硬背五种用法。** 只需要理解 `final` 修饰的究竟是什么：修饰 Class 就限制 Inheritance，修饰 Method 就限制 Overriding，修饰 Variable 就限制 Reassignment。
+
+尤其要记住：
+
+`final` **Reference ≠ Immutable Object。**
 
 # 第五章 权限修饰符
 
