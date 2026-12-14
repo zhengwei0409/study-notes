@@ -11,6 +11,9 @@ features:
   - title: JavaFullStack + PythonAgent
     details: Java 基础、Maven、Spring 与 MyBatis。
     link: /java-fullstack-python-agent/java-basics/Table
+  - title: Spring Start Here Notes
+    details: 《Spring Start Here》章节学习笔记。
+    link: /spring-start-here-notes/Preface
   - title: Computer Networking
     details: "按《Computer Networking: A Top-Down Approach》整理的学习笔记。"
     link: /computer-networking/Preface

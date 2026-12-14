@@ -120,10 +120,14 @@ export default defineConfig({
     nav: [
       { text: 'Revision', link: '/revision' },
       { text: 'Java', link: javaStart || '/' },
+      { text: 'Spring', link: '/spring-start-here-notes/Preface' },
       { text: 'Computer Networking', link: introductoryPages[1].link },
       { text: 'Blind 150', link: '/leetcode/Blind150' }
     ],
     sidebar: {
+      '/spring-start-here-notes/': [
+        { text: 'Spring Start Here', items: sidebarPages('spring-start-here-notes') }
+      ],
       '/computer-networking/': [
         { text: 'Computer Networking', items: [
           ...introductoryPages,

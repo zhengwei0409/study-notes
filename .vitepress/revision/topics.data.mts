@@ -1,6 +1,7 @@
 import { createContentLoader, createMarkdownRenderer } from 'vitepress'
 
 const names = {
+  'spring-start-here-notes': 'Spring Start Here',
   'computer-networking': 'Computer Networking',
   'java-fullstack-python-agent': 'Java',
   leetcode: 'LeetCode'
