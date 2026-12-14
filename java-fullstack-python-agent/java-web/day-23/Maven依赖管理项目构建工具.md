@@ -1068,9 +1068,9 @@ Exclusion 的意思是主动排除某个 Transitive Dependency。
 
 这就是 Dependency Transitivity 在实际 Java Web 开发中的应用。**整个章节最核心的思想：开发者负责声明 Project 需要哪些 Dependencies，而 Maven 负责解析、下载、传递和选择 Dependencies。** 但版本之间是否真正兼容，仍然需要开发者负责。
 
-## 4、进行 Maven 工程构建
+## 4. 进行 Maven 工程构建
 
-什么是 `target` 文件夹？为什么需要它？
+### 4.0 什么是 `target` 文件夹？为什么需要它？
 
 先看一个最基础的计算机常识：你在项目里手写的 `.java` 文件（存放在 `src` 文件夹里）是给人看的，电脑无法直接运行它，必须先翻译成电脑能懂的 `.class` 文件，最后还要打包成一个成品。
 
@@ -1148,7 +1148,7 @@ Maven 一共有 **3 条彼此独立的 Lifecycle**：
 
 Maven 自带一套默认配置，所以普通项目什么都不写也能直接构建。但如果你需要改变默认行为，可以在 `pom.xml` 中添加 `<build>` 标签来定制，最常见有以下 3 种需求：
 
-1. 修改打包出来的文件名（`<finalName>`）
+#### 4.4.1 修改打包文件名（`<finalName>`）
 
 Maven 默认的打包命名规则是 `artifactId-version.打包方式`（比如 `my-app-1.0.jar`）。如果你想自己起名，可以加上 `<finalName>`：
 
@@ -1158,7 +1158,7 @@ Maven 默认的打包命名规则是 `artifactId-version.打包方式`（比如 
 </build>
 ```
 
-2. 手动控制要打包哪些 Resource Files（`<resources>`）
+#### 4.4.2 指定要打包的 Resource Files（`<resources>`）
 
 **初学者最容易踩的坑**：Maven 默认只会把 `src/main/java` 里的 `.java` 文件 Compile 到 `classes` 目录；如果你把 `.xml` 等非 Java 文件放在了 `src/main/java` 里，Maven **默认会忽略它，不会打包进去**。
 
@@ -1181,7 +1181,7 @@ Maven 默认的打包命名规则是 `artifactId-version.打包方式`（比如 
 </build>
 ```
 
-3. 配置或升级构建工具（`<plugins>`）
+#### 4.4.3 配置或升级 Build Plugins（`<plugins>`）
 
 **一定要分清 Dependency 和 Plugin 的区别**：
 
@@ -1204,7 +1204,7 @@ Maven 默认的打包命名规则是 `artifactId-version.打包方式`（比如 
 
 以下是整理好的 **Q&A 笔记版**，你可以直接复制粘贴到你的笔记软件（如 Typora / Notion / Obsidian）中：
 
-### 4.5：Maven 工程构建（核心 Q&A）
+### 4.5 Maven 工程构建 Q&A
 
 **Q1：为什么只运行 `mvn package`，Maven 会自动帮我执行 `compile` 和 `test`？** **A1：** 这是由 **Maven Build Lifecycle** 机制决定的。**Lifecycle** 是一组预先规定好顺序的构建步骤（**Phase**），当你触发排在后面的命令时，Maven 会自动把该周期内排在它前面的所有步骤按顺序全部执行一遍。因为 `compile`、`test`、`package` 都按顺序属于 **Default Lifecycle**，所以执行 `package` 会自动先跑完 `compile` 和 `test`。
 
@@ -1228,7 +1228,7 @@ Maven 默认的打包命名规则是 `artifactId-version.打包方式`（比如 
 
 **Q6：升级 `maven-war-plugin` 这类构建插件，应该写在 `pom.xml` 的哪个标签下？** **A6：** 应该配置在 `<build>` 标签下的 `<plugins>` 标签内（具体写在 `<plugin>` 中）。
 
-## 5、**Maven Project Inheritance and Aggregation Relationships**
+## 5. Maven Project Inheritance and Aggregation Relationships
 
 这一章节主要介绍：当一个 Java Project 变得越来越大，被拆分成多个 Maven Modules 后，Maven 如何统一管理这些 Modules 的配置与构建过程。
 
@@ -1239,7 +1239,7 @@ Maven 提供了两种不同的机制：
 
 这两个机制经常一起使用，但它们是两个独立的概念。
 
-## **5.0 为什么需要 Inheritance 和 Aggregation？**
+### 5.0 为什么需要 Inheritance 和 Aggregation？
 
 首先，我们需要理解它们出现的背景。
 
@@ -1251,7 +1251,7 @@ Maven 提供了两种不同的机制：
 
 但是，这种结构会带来两个问题。
 
-### **Problem 1：重复的 Configuration**
+#### 5.0.1 重复的 Configuration
 
 假设三个 Modules 都需要使用 Spring Framework。
 
@@ -1267,7 +1267,7 @@ Maven 提供了两种不同的机制：
 
 这就是 **Inheritance** 要解决的问题。
 
-### **Problem 2：重复的 Build 操作**
+#### 5.0.2 重复的 Build 操作
 
 如果需要构建整个 Shopping System，你可能需要分别执行：
 
@@ -1286,9 +1286,9 @@ mvn clean package
 
 这就是 **Aggregation** 要解决的问题。
 
-## **5.1 Maven Project Inheritance**
+### 5.1 Maven Project Inheritance
 
-### **5.1.1 什么是 Inheritance？**
+#### 5.1.1 什么是 Inheritance？
 
 Inheritance 允许多个 Maven Projects 继承同一个 Parent Project 的 Configuration，从而实现配置复用和统一管理。
 
@@ -1314,7 +1314,7 @@ Maven Inheritance 的本质是 **POM Configuration Reuse**，而不是 Java Sour
 
 <img src="../../assets/image-gwh0jhem-p-d8029e802c28.png" style="zoom:50%;" />
 
-### **5.1.2 如何实现 Inheritance？**
+#### 5.1.2 如何实现 Inheritance？
 
 假设我们有以下 Project Structure：
 
@@ -1384,13 +1384,13 @@ Child Project 还可以直接继承 Parent Project 的 `groupId` 和 `version`�
 mvn help:effective-pom
 ```
 
-### **5.1.3 Parent POM 中的** `dependencies` **与** `dependencyManagement`
+#### 5.1.3 Parent POM 中的 `dependencies` 与 `dependencyManagement`
 
 这是 Inheritance 最重要的知识点之一。
 
 假设 Parent Project 需要统一管理 Spring Framework 的 Dependency Version，有两种不同的方式。
 
-#### **方式一：**`<dependencies>`
+**方式一：`<dependencies>`**
 
 Parent POM：
 
@@ -1414,7 +1414,7 @@ Parent POM：
 
 因此，Maven 提供了 `dependencyManagement`。
 
-#### **方式二：**`<dependencyManagement>`
+**方式二：`<dependencyManagement>`**
 
 Parent POM：
 
@@ -1461,7 +1461,7 @@ Parent POM：
 
 **记住：**`dependencies` **决定引入什么，**`dependencyManagement` **管理 Dependency 被引入时使用什么配置。**
 
-### **5.1.4 与 Spring Boot 有什么关系？**
+#### 5.1.4 与 Spring Boot 有什么关系？
 
 你之前学习 Spring Boot 时，应该见过以下 Configuration：
 
@@ -1503,9 +1503,9 @@ Spring Boot 已经为你管理了大量 Dependencies 的兼容版本以及常用
 
 这也是为什么学习 Maven Inheritance 对理解 Spring Boot 非常重要。
 
-## **5.2 Maven Project Aggregation**
+### 5.2 Maven Project Aggregation
 
-### **5.2.1 什么是 Aggregation？**
+#### 5.2.1 什么是 Aggregation？
 
 Aggregation 是将多个 Maven Projects 组织起来，使 Maven 可以通过一次 Build Command 构建多个 Modules 的机制。
 
@@ -1521,7 +1521,7 @@ mvn clean package
 
 ![CleanShot 2026-12-08 at 7.18.21 PM](../../assets/CleanShot%202026-12-08%20at%207.18.21%20PM.png)
 
-### **5.2.2 如何实现 Aggregation？**
+#### 5.2.2 如何实现 Aggregation？
 
 使用 `<modules>` Tag。
 
@@ -1553,7 +1553,7 @@ Maven 就会收集这些 Modules，并进行统一构建。
 
 注意，Aggregation 并不是将所有 Modules 合并成一个 `.jar` 文件。每个 Module 仍然可以拥有自己的 Build Artifact。
 
-### **5.2.3 Maven Reactor 是什么？**
+#### 5.2.3 Maven Reactor 是什么？
 
 假设我们有三个 Modules：
 
@@ -1577,7 +1577,7 @@ Maven 使用一个称为 **Reactor** 的机制来管理 Multi-module Build。
 
 这就是课程中提到的 Reactor 和 Build Order 的意义。
 
-## **5.3 Inheritance vs Aggregation**
+### 5.3 Inheritance vs Aggregation
 
 虽然两者通常使用同一个 Root POM，但是它们的职责完全不同。
 
@@ -1601,7 +1601,7 @@ Maven 使用一个称为 **Reactor** 的机制来管理 Multi-module Build。
 
 这里需要特别区分课程中的一个表述：**统一管理 Dependency Version 和 Plugin Configuration 是 Inheritance 的功能，而不是 Aggregation 本身的功能。** 只是实际开发中通常将两者结合使用。
 
-## **5.4 实际企业开发中如何结合使用？**
+### 5.4 在 Root POM 中结合 Inheritance 和 Aggregation
 
 通常，Root POM 同时承担 Parent POM 和 Aggregator POM 两种角色。
 
@@ -1643,7 +1643,7 @@ Maven 使用一个称为 **Reactor** 的机制来管理 Multi-module Build。
 
 以上使用 Shopping System 作为统一的教学示例，XML 省略了标准 POM Header，以便集中理解核心机制。
 
-## **5.5 What should you remember?**
+### 5.5 本章总结
 
 | Concept                  | 核心理解                                      |
 | ------------------------ | --------------------------------------------- |
@@ -1666,13 +1666,13 @@ Maven 使用一个称为 **Reactor** 的机制来管理 Multi-module Build。
 
 这三个 Relationship 相互独立，但可以同时存在于一个 Maven Multi-module Project 中。
 
-## 6、Maven 仓库之间的关系和优先级
+## 6. Maven 仓库之间的关系和优先级
 
 这个章节主要解释一个问题：**当我们在** `pom.xml` **中声明一个 Dependency 时，Maven 究竟去哪里寻找并下载这个 Dependency？**
 
 前面的章节介绍了 Maven 如何管理 Dependencies，而这一章节进一步介绍支撑 Dependency Management 的存储机制，也就是 **Maven Repository**。
 
-## **6.1 为什么需要 Maven Repository？**
+### 6.1 为什么需要 Maven Repository？
 
 在没有 Maven 的情况下，假设你的 Java Project 需要 Jackson，你通常需要手动完成以下操作：
 
@@ -1689,13 +1689,13 @@ Maven 使用一个称为 **Reactor** 的机制来管理 Multi-module Build。
 
 Artifact 指的是一个 Project 构建或发布后产生的文件，例如 `.jar`、`.war`、`.pom`。
 
-## **6.2 Maven Repository 的类型**
+### 6.2 Maven Repository 的类型
 
 教材主要介绍三种 Repository：Local Repository、Central Repository 和 Remote Repository。
 
 ![CleanShot 2026-12-08 at 7.52.14 PM](../../assets/CleanShot%202026-12-08%20at%207.52.14%20PM.png)
 
-### **1. Local Repository**
+#### 6.2.1 Local Repository
 
 Local Repository 是存储在你电脑上的一个目录。
 
@@ -1732,7 +1732,7 @@ Maven 通常只需要下载一次，之后其他 Projects 就可以直接使用�
 
 这样可以减少重复下载、节省存储空间，并加快 Build 速度。
 
-### **2. Central Repository**
+#### 6.2.2 Central Repository
 
 **Maven Central Repository** 是 Maven 默认使用的公共 Remote Repository，存储大量开源 Artifacts。
 
@@ -1744,7 +1744,7 @@ Maven 通常只需要下载一次，之后其他 Projects 就可以直接使用�
 
 当你第一次创建 Maven Project 时，即使没有配置任何 Repository，Maven 也能够自动下载 Dependencies，因为 Maven 已经预设了 Central Repository。
 
-### **3. Remote Repository**
+#### 6.2.3 Remote Repository
 
 Remote Repository 是位于另一台机器或 Server 上、可以通过网络访问的 Repository。
 
@@ -1783,7 +1783,7 @@ Maven Repository
 
 教材将 Central Repository 单独列出来，是因为它是 Maven 默认使用的 Repository。
 
-## **6.3 Repository 的查找优先级**
+### 6.3 Repository 的查找优先级
 
 教材给出的典型优先级是：
 
@@ -1807,7 +1807,7 @@ Maven 会进行 Dependency Resolution。
 
 需要注意，教材中的优先级是简化模型，并不是绝对固定的规则。实际 Remote Repository 的查找顺序取决于 Maven Configuration、Mirror Configuration 和 Update Policy 等因素，例如 `SNAPSHOT` 版本可能需要联网检查更新。
 
-## **6.4 Repository 与** `mvn install`**、**`mvn deploy` **的关系**
+### 6.4 Repository 与 `mvn install`、`mvn deploy` 的关系
 
 这也解释了前面学习 Maven Build Lifecycle 时，为什么需要 `install` 和 `deploy`。
 
@@ -1821,7 +1821,7 @@ Maven 会进行 Dependency Resolution。
 
 换句话说，你不仅可以通过 Maven 下载别人开发的 Libraries，也可以将自己开发的 Library 发布到 Repository，让其他 Projects 引用。
 
-## **6.5 本章需要记住什么？**
+### 6.5 本章总结
 
 | Concept             | 核心理解                                                     |
 | ------------------- | ------------------------------------------------------------ |
@@ -1842,7 +1842,7 @@ Developer 只需要声明自己需要什么 Dependency，至于它存在哪里�
 
 
 
-## 7、Maven 实战案例：分布式 Maven 工程架构
+## 7. Maven 实战案例：分布式 Maven 工程架构
 
 ### 7.1 项目需求和结构分析
 
@@ -2094,6 +2094,8 @@ Developer 只需要声明自己需要什么 Dependency，至于它存在哪里�
        </dependencies>
    </project>
    ```
+
+### 7.3 多模块依赖注意事项与面试题
 
 > 注意：
 >
