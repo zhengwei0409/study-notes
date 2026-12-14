@@ -12,13 +12,13 @@
 - 为什么 Spring 虽然流行，却很难学习？
 - 为什么这本书适合作为学习 Spring 的起点？
 
-## **1. Spring 的诞生与历史背景**
+## **0.1 Spring 的诞生与历史背景**
 
 原文首先提到，Spring 在 2000 年代初期诞生，最初是作为 EJB 的替代方案。
 
 要理解这句话，我们需要先了解当时的 Java ecosystem。
 
-### **什么是 EJB？**
+### **0.1.1 什么是 EJB？**
 
 EJB（Enterprise JavaBeans）是早期 Java Enterprise 应用程序使用的一种标准组件技术。
 
@@ -40,7 +40,7 @@ EJB 的目的就是让开发者不需要从零开始实现这些功能。
 
 Spring 就是在这样的背景下诞生的。
 
-### **为什么 Spring 能够成功？**
+### **0.1.2 为什么 Spring 能够成功？**
 
 Victor Rentea 认为 Spring 成功主要有三个原因。
 
@@ -56,7 +56,7 @@ Spring 的设计思路并不是要求开发者重新发明所有技术，而是�
 
 ![CleanShot 2026-12-13 at 3.20.34 PM](./assets/CleanShot%202026-12-13%20at%203.20.34%20PM.png)
 
-### **Java EE 和 Jakarta EE 又是什么关系？**
+### **0.1.3 Java EE 和 Jakarta EE 又是什么关系？**
 
 Foreword 也提到 Oracle 停止了 Java EE 8 后续的直接发展，并由社区通过 Jakarta EE 继续维护和发展。
 
@@ -75,7 +75,7 @@ Foreword 也提到 Oracle 停止了 Java EE 8 后续的直接发展，并由社�
 
 这些历史背景是为了帮助你理解 Spring 的设计动机，不需要现在就深入学习 EJB 或整个 Jakarta EE。
 
-## **2. 为什么 Java Developer 必须学习 Spring？**
+## **0.2 为什么 Java Developer 必须学习 Spring？**
 
 Foreword 提到，根据当时的调查，超过一半的 Java 应用程序使用 Spring。
 
@@ -98,7 +98,7 @@ Victor Rentea 也根据自己为数百家公司提供培训的经验指出，他
 
 **注意：** 本书出版于 2021 年，超过一半的使用比例是当时的调查结果，不应直接视为 2026 年的最新统计数据。
 
-## **3. 为什么 Spring 很难学习？**
+## **0.3 为什么 Spring 很难学习？**
 
 Victor Rentea 指出了三种传统学习资源的问题。
 
@@ -145,11 +145,11 @@ public class UserController {
 
 这也是你之前学习 Spring Boot、Spring MVC 和 MyBatis 时，感觉知识不够系统化的原因之一：你接触了许多功能，但它们之间的底层关系还没有完全建立起来。
 
-## **4. 这本书有什么特别之处？**
+## **0.4 这本书有什么特别之处？**
 
 Victor Rentea 认为这本书的优势不在于它包含最多的知识，而在于它选择了最重要的知识，并且按照合理的顺序介绍。
 
-### **4.1 Learn what you need and learn it well**
+### **0.4.1 Learn what you need and learn it well**
 
 这也是本书的副标题。
 
@@ -161,7 +161,7 @@ Spring ecosystem 非常庞大，你不可能在开始工作之前掌握所有内
 
 与其浅层学习几十种 Spring 技术，不如先真正理解 Spring 的核心机制。
 
-### **4.2 Progressive Learning**
+### **0.4.2 Progressive Learning**
 
 Victor Rentea 特别欣赏这本书逐步揭示复杂概念，并在后面的章节重复应用这些概念的教学方式。
 
@@ -171,7 +171,7 @@ Victor Rentea 特别欣赏这本书逐步揭示复杂概念，并在后面的章
 
 作者不会一开始就要求你开发完整的 Web Application，而是先让你理解 Spring 的基础机制，然后利用这些机制开发越来越复杂的应用程序。
 
-### **4.3 Understanding what happens under the hood**
+### **0.4.3 Understanding what happens under the hood**
 
 Foreword 有一个值得注意的表达：
 
@@ -194,7 +194,7 @@ Foreword 有一个值得注意的表达：
 
 Spring Boot 隐藏了许多配置细节，但并不代表这些机制消失了。
 
-### **4.4 同时关注 Legacy 和 Modern Technology**
+### **0.4.4 同时关注 Legacy 和 Modern Technology**
 
 本书不仅帮助读者理解较早的 Spring 项目，还会介绍一些在本书出版时较新的技术。
 
@@ -208,7 +208,7 @@ Spring Boot 隐藏了许多配置细节，但并不代表这些机制消失了�
 
 这些技术目前不需要深入理解，后续章节会逐步介绍相关内容。
 
-## **5. 不要只阅读，要动手实验**
+## **0.5 不要只阅读，要动手实验**
 
 Foreword 最后建议，当你遇到复杂的概念时，不要犹豫，应该动手编写和运行代码。
 
@@ -218,7 +218,7 @@ Foreword 最后建议，当你遇到复杂的概念时，不要犹豫，应该�
 
 这种方法比单纯复制代码或者背诵 Annotation 更容易建立长期的理解。
 
-## **Key Takeaways**
+## **0.6 Key Takeaways**
 
 整篇 Foreword 最重要的内容可以总结为：
 

@@ -4,7 +4,7 @@
 
 这一部分还没有正式开始教授 Spring 的技术知识。作者主要解释这本书的教学目标、适合哪些读者、学习顺序，以及应该如何学习 Spring。
 
-## **1. 这本书的教学目标**
+## **0.1 这本书的教学目标**
 
 作者假设你已经具备基本的 Java 和 OOP 知识，但是完全不了解 Framework 和 Spring。
 
@@ -31,7 +31,7 @@ private UserService userService;
 
 这样，当程序出现 Bug 时，你就不需要盲目地修改代码，而是能够根据 Spring 的运行机制分析问题。
 
-## **2. Who should read this book？**
+## **0.2 Who should read this book？**
 
 作者明确说明，你只需要具备基本的 Java 和 OOP 知识，不需要拥有任何 Framework 的使用经验。
 
@@ -53,7 +53,7 @@ private UserService userService;
 
 根据你目前已经学习过的 Java SE、Maven、Spring MVC 和 MyBatis，其实你的前置知识已经超过了作者对读者的基本要求。现在更重要的是将之前零散的知识重新组织成一个完整的知识体系。
 
-## **3. How this book is organized: A roadmap**
+## **0.3 How this book is organized: A roadmap**
 
 整本书分为两个 Part，共 15 个 Chapter。
 
@@ -61,7 +61,7 @@ private UserService userService;
 
 <img src="./assets/CleanShot%202026-12-13%20at%203.48.18%20PM.png" alt="CleanShot 2026-12-13 at 3.48.18 PM" style="zoom:80%;" />
 
-### **Part 1 — Fundamentals**
+### **0.3.1 Part 1 — Fundamentals**
 
 这一部分主要学习 Spring 本身的核心运行机制，而不是立即开发一个 Web Application。
 
@@ -95,7 +95,7 @@ public void transferMoney() {
 
 如果你直接学习 Spring Boot，你可能只知道添加 `@Transactional` 就可以使用 Transaction，却不明白为什么。
 
-### **Part 2 — Implementation**
+### **0.3.2 Part 2 — Implementation**
 
 当你理解 Spring 的基础机制之后，作者才开始教你如何利用这些机制开发实际的 Application。
 
@@ -113,7 +113,7 @@ public void transferMoney() {
 
 这就是作者在第 xviii–xix 页提供的学习路线：先理解 Spring 的基础，再学习如何使用 Spring 解决实际的软件开发问题。
 
-## **4. 为什么作者不直接从 Spring Boot 开始？**
+## **0.4 为什么作者不直接从 Spring Boot 开始？**
 
 这是我认为这本书在教学设计上非常重要的地方。
 
@@ -129,13 +129,13 @@ Spring Boot 帮助开发者自动完成大量 Configuration，但这种便利性
 
 这本书采取的是 **Foundation-first Approach**：先理解机制，再理解如何利用机制开发软件。
 
-## **5. About the code**
+## **0.5 About the code**
 
 作者提供了大约 70 个 Example Projects，每个 Project 都使用 Maven，并且作者使用 IntelliJ IDEA 进行开发。
 
 作者建议读者一边阅读，一边亲自实现 Example Project，之后再与作者提供的 Source Code 进行比较。
 
-## **6. 阅读这本书时需要注意的版本问题**
+## **0.6 阅读这本书时需要注意的版本问题**
 
 你上传的是 2021 年出版的 First Edition，书中的 Example Projects 主要使用 Java 11 和 Spring Framework 5.x。
 
@@ -154,7 +154,7 @@ Spring Boot 帮助开发者自动完成大量 Configuration，但这种便利性
 
 后续陪读时，我会区分书中原本的内容与补充知识，并在遇到重要的版本差异时单独解释，而不是直接把书中的写法替换掉。
 
-## **7. 这本书能够让你学到什么程度？**
+## **0.7 这本书能够让你学到什么程度？**
 
 作者也明确说明，Spring 是一个庞大的 Ecosystem，不可能通过一本书学完所有内容。
 
@@ -162,7 +162,7 @@ Spring Boot 帮助开发者自动完成大量 Configuration，但这种便利性
 
 ![CleanShot 2026-12-13 at 3.49.49 PM](./assets/CleanShot%202026-12-13%20at%203.49.49%20PM.png)
 
-## **Key Takeaway**
+## **0.8 Key Takeaway**
 
 对于你的情况，我建议按照作者安排的 Chapter 顺序阅读，即使某些知识你之前已经学习过，也不要急着跳过。
 

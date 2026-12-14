@@ -8,7 +8,7 @@
 - 为什么初学者应该尽早学习 Spring？
 - 为什么现代 Software Development 的学习方式需要改变？
 
-## **1. Spring 不应该是有经验的 Developer 才学习的技术**
+## **0.1 Spring 不应该是有经验的 Developer 才学习的技术**
 
 作者从 2009 年开始担任 Java Trainer，教过数千名不同经验水平的 Developer，包括大学生和大型企业中有多年工作经验的 Developer。
 
@@ -35,7 +35,7 @@
 
 因此，作者认为学习 Spring 不应该等到你成为有经验的 Java Developer 之后才开始。
 
-## **2. 为什么作者决定写这本书？**
+## **0.2 为什么作者决定写这本书？**
 
 在作者开始写这本书之前，市面上其实已经存在大量 Spring 学习资源，例如 Books、Tutorials、Articles 和 Videos。
 
@@ -70,13 +70,13 @@ public class UserController {
 
 **他希望写一本只要求读者具备基本 Java 知识，就能够系统地学习 Spring 的书。** 不需要先成为有经验的 Developer，也不需要有使用其他 Framework 的经验。
 
-## **3. Technology 改变了，学习方式也应该改变**
+## **0.3 Technology 改变了，学习方式也应该改变**
 
 这是整个 Preface 中最值得思考的部分。
 
 作者认为，以前的 Software Development 学习方式，与现在应该采用的学习方式有所不同。
 
-### **传统学习方式：Linear Learning**
+### **0.3.1 传统学习方式：Linear Learning**
 
 ![CleanShot 2026-12-13 at 3.29.45 PM](./assets/CleanShot%202026-12-13%20at%203.29.45%20PM.png)
 
@@ -86,7 +86,7 @@ public class UserController {
 
 但是作者认为，在现代 Software Development 中，花大量时间提前掌握一门 Programming Language 的所有细节，已经不是快速获得实际开发能力的理想方式。
 
-### **现代学习方式：Tree-like Learning**
+### **0.3.2 现代学习方式：Tree-like Learning**
 
 作者建议，当你掌握 Programming Language 的 Fundamentals，并且能够熟练运用基本知识之后，就应该开始学习 Application Framework。
 
@@ -102,7 +102,7 @@ public class UserController {
 
 **这也不意味着 Java Fundamentals 不重要，而是你不需要在开始学习 Framework 之前穷尽 Java 的所有知识。**
 
-## **4. 这本书采用什么教学方式？**
+## **0.4 这本书采用什么教学方式？**
 
 作者设计这本书时，采用了循序渐进的学习方式，将两种内容结合起来：
 
@@ -116,7 +116,7 @@ public class UserController {
 
 它强调的不是一次性学完 Spring 的所有功能，而是先掌握真正重要的知识，并且把这些知识理解透彻。
 
-## **5. 这对你目前的学习有什么启发？**
+## **0.5 这对你目前的学习有什么启发？**
 
 你之前已经学习过 Java SE、Maven、Spring MVC、MyBatis 和一些 Spring Boot 的知识，但是你觉得这些知识比较零散，缺乏一个完整的学习体系。
 
@@ -128,7 +128,7 @@ public class UserController {
 
 例如，理解 IoC、DI、Spring Context 和 AOP 之后，你之前学习过的 Spring MVC、Spring Boot 等知识也会逐渐连接起来。
 
-## **Key Takeaways**
+## **0.6 Key Takeaways**
 
 | 核心观点                              | 含义                                           |
 | ------------------------------------- | ---------------------------------------------- |
