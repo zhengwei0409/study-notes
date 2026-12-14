@@ -36,6 +36,7 @@ typora-copy-images-to: "./assets"
 28. [Copy List with Random Pointer](#28-copy-list-with-random-pointer)
 29. [Add Two Numbers](#29-add-two-numbers)
 30. [Find the Duplicate Number](#30-find-the-duplicate-number)
+31. [LRU Cache](#31-lru-cache)
 
 ---
 
@@ -8671,3 +8672,675 @@ Data Structure 不一定只取决于数据在 Memory 中是如何存储的，也
 
 一旦成功转换问题，原本看起来很难解决的 Array 问题，就变成了一个已经学习过的经典问题。
 
+---
+
+## 31. LRU Cache
+
+### 31.1 Question
+
+**LeetCode 146**
+
+这道题和之前的 Linked List 题目有些不同。之前的题目通常是给你一个 Data Structure，让你对它进行操作；而这道题要求你**自己设计一个 Data Structure，并且保证它的操作效率**。
+
+题目要求我们实现一个 `LRUCache` class：
+
+```
+class LRUCache {
+
+    public LRUCache(int capacity) {
+
+    }
+
+    public int get(int key) {
+
+    }
+
+    public void put(int key, int value) {
+
+    }
+}
+```
+
+| Method               | 功能                                |
+| -------------------- | ----------------------------------- |
+| `LRUCache(capacity)` | 初始化 Cache，设置最大容量          |
+| `get(key)`           | 获取对应的 value，不存在则返回 `-1` |
+| `put(key, value)`    | 添加数据，或者更新已有的数据        |
+
+除此之外，还有三个重要规则：
+
+- 成功执行 `get()` 后，该 key 成为最近使用的 key。
+- 执行 `put()` 添加或更新数据后，该 key 成为最近使用的 key。
+- 如果 Cache 超过最大容量，就删除 Least Recently Used 的 key。
+
+而且，题目要求 `get()` 和 `put()` 的平均 Time Complexity 都必须是 **O(1)**。
+
+从 First Principles 理解 Cache
+
+为什么需要 Cache？
+
+假设你正在开发一个 Spring Boot Application，每次用户请求个人资料时，你都需要从 Database 查询数据。
+
+<img src="./assets/CleanShot%202026-12-14%20at%209.34.24%20AM.png" alt="CleanShot 2026-12-14 at 9.34.24 AM" style="zoom:80%;" />
+
+假设同一个用户在短时间内请求了 100 次个人资料，而资料完全没有改变，那么查询 Database 100 次就是一种资源浪费。
+
+我们可以将第一次查询得到的结果暂时存放在 Memory 中，之后直接从 Memory 获取数据。
+
+这就是 Cache 的基本思想。
+
+<img src="./assets/CleanShot%202026-12-14%20at%209.34.47%20AM.png" alt="CleanShot 2026-12-14 at 9.34.47 AM" style="zoom:67%;" />
+
+Cache 的主要目的是用额外的 Storage Space 换取更快的访问速度。
+
+但是 Cache 的容量是有限的
+
+Memory 并不是无限的，因此 Cache 通常会设置一个最大容量。
+
+假设 Cache 只能存放 3 个数据：
+
+![CleanShot 2026-12-14 at 9.37.15 AM](./assets/CleanShot%202026-12-14%20at%209.37.15%20AM.png)
+
+现在我们想加入新的数据 `D`，但是 Cache 已经满了。
+
+我们必须删除 `A`、`B` 或 `C` 中的其中一个。
+
+**问题是：应该删除哪一个？**
+
+这就产生了 Cache Eviction Policy，也就是决定 Cache 满了之后应该移除哪个数据的规则。
+
+| Eviction Policy             | 删除规则             |
+| --------------------------- | -------------------- |
+| FIFO (First In, First Out)  | 删除最早加入的       |
+| LRU (Least Recently Used)   | 删除最久没有被使用的 |
+| LFU (Least Frequently Used) | 删除使用次数最少的   |
+| Random Replacement          | 随机删除一个         |
+
+这道题要求我们实现的是 **LRU**。
+
+什么是 LRU？
+
+LRU = Least Recently Used。
+
+它背后的思想是：
+
+**如果一个数据最近被使用过，那么它在不久的将来也可能再次被使用。**
+
+这个思想与 Computer Science 中的 Temporal Locality 有关。
+
+例如，你正在学习 Java，经常打开以下三个文件：
+
+| 文件                  | 最后使用时间 |
+| --------------------- | ------------ |
+| `UserController.java` | 1 分钟前     |
+| `UserService.java`    | 10 分钟前    |
+| `Main.java`           | 3 小时前     |
+
+如果 Cache 满了，LRU 就会优先删除 `Main.java`，因为它是最久没有被使用的文件。
+
+注意，LRU 关注的是**最后一次使用的时间**，而不是加入 Cache 的时间，也不是总共使用了多少次。
+
+通过动画理解 Example
+
+假设 `capacity = 2`。
+
+我们将 Cache 从左到右排列：
+
+- 左边：Least Recently Used（LRU）
+- 右边：Most Recently Used（MRU）
+
+<img src="./assets/CleanShot%202026-12-14%20at%209.37.54%20AM.png" alt="CleanShot 2026-12-14 at 9.37.54 AM" style="zoom:67%;" />
+
+<img src="./assets/CleanShot%202026-12-14%20at%209.38.09%20AM.png" alt="CleanShot 2026-12-14 at 9.38.09 AM" style="zoom:67%;" />
+
+<img src="./assets/CleanShot%202026-12-14%20at%209.38.14%20AM.png" alt="CleanShot 2026-12-14 at 9.38.14 AM" style="zoom:67%;" />
+
+<img src="./assets/CleanShot%202026-12-14%20at%209.38.19%20AM.png" alt="CleanShot 2026-12-14 at 9.38.19 AM" style="zoom:67%;" />
+
+<img src="./assets/CleanShot%202026-12-14%20at%209.38.24%20AM.png" alt="CleanShot 2026-12-14 at 9.38.24 AM" style="zoom:67%;" />
+
+这里最值得注意的是 `get(1)`：它不仅返回 value，还改变了 Cache 内部的使用顺序。
+
+这也是 LRU Cache 和普通 HashMap 最大的区别之一。
+
+### 31.2 Idea
+
+这道题的核心不是记住 LRU Algorithm，而是理解为什么我们需要将 **HashMap 和 Doubly Linked List 结合起来**，才能满足题目的要求。
+
+如何从 First Principles 推导出 Solution？
+
+先不要急着写代码。
+
+我们需要分析这个 Data Structure 到底需要具备什么能力。
+
+| 操作                     | Time Complexity 要求 |
+| ------------------------ | -------------------- |
+| 根据 key 找到数据        | O(1)                 |
+| 添加新数据               | O(1)                 |
+| 更新已有数据             | O(1)                 |
+| 将使用过的数据移动到最后 | O(1)                 |
+| 找到并删除 LRU 数据      | O(1)                 |
+
+有没有一个 Data Structure 可以同时满足所有这些要求？
+
+第一种想法：使用 HashMap
+
+我们已经知道，HashMap 可以根据 key 在平均 O(1) 时间内找到对应的 value。
+
+```
+HashMap<Integer, Integer> map = new HashMap<>();
+```
+
+![CleanShot 2026-12-14 at 9.39.46 AM](./assets/CleanShot%202026-12-14%20at%209.39.46%20AM.png)
+
+这样就可以很容易地实现 `get()` 和 `put()`。
+
+但是，普通 HashMap 不会维护数据被使用的先后顺序。
+
+假设我们执行：
+
+```
+map.get(2);
+map.get(1);
+map.get(3);
+```
+
+HashMap 本身并不知道哪个 key 是 Least Recently Used。
+
+所以，**单独使用 HashMap 不够。**
+
+第二种想法：使用 ArrayList
+
+我们可以使用 ArrayList 维护数据的使用顺序。
+
+![CleanShot 2026-12-14 at 9.40.22 AM](./assets/CleanShot%202026-12-14%20at%209.40.22%20AM.png)
+
+但是，如果我们删除 ArrayList 中间的元素，后面的元素就需要向前移动。
+
+即使我们知道元素所在的 index，删除操作仍然需要 O(n)。
+
+所以 ArrayList 也不符合要求。
+
+第三种想法：使用 Singly Linked List
+
+Linked List 的优势是删除元素时不需要移动其他元素，只需要修改 reference。
+
+![CleanShot 2026-12-14 at 9.40.47 AM](./assets/CleanShot%202026-12-14%20at%209.40.47%20AM.png)
+
+例如，删除 Node 2 只需要：
+
+```
+node1.next = node2.next;
+```
+
+但是这里有一个问题。
+
+假设 HashMap 直接帮我们找到 Node 2，我们知道：
+
+```
+node2.next
+```
+
+却不知道 Node 2 前面的 Node 是谁。
+
+因为 Singly Linked List 只能向后访问，不能向前访问。
+
+为了找到 Node 1，我们可能需要从 `head` 开始遍历整个 Linked List，Time Complexity 又变成了 O(n)。
+
+第四种想法：使用 Doubly Linked List
+
+Doubly Linked List 和 Singly Linked List 的区别是，每一个 Node 同时保存两个 reference：
+
+```
+class Node {
+    int key;
+    int value;
+
+    Node prev;
+    Node next;
+}
+```
+
+![CleanShot 2026-12-14 at 9.41.47 AM](./assets/CleanShot%202026-12-14%20at%209.41.47%20AM.png)
+
+每个 Node 都知道自己前面和后面的 Node。
+
+现在如果我们直接获得 Node 2，就可以通过：
+
+```
+node2.prev
+node2.next
+```
+
+立即找到 Node 1 和 Node 3。
+
+删除 Node 2 只需要：
+
+```
+node2.prev.next = node2.next;
+node2.next.prev = node2.prev;
+```
+
+整个过程不需要遍历 Linked List，所以是 O(1)。
+
+不过，Doubly Linked List 本身仍然存在一个问题：如果要根据 key 找到某个 Node，仍然需要 O(n)。
+
+最终方案：HashMap + Doubly Linked List
+
+既然两种 Data Structure 各有优势，为什么不将它们结合起来？
+
+| 操作                 | HashMap   | Doubly Linked List |
+| -------------------- | --------- | ------------------ |
+| 根据 key 找到数据    | O(1) 平均 | O(n)               |
+| 删除指定 Node        | —         | O(1)               |
+| 维护使用顺序         | 不支持    | 支持               |
+| 移动已知 Node 到末尾 | 不支持    | O(1)               |
+
+我们让它们各自负责自己擅长的工作。
+
+**HashMap 负责快速查找，Doubly Linked List 负责维护使用顺序。**
+
+<img src="./assets/CleanShot%202026-12-14%20at%209.42.17%20AM.png" alt="CleanShot 2026-12-14 at 9.42.17 AM" style="zoom:67%;" />
+
+注意，我们现在的 HashMap 并不是：
+
+```
+HashMap<Integer, Integer>
+```
+
+而是：
+
+```
+HashMap<Integer, Node>
+```
+
+因为我们不仅需要 value，还需要直接获得 Linked List 中对应的 Node，才能在 O(1) 时间内移动或者删除它。
+
+这是整道题最重要的设计思想。
+
+如何设计 Doubly Linked List？
+
+使用两个 Dummy Nodes
+
+和之前 Merge Two Sorted Lists 使用 Dummy Node 的思想类似，这里我们使用两个 Dummy Nodes：
+
+- `head`：Linked List 的起始边界。
+- `tail`：Linked List 的结束边界。
+
+<img src="./assets/CleanShot%202026-12-14%20at%209.42.37%20AM.png" alt="CleanShot 2026-12-14 at 9.42.37 AM" style="zoom:67%;" />
+
+`head` 和 `tail` 不存放真正的 Cache 数据，也不计入 capacity。
+
+使用它们之后，我们永远可以通过：
+
+```
+head.next  // Least Recently Used Node
+tail.prev  // Most Recently Used Node
+```
+
+找到对应的 Node（前提是 Cache 不为空）。
+
+Dummy Nodes 的好处是，我们不需要针对第一个 Node、最后一个 Node、空 Linked List 等情况分别编写大量的 `if-else`。
+
+我们只需要两个基本操作
+
+整个 LRU Cache 可以建立在两个简单的 Helper Methods 上：
+
+```
+remove(Node node);
+insert(Node node);
+```
+
+其中 `remove()` 将指定 Node 从 Linked List 中移除，而 `insert()` 将 Node 插入到 `tail` 前面，使它成为 MRU。
+
+所谓的 Move to Most Recently Used，本质上就是：
+
+```
+remove(node);
+insert(node);
+```
+
+深入理解两个 Helper Methods
+
+`remove()` — 删除指定 Node
+
+假设我们想删除 Node B。
+
+<img src="./assets/CleanShot%202026-12-14%20at%209.56.12%20AM.png" alt="CleanShot 2026-12-14 at 9.56.12 AM" style="zoom:67%;" />
+
+<img src="./assets/CleanShot%202026-12-14%20at%209.56.27%20AM.png" alt="CleanShot 2026-12-14 at 9.56.27 AM" style="zoom:67%;" />
+
+<img src="./assets/CleanShot%202026-12-14%20at%209.56.45%20AM.png" alt="CleanShot 2026-12-14 at 9.56.45 AM" style="zoom:67%;" />
+
+对应代码：
+
+```
+private void remove(Node node) {
+    Node prev = node.prev;
+    Node next = node.next;
+
+    prev.next = next;
+    next.prev = prev;
+}
+```
+
+注意，这里的删除并不意味着 Java 立即销毁这个 Object，只是将它从 Linked List 中脱离。我们之后还可以将同一个 Node 插入其他位置。
+
+`insert()` — 将 Node 插入到 tail 前面
+
+假设我们想将 Node B 变成 MRU。
+
+原本的 Linked List：
+
+<img src="./assets/CleanShot%202026-12-14%20at%209.57.34%20AM.png" alt="CleanShot 2026-12-14 at 9.57.34 AM" style="zoom:67%;" />
+
+我们需要建立四个 reference：
+
+```
+private void insert(Node node) {
+    Node prev = tail.prev;
+
+    // 让新 Node 知道自己的前后 Node
+    node.prev = prev;
+    node.next = tail;
+
+    // 让前后 Node 指向新 Node
+    prev.next = node;
+    tail.prev = node;
+}
+```
+
+如果你觉得这四行很难记，可以将它们分成两组：
+
+**第一组：新 Node 指向别人。**
+
+```
+node.prev = prev;
+node.next = tail;
+```
+
+**第二组：别人指向新 Node。**
+
+```
+prev.next = node;
+tail.prev = node;
+```
+
+这样就完成了 Doubly Linked List 的插入。
+
+### 31.3 Solution
+
+Java — HashMap + Doubly Linked List
+
+下面使用我们刚刚推导出来的 HashMap + Doubly Linked List 方案，并将解释直接放在代码的 comment 中。
+
+```java
+import java.util.HashMap;
+
+class LRUCache {
+
+    // Doubly Linked List 的 Node
+    private static class Node {
+        int key;
+        int value;
+        Node prev;
+        Node next;
+
+        Node(int key, int value) {
+            this.key = key;
+            this.value = value;
+        }
+    }
+
+    private final int capacity;
+
+    // 根据 key 在平均 O(1) 时间内找到对应的 Node
+    private final HashMap<Integer, Node> map;
+
+    // 两个 Dummy Nodes
+    private final Node head;
+    private final Node tail;
+
+    public LRUCache(int capacity) {
+        this.capacity = capacity;
+        this.map = new HashMap<>();
+
+        head = new Node(0, 0);
+        tail = new Node(0, 0);
+
+        // 初始化一个空的 Doubly Linked List
+        head.next = tail;
+        tail.prev = head;
+    }
+
+    public int get(int key) {
+
+        // 从 HashMap 找到对应的 Node
+        Node node = map.get(key);
+
+        // 如果 key 不存在，返回 -1
+        if (node == null) {
+            return -1;
+        }
+
+        // 该 Node 刚刚被使用
+        // 将它从原来的位置移除
+        remove(node);
+
+        // 再插入到 tail 前面，使其成为 MRU
+        insert(node);
+
+        return node.value;
+    }
+
+    public void put(int key, int value) {
+
+        Node node = map.get(key);
+
+        // Case 1: key 已经存在
+        if (node != null) {
+
+            // 更新原本的 value
+            node.value = value;
+
+            // 更新也属于一次使用
+            // 将该 Node 移动到 MRU 的位置
+            remove(node);
+            insert(node);
+
+            return;
+        }
+
+        // Case 2: key 不存在
+        // 创建一个新的 Node
+        Node newNode = new Node(key, value);
+
+        // 存入 HashMap，方便之后快速查找
+        map.put(key, newNode);
+
+        // 新加入的数据属于 MRU
+        insert(newNode);
+
+        // 检查是否超过 Cache 容量
+        if (map.size() > capacity) {
+
+            // head 后面的第一个真实 Node
+            // 就是 Least Recently Used Node
+            Node lru = head.next;
+
+            // 从 Doubly Linked List 中移除
+            remove(lru);
+
+            // 同时从 HashMap 中删除
+            map.remove(lru.key);
+        }
+    }
+
+    // 将指定 Node 从 Doubly Linked List 中移除
+    private void remove(Node node) {
+
+        Node prev = node.prev;
+        Node next = node.next;
+
+        // 让前后两个 Node 直接连接
+        prev.next = next;
+        next.prev = prev;
+    }
+
+    // 将 Node 插入到 tail 前面，使其成为 MRU
+    private void insert(Node node) {
+
+        Node prev = tail.prev;
+
+        // 新 Node 指向前后两个 Node
+        node.prev = prev;
+        node.next = tail;
+
+        // 前后两个 Node 指向新 Node
+        prev.next = node;
+        tail.prev = node;
+    }
+}
+```
+
+理解代码中的几个重要设计
+
+为什么 Node 需要同时存储 key 和 value？
+
+你可能会觉得奇怪，既然 HashMap 已经存储了 key，为什么 Node 里面还需要一个 key？
+
+```
+class Node {
+    int key;
+    int value;
+    Node prev;
+    Node next;
+}
+```
+
+原因是，当我们需要删除 LRU 时，我们是通过 Linked List 获得 Node，而不是通过 HashMap。
+
+```
+Node lru = head.next;
+```
+
+我们得到了需要删除的 Node，但是也必须将它从 HashMap 中删除：
+
+```
+map.remove(lru.key);
+```
+
+如果 Node 没有存储 key，我们就无法直接知道应该删除 HashMap 中的哪个 Entry。
+
+所以存储 key 是为了支持 **O(1) Eviction**。
+
+为什么移动 Node 时不需要更新 HashMap？
+
+观察 `get()`：
+
+```
+Node node = map.get(key);
+
+remove(node);
+insert(node);
+
+return node.value;
+```
+
+我们修改了 Linked List，却没有修改 HashMap。
+
+这是因为 HashMap 存储的是 Node 的 reference，而不是 Node 在 Linked List 中的位置。
+
+<img src="./assets/CleanShot%202026-12-14%20at%209.59.23%20AM.png" alt="CleanShot 2026-12-14 at 9.59.23 AM" style="zoom:67%;" />
+
+这就是为什么我们不需要重新执行 `map.put()`。
+
+为什么 Eviction 时必须同时删除两个地方？
+
+```
+remove(lru);
+map.remove(lru.key);
+```
+
+HashMap 和 Doubly Linked List 是同一个 Cache 的两种组织方式，它们必须保持一致。
+
+如果只从 Linked List 中删除，HashMap 仍然可以找到已经被 Evicted 的数据。
+
+如果只从 HashMap 中删除，Linked List 中又会保留无效的 Node，导致使用顺序错误。
+
+Time & Space Complexity
+
+| Operation        | Complexity   | 原因                                     |
+| ---------------- | ------------ | ---------------------------------------- |
+| `get()`          | O(1) average | HashMap 查找 + 删除 + 插入               |
+| `put()`          | O(1) average | HashMap 操作 + 固定数量的 reference 修改 |
+| `remove()`       | O(1)         | 只修改两个 reference                     |
+| `insert()`       | O(1)         | 只修改四个 reference                     |
+| Space Complexity | O(n)         | n 为 Cache 的 capacity                   |
+
+注意，HashMap 的操作是平均 O(1)，并不意味着任何情况下都保证 O(1)。这也是题目特意使用 **O(1) average time complexity** 的原因。
+
+Java — LinkedHashMap
+
+如果是在实际 Java Development 中，我们不一定需要自己实现 HashMap + Doubly Linked List。
+
+Java 提供了 `LinkedHashMap`，它本身就结合了 Hash Table 和 Doubly Linked List，并且支持 Access Order。
+
+```
+import java.util.LinkedHashMap;
+
+class LRUCache {
+
+    private final int capacity;
+    private final LinkedHashMap<Integer, Integer> map;
+
+    public LRUCache(int capacity) {
+        this.capacity = capacity;
+
+        map = new LinkedHashMap<>(16, 0.75f, true);
+    }
+
+    public int get(int key) {
+        return map.getOrDefault(key, -1);
+    }
+
+    public void put(int key, int value) {
+        map.put(key, value);
+
+        if (map.size() > capacity) {
+            int lruKey = map.keySet().iterator().next();
+            map.remove(lruKey);
+        }
+    }
+}
+```
+
+这里最重要的是：
+
+```
+new LinkedHashMap<>(16, 0.75f, true);
+```
+
+| Parameter | Meaning                                   |
+| --------- | ----------------------------------------- |
+| `16`      | Initial Capacity                          |
+| `0.75f`   | Load Factor                               |
+| `true`    | 使用 Access Order，而不是 Insertion Order |
+
+默认情况下，LinkedHashMap 使用 Insertion Order。但是设置 `true` 之后，成功访问的数据就会被移动到顺序的末尾。
+
+这已经是 LRU 所需要的行为。
+
+不过，在学习 DSA 和准备 Technical Interview 时，我建议你优先掌握第一种手动实现的 Solution，因为它才是这道题真正想考察的 Data Structure Design 能力。
+
+Summary Notes
+
+![CleanShot 2026-12-14 at 10.00.41 AM](./assets/CleanShot%202026-12-14%20at%2010.00.41%20AM.png)
+
+这道题最值得学习的，其实不是 LRU 本身，而是一种更通用的 **Data Structure Design 思维**：
+
+当一个 Data Structure 无法同时满足所有操作的效率要求时，可以组合多个 Data Structures，让它们分别负责不同的操作。
+
+HashMap 解决了「如何快速找到」，Doubly Linked List 解决了「如何快速移动和删除」。
+
+只要理解了这一点，即使以后忘记了 LRU Cache 的具体代码，你也能够从 First Principles 重新推导出整个 Solution，而不需要死记硬背。
