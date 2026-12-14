@@ -12,10 +12,13 @@ function filePage(folder: string, file: string): DefaultTheme.SidebarItem {
   return { text, link: '/' + folder + '/' + encodeURI(name) }
 }
 
-function sidebarPages(folder: string): DefaultTheme.SidebarItem[] {
+function sidebarPages(folder: string, first: string[] = []): DefaultTheme.SidebarItem[] {
   return readdirSync(new URL(`${folder}/`, root), { withFileTypes: true })
     .filter(entry => entry.isFile() ? entry.name.endsWith('.md') : /^day-\d+$/.test(entry.name))
-    .sort((a, b) => order.compare(a.name, b.name))
+    .sort((a, b) => {
+      const rank = (name: string) => first.includes(name) ? first.indexOf(name) : first.length
+      return rank(a.name) - rank(b.name) || order.compare(a.name, b.name)
+    })
     .map(entry => {
       if (entry.isFile()) return filePage(folder, entry.name)
       return {
@@ -120,13 +123,18 @@ export default defineConfig({
     nav: [
       { text: 'Revision', link: '/revision' },
       { text: 'Java', link: javaStart || '/' },
-      { text: 'Spring', link: '/spring-start-here-notes/Preface' },
+      { text: 'Spring', link: '/spring-start-here-notes/Foreword' },
       { text: 'Computer Networking', link: introductoryPages[1].link },
       { text: 'Blind 150', link: '/leetcode/Blind150' }
     ],
     sidebar: {
       '/spring-start-here-notes/': [
-        { text: 'Spring Start Here', items: sidebarPages('spring-start-here-notes') }
+        {
+          text: 'Spring Start Here',
+          items: sidebarPages('spring-start-here-notes', [
+            'Foreword.md', 'Preface.md', 'AboutThisBook.md', 'AboutTheAuthor.md'
+          ])
+        }
       ],
       '/computer-networking/': [
         { text: 'Computer Networking', items: [
