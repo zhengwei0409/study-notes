@@ -523,52 +523,466 @@ public class Demo04Search {
 }
 ```
 
-# 第四章 内存的说明
+# 第四章 **JVM Runtime Data Areas（运行时内存区域）**
 
-```java
-1.概述:内存指的是运行内存,在java的世界中,将内存严格划分出了5块
-2.分类:
-  堆(Heap):保存的是引用类型的数据,而且我们每new一次就都在堆内存中开辟一个空间,堆内存会自动为这个空间分配一个地址值
-           保存在堆内存中的数据都是有默认值的
-           整数 0
-           小数 0.0
-           字符 '\u0000'
-           布尔 false
-           引用 null
-      
-  栈(Stack):运行方法,方法的运行都会进栈运行
-      
-  方法区(Method Area):所有代码真正运行前的"预备区",保存了类的信息以及类中成员的信息
-      
-  本地方法栈:运行本地方法的(带native关键字的方法)
-                                本地方法是由C语言编写,C语言没有对我们开源,所以我们看不到本地方法的方法体
-                                本地方法是对java语言无法实现的功能进行功能上的扩充
-  寄存器(PC Register):和CPU有关
+这一章主要讲的是 **Java Memory Model 中的 JVM Runtime Data Areas（运行时内存区域），以及 Array 在内存中是如何存储和操作的。**
+
+不过，严格来说，JVM Runtime Data Areas 和 Java Memory Model（JMM）是两个不同的概念。这里主要学习的是前者，JMM 则主要涉及多线程之间的内存可见性、原子性和执行顺序。
+
+要真正理解这一章，你需要解决以下几个问题：
+
+- Java 程序运行时，数据存在哪里？
+- 为什么需要 Heap 和 Stack？
+- `new` 关键字在内存中做了什么？
+- 为什么两个 Array 变量有时候互不影响，有时候却会互相影响？
+
+## 4.1 为什么 JVM 需要划分内存？
+
+假设我们有以下 Java 程序：
+
+```
+public class Test {
+    public static void main(String[] args) {
+        int a = 10;
+        int[] arr = new int[3];
+    }
+}
 ```
 
-<img src="../../assets/image-20260113153400246-42f3fea05b42.png" alt="image-20260113153400246" style="zoom:80%;" />
+当程序运行时，JVM 需要保存很多不同类型的信息，例如：
 
+- `Test` Class 的结构信息。
+- `main()` Method 的执行状态。
+- Local Variable `a` 的值。
+- `arr` 所引用的 Array Object。
+- 当前 Thread 执行到了哪一条指令。
 
+这些数据具有不同的生命周期和用途。如果所有数据都采用相同的管理方式，内存分配、Method 调用、Thread 管理以及垃圾回收都会变得更加困难。
 
-## 4.1 一个数组内存图
+因此，JVM 在逻辑上将运行时内存划分成不同的区域，每个区域负责不同的事情。
 
-<img src="../../assets/image-20260113154041436-951d01373535.png" alt="image-20260113154041436" style="zoom:80%;" />
+## 4.2 JVM 的五大内存区域
 
-## 4.2 两个数组内存图
+<img src="../../assets/CleanShot%202026-12-14%20at%201.32.40%20PM.png" alt="CleanShot 2026-12-14 at 1.32.40 PM" style="zoom:87%;" />
 
-```java
-创建两个数组的时候产生了不同的空间,修改一个空间中的数据不会影响另外一个空间的数据
+| 内存区域            | 主要用途                        | 是否共享 |
+| ------------------- | ------------------------------- | -------- |
+| Heap                | 存储 Objects 和 Arrays          | 是       |
+| JVM Stack           | 管理 Java Method 的执行         | 否       |
+| Method Area         | 保存 Class 结构及 Method 等信息 | 是       |
+| Native Method Stack | 支持 Native Method 的执行       | 否       |
+| PC Register         | 记录当前执行的 JVM 指令位置     | 否       |
+
+**Heap**
+
+Heap 主要用于存储运行时创建的 Objects 和 Arrays。
+
+例如：
+
+```
+new Student();
+new String("Hello");
+new int[3];
 ```
 
-<img src="../../assets/image-20260113154657418-b61e5091fe5a.png" alt="image-20260113154657418" style="zoom:80%;" />
+从 JVM 的逻辑内存模型来看，这些 Objects 都是在 Heap 中分配的。
 
-## 4.3 两个数组指向同一片内存空间
+Heap 中的 Objects 不会因为某个 Method 执行结束就立即被删除，因为其他 Method 或 Thread 可能仍然需要使用它们。
 
-```java
-arr2不是重新创建出来的,而是arr直接赋值过去的,那么此时会将arr的地址值给arr2,那么arr和arr2的地址值是一样的,所以arr和arr2指向了同一片空间,操作同一个数组,所以修改arr2的元素会影响到arr这个数组
+当一个 Object 不再能够通过 GC Roots 被访问时，它就有资格被 Garbage Collector（GC）回收。
+
+**Heap 中的默认值**
+
+当你创建 Array 或 Object 时，Java 会自动初始化 Array Elements 和 Instance Fields。
+
+| Data Type                      | Default Value |
+| ------------------------------ | ------------- |
+| `byte`, `short`, `int`, `long` | `0`           |
+| `float`, `double`              | `0.0`         |
+| `char`                         | `'\u0000'`    |
+| `boolean`                      | `false`       |
+| Reference Type                 | `null`        |
+
+例如：
+
+```
+int[] arr = new int[3];
 ```
 
-<img src="../../assets/image-20260113161905731-4b4b0942c079.png" alt="image-20260113161905731" style="zoom:80%;" />
+虽然没有手动赋值，但是 Array 中的三个 Elements 都会被初始化为 `0`。
+
+需要注意，**Local Variable 不享有这种自动默认值机制。**
+
+```
+int a;
+System.out.println(a); // Compilation Error
+```
+
+**JVM Stack**
+
+Stack 主要负责管理 Method 的执行过程。
+
+每当一个 Java Method 被调用时，JVM 就会为这个 Method 创建一个 **Stack Frame**，并将它放入当前 Thread 的 JVM Stack 中。
+
+例如：
+
+```
+public static void main(String[] args) {
+    int a = 10;
+    int result = add(a, 20);
+}
+
+public static int add(int x, int y) {
+    int sum = x + y;
+    return sum;
+}
+```
+
+![CleanShot 2026-12-14 at 1.33.46 PM](../../assets/CleanShot%202026-12-14%20at%201.33.46%20PM.png)
+
+为什么叫 Stack？因为 Method 的调用与结束遵循 **LIFO（Last In, First Out）** 的规律。
+
+最后被调用的 Method，通常最先执行结束。
+
+一个 Stack Frame 主要包含：
+
+- **Local Variable Table**：保存 Parameters 和 Local Variables。
+- **Operand Stack**：保存计算过程中的临时数据。
+- **Dynamic Linking**：支持运行时解析 Method、Field 等引用。
+- **Method Return Information**：支持 Method 执行结束后返回调用者。
+
+当 Method 执行结束，它对应的 Stack Frame 就会被移除。
+
+**Method Area**
+
+Method Area 主要保存 JVM 加载 Class 后所需要的结构信息。
+
+例如：
+
+```
+public class Student {
+
+    private String name;
+    private int age;
+
+    public void study() {
+        System.out.println("Studying");
+    }
+}
+```
+
+JVM 加载 `Student.class` 后，需要知道：
+
+- Class 的名称。
+- 有哪些 Fields。
+- 有哪些 Methods。
+- 每个 Method 的 Bytecode。
+- Runtime Constant Pool。
+- Class 的继承关系等信息。
+
+为什么需要单独保存这些信息？
+
+假设我们创建了 1,000 个 `Student` Objects，没有必要让每个 Object 都保存一份完整的 `study()` Method 代码。
+
+它们可以共享同一份 Class 和 Method 相关信息。
+
+<img src="../../assets/CleanShot%202026-12-14%20at%201.34.53%20PM.png" alt="CleanShot 2026-12-14 at 1.34.53 PM" style="zoom:80%;" />
+
+另外，Method Area 是 JVM Specification 定义的逻辑概念，而 Metaspace 是 HotSpot JVM 从 Java 8 开始用于存储 Class Metadata 的一种具体实现机制。两者不能完全画上等号。
+
+**Native Method Stack**
+
+Java 并不是所有功能都完全使用 Java 代码实现的。
+
+有些功能需要与 Operating System 或底层硬件交互，因此 Java 可以通过 JNI（Java Native Interface）调用使用 C、C++ 等语言实现的 Native Method。
+
+例如：
+
+```
+public native int hashCode();
+```
+
+这里的 `native` 表示这个 Method 的实现不是普通的 Java Method Body。
+
+Native Method Stack 就是用来支持这些 Native Methods 的执行。
+
+图片中提到 Native Method 都由 C 编写，并且因为 C 没有开源，所以看不到源码，这个说法并不准确。Native Method 可以由多种语言实现，而且 OpenJDK 中许多 Native Method 的实现都是开源的。
+
+**PC Register**
+
+PC 是 Program Counter 的缩写。
+
+一个 Java 程序可以同时运行多个 Threads。CPU 可能先执行 Thread A，再切换到 Thread B，随后重新执行 Thread A。
+
+那么 Thread A 如何知道自己之前执行到了哪里？
+
+PC Register 就用于记录当前 Thread 执行的 JVM 指令的位置（执行 Native Method 时，其值在 JVM Specification 中未定义）。
+
+![CleanShot 2026-12-14 at 1.35.10 PM](../../assets/CleanShot%202026-12-14%20at%201.35.10%20PM.png)
+
+因为每个 Thread 的执行进度不同，所以每个 Thread 都需要独立的 PC Register。
+
+注意，JVM 的 PC Register 是 JVM 层面的逻辑概念，不等同于 CPU 的物理 Register。
+
+## 4.3 Java 程序是如何进入内存的？
+
+图片中的第一张流程图描述的是从 Java Source Code 到程序执行的整个过程。
+
+```
+public class Test {
+    public static void main(String[] args) {
+        int[] arr = new int[3];
+    }
+}
+```
+
+<img src="../../assets/CleanShot%202026-12-14%20at%201.35.28%20PM.png" alt="CleanShot 2026-12-14 at 1.35.28 PM" style="zoom:80%;" />
+
+整个过程可以分为四个阶段：
+
+| 阶段              | 发生了什么                                                   |
+| ----------------- | ------------------------------------------------------------ |
+| Compilation       | `javac` 将 `.java` 编译为 `.class`                           |
+| Class Loading     | JVM 加载 Class，建立相关的 Class 信息                        |
+| Method Invocation | 调用 `main()`，创建 Stack Frame                              |
+| Object Allocation | 执行 `new int[3]`，在 Heap 中创建 Array，并将 Reference 赋值给 `arr` |
+
+这里最重要的是理解最后一个阶段。
+
+## 4.4 Array 的内存分配
+
+**一个 Array 的内存结构**
+
+首先看这行代码：
+
+```
+int[] arr = new int[3];
+```
+
+不要把它理解成一个整体，而是拆成三个部分：
+
+![CleanShot 2026-12-14 at 1.35.44 PM](../../assets/CleanShot%202026-12-14%20at%201.35.44%20PM.png)
+
+`arr` 本身并不是 Array Object，它是一个 **Reference Variable**，用于引用 Array Object。
+
+真正的 Array Object 是通过 `new int[3]` 创建的。
+
+所以，当我们执行：
+
+```
+arr[2] = 100;
+```
+
+实际上发生了三件事：
+
+1. 从 Local Variable `arr` 获取 Reference。
+2. 通过 Reference 找到对应的 Array Object。
+3. 修改该 Array Object 中 Index 为 `2` 的 Element。
+
+`arr` 保存的 Reference 并没有发生改变，改变的是 Heap 中 Array Object 的内容。
+
+**两个独立 Array 的内存结构**
+
+假设我们执行以下代码：
+
+```
+int[] arr = new int[3];
+arr[2] = 100;
+
+int[] arr2 = new int[3];
+arr2[2] = 200;
+
+System.out.println(arr[2]);  // 100
+System.out.println(arr2[2]); // 200
+```
+
+这里有两个 `new`，所以创建了两个独立的 Array Objects。
+
+<img src="../../assets/CleanShot%202026-12-14%20at%201.36.20%20PM.png" alt="CleanShot 2026-12-14 at 1.36.20 PM" style="zoom:80%;" />
+
+两个 Reference Variables，两个 Array Objects
+
+虽然两个 Array 的 Data Type 和 Length 完全一样，但是它们仍然是两个不同的 Objects。
+
+因此：
+
+```
+arr[2] = 100;
+```
+
+只会修改 Array A，不会影响 Array B。
+
+这就像你买了两台完全相同型号的手机。即使型号一样，在其中一台手机上删除照片，也不会直接删除另一台手机的照片。
+
+**两个 Reference Variables 指向同一个 Array**
+
+现在看第三种情况：
+
+```
+int[] arr = new int[3];
+arr[2] = 100;
+
+int[] arr2 = arr;
+arr2[2] = 200;
+
+System.out.println(arr[2]);  // 200
+System.out.println(arr2[2]); // 200
+```
+
+这里最大的区别是：
+
+```
+int[] arr2 = arr;
+```
+
+我们没有使用 `new`，因此没有创建新的 Array Object。
+
+这行代码只是将 `arr` 中保存的 Reference 复制给 `arr2`。
+
+<img src="../../assets/CleanShot%202026-12-14%20at%201.36.40%20PM.png" alt="CleanShot 2026-12-14 at 1.36.40 PM" style="zoom:80%;" />
+
+无论你通过 `arr` 还是 `arr2` 修改 Array，最终操作的都是同一个 Array Object。
+
+这种现象在 Programming 中称为 **Aliasing**，即多个 References 引用同一个 Object。
+
+## 4.5 理解 Primitive Type 和 Reference Type 的区别
+
+这是理解上一节的核心知识。
+
+**Primitive Type 的赋值**
+
+```
+int a = 10;
+int b = a;
+
+b = 20;
+
+System.out.println(a); // 10
+System.out.println(b); // 20
+```
+
+<img src="../../assets/CleanShot%202026-12-14%20at%201.37.00%20PM.png" alt="CleanShot 2026-12-14 at 1.37.00 PM" style="zoom:67%;" />
+
+复制的是 Primitive Value
+
+因为 `b = a` 复制的是整数值 `10`，所以之后修改 `b` 不会影响 `a`。
+
+**Reference Type 的赋值**
+
+```
+int[] a = {10};
+int[] b = a;
+
+b[0] = 20;
+
+System.out.println(a[0]); // 20
+System.out.println(b[0]); // 20
+```
+
+<img src="../../assets/CleanShot%202026-12-14%20at%201.37.16%20PM.png" alt="CleanShot 2026-12-14 at 1.37.16 PM" style="zoom:67%;" />
+
+复制的是 Reference，而不是 Object
+
+其实 Java 的赋值规则一直都是一致的：**Assignment 会复制右边表达式的值。**
+
+区别只是在于这个值究竟是 Primitive Value，还是 Reference Value。
+
+| 对比                | Primitive Type  | Reference Type           |
+| ------------------- | --------------- | ------------------------ |
+| 示例                | `int a = 10`    | `int[] arr = new int[3]` |
+| 变量保存的内容      | Primitive Value | Reference Value          |
+| Assignment 复制什么 | Primitive Value | Reference Value          |
+| 是否复制 Object     | 不涉及          | 否                       |
+| 是否可能共享 Object | 否              | 是                       |
+
+这也是为什么 Java 被称为 **Pass by Value**，即使传递的是 Object Reference，复制的仍然是 Reference Value。
+
+## 4.6 修改 Object 和修改 Reference 的区别
+
+这是一个非常容易混淆，但非常重要的知识点。
+
+**修改 Object**
+
+```
+int[] arr = {100};
+int[] arr2 = arr;
+
+arr2[0] = 200;
+```
+
+结果：
+
+```
+arr[0];  // 200
+arr2[0]; // 200
+```
+
+因为两个变量引用同一个 Object。
+
+**修改 Reference**
+
+```
+int[] arr = {100};
+int[] arr2 = arr;
+
+arr2 = new int[]{200};
+```
+
+结果：
+
+```
+arr[0];  // 100
+arr2[0]; // 200
+```
+
+<img src="../../assets/CleanShot%202026-12-14%20at%201.37.38%20PM.png" alt="CleanShot 2026-12-14 at 1.37.38 PM" style="zoom:67%;" />
+
+<img src="../../assets/CleanShot%202026-12-14%20at%201.37.50%20PM.png" alt="CleanShot 2026-12-14 at 1.37.50 PM" style="zoom:67%;" />
+
+请特别注意这两种操作的区别：
+
+```
+arr2[0] = 200;          // 修改 Object 的内容
+
+arr2 = new int[]{200};  // 修改变量保存的 Reference
+```
+
+前者改变 Heap 中的 Object，后者改变变量所引用的 Object。
+
+## 4.7 如果真的想复制一个 Array 呢？
+
+如果你希望 `arr2` 拥有与 `arr` 相同的内容，但是修改 `arr2` 不会影响 `arr`，那么需要创建一个新的 Array Object，并复制其 Elements。
+
+例如使用 `clone()`：
+
+```
+int[] arr = {10, 20, 30};
+
+int[] arr2 = arr.clone();
+
+arr2[0] = 100;
+
+System.out.println(arr[0]);  // 10
+System.out.println(arr2[0]); // 100
+```
+
+也可以使用：
+
+```
+int[] arr2 = Arrays.copyOf(arr, arr.length);
+```
+
+不过，对于存储其他 Objects 的 Array，例如 `Student[]`，这两种方法都是 **Shallow Copy**。它们会创建新的 Array Object，但其中的 Elements 仍可能引用相同的 `Student` Objects。
+
+## 4.8 Summary
+
+<img src="../../assets/CleanShot%202026-12-14%20at%201.38.12%20PM.png" alt="CleanShot 2026-12-14 at 1.38.12 PM" style="zoom:80%;" />
+
+这一章最重要的不是背诵 JVM 的五大内存区域，而是建立以下思维方式：
+
+**Variable、Reference 和 Object 是三个不同的概念。Reference Variable 保存的是 Reference，而不是 Object 本身。复制 Reference 并不会复制 Object。**
+
+掌握了这个概念之后，后续学习 OOP、`final`、Pass by Value、Shallow Copy、Deep Copy、Garbage Collection，甚至 LeetCode 中的 Linked List、Tree 和 Graph，都会容易很多，因为它们都建立在同样的 Reference 机制之上。
 
 # 第五章 数组复杂操作_数组扩容
 
