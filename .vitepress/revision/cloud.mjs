@@ -1,10 +1,12 @@
 import { createClient } from '@supabase/supabase-js'
 import { projectUrl, publishableKey } from './project.mjs'
 
+let client
+
 export function connect() {
   if (!projectUrl || !publishableKey.startsWith('sb_publishable_')) return null
-  return createClient(projectUrl, publishableKey, {
-    auth: {persistSession:false, detectSessionInUrl:false}
+  return client ??= createClient(projectUrl, publishableKey, {
+    auth: {persistSession:true, detectSessionInUrl:false}
   })
 }
 

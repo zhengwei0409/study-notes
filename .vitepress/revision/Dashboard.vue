@@ -35,39 +35,50 @@ function switchTab(value) {
   tab.value=value
   limit.value=30
 }
-let timer
+let timer, subscription, refreshTimer
 async function login() {
   if (busy.value) return
   busy.value=true
   error.value=''
   try {
-    const {data,error:failure} = await client.auth.signInWithPassword({
+    const {error:failure} = await client.auth.signInWithPassword({
       email:email.value.trim(),password:password.value
     })
     if (failure) throw failure
-    user.value=data.user
   } catch { error.value='登录失败，请检查邮箱、密码和网络。' }
   finally { busy.value=false; password.value='' }
-  if (user.value) await refresh()
 }
 async function logout() {
   if (busy.value) return
   busy.value=true
-  user.value=null
+  try {
+    const {error:failure}=await client.auth.signOut({scope:'local'})
+    if (failure) throw failure
+  } catch { error.value='退出失败，请检查网络后重试。' }
+  finally { busy.value=false }
+}
+function updateSession(event, session) {
+  configured.value=true
+  const account=session?.user ?? null
+  if (account?.id === user.value?.id) return
+  user.value=account
   revision=null
   saved.value=new Map()
   today.value=notice.value=error.value=''
   undo.value=null
   switchTab('today')
-  try { await client.auth.signOut({scope:'local'}) }
-  finally { busy.value=false }
+  clearTimeout(refreshTimer)
+  // Run database calls after Supabase releases its auth lock.
+  if (account) refreshTimer=setTimeout(refresh,0)
 }
 async function refresh() {
   if (busy.value || !user.value) return
+  const account=user.value
   busy.value=true
   error.value=''
   try {
-    const plan = await readPlan(client,user.value.id)
+    const plan = await readPlan(client,account.id)
+    if (user.value !== account) return
     if (plan.revision !== revision) {
       undo.value=null
       notice.value=''
@@ -80,23 +91,31 @@ async function refresh() {
 }
 onMounted(() => {
   client=connect()
-  configured.value=!!client
+  if (!client) {
+    configured.value=false
+    return
+  }
+  subscription=client.auth.onAuthStateChange(updateSession).data.subscription
   timer=setInterval(() => { if (today.value && day() !== today.value) refresh() },30000)
   window.addEventListener('focus',refresh)
 })
 onUnmounted(() => {
   clearInterval(timer)
   window.removeEventListener('focus',refresh)
-  client?.auth.stopAutoRefresh()
+  clearTimeout(refreshTimer)
+  subscription?.unsubscribe()
 })
 
 async function save(records, message, reversible=true) {
   if (busy.value || !user.value) return
+  const account=user.value
   busy.value=true
   error.value=''
   const before=saved.value
   try {
-    revision=await writePlan(client,user.value.id,revision,[...records])
+    const updated=await writePlan(client,account.id,revision,[...records])
+    if (user.value !== account) return
+    revision=updated
     saved.value=records
     undo.value=reversible ? before : null
     notice.value=message
@@ -157,7 +176,7 @@ async function loadFile(event) {
     <label>邮箱<input type="email" v-model="email" autocomplete="username" required></label>
     <label>密码<input type="password" v-model="password" autocomplete="current-password" required></label>
     <button class="primary" :disabled="busy">{{busy?'登录中…':'登录'}}</button>
-    <small>登录状态仅在本页有效。刷新或离开后需重新登录。</small>
+    <small>此浏览器会保持登录。使用共享设备时，请在用完后退出。</small>
   </form>
   <div v-if="user" class="storage">
     <span>{{user.email}}</span>
