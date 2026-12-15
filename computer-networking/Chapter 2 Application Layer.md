@@ -1,10 +1,10 @@
-# **Chapter 2 — Application Layer**
+# 2 Application Layer
 
-## Chapter Overview
+## 2.0 Chapter Overview
 
 这一部分主要介绍为什么 Network Application 如此重要、为什么作者选择从 Application Layer 开始讲解 Computer Networking，以及整个 Chapter 2 将会学习什么。
 
-### **1. 为什么我们需要 Computer Network？**
+### 2.0.1 为什么我们需要 Computer Network？
 
 作者开头使用了一个法语词语 **raisons d’être**，意思是「存在的理由」。
 
@@ -29,7 +29,7 @@ Router、Switch、Optical Fiber 和各种 Network Protocol 的存在，最终都
 
 换句话说，用户真正需要的并不是 Router 或 TCP，而是它们所支持的功能和服务。
 
-### **2. Network Applications 的发展**
+### 2.0.2 Network Applications 的发展
 
 作者介绍了不同时代出现的 Network Applications，以说明 Internet 的发展是由各种有用的 Application 推动的。
 
@@ -41,7 +41,7 @@ Router、Switch、Optical Fiber 和各种 Network Protocol 的存在，最终都
 
 作者并不是要求你记住这些历史，而是希望你理解：Network Applications 不断创新，是推动 Internet 发展的重要动力。
 
-### **3. 为什么从 Application Layer 开始学习？**
+### 2.0.3 为什么从 Application Layer 开始学习？
 
 回顾 Chapter 1 学过的 Internet Five-Layer Model：
 
@@ -62,7 +62,7 @@ Router、Switch、Optical Fiber 和各种 Network Protocol 的存在，最终都
 
 这就是这本书采用 Top-Down Approach 的原因。
 
-### **4. Chapter 2 将会学习什么？**
+### 2.0.4 Chapter 2 将会学习什么？
 
 作者将这一章的学习内容分为三个主要部分。
 
@@ -97,7 +97,7 @@ Router、Switch、Optical Fiber 和各种 Network Protocol 的存在，最终都
 
 最终，你不仅会理解别人开发的 Network Application 是如何工作的，也会学习如何自己开发一个。
 
-### **5. What is the author trying to say?**
+### 2.0.5 What is the author trying to say?
 
 作者主要想传达三个思想：
 
@@ -109,7 +109,7 @@ Router、Switch、Optical Fiber 和各种 Network Protocol 的存在，最终都
 
 **Network Applications are the reason why computer networks exist.**
 
-## **2.1 Principles of Network Applications**
+## 2.1 Principles of Network Applications
 
 **1. What is this section about?**
 
@@ -224,7 +224,7 @@ Application Programs 运行在 End Systems 的 Application Layer，而传统 Net
 
 简单来说，开发 Network Application 的本质，就是**让不同设备上的 Programs 利用现有的 Network 进行通信，从而共同实现某种功能。**
 
-### **2.1.1 Network Application Architectures**
+### 2.1.1 Network Application Architectures
 
 **1. What is this section about?**
 
@@ -388,7 +388,7 @@ Internet 已经提供了通信的基础设施，但不同设备应该如何分�
 
 **一句话记忆：Client-Server 是由 Server 为用户提供服务，而 P2P 是由参与的用户设备互相提供服务。**
 
-### **2.1.2 Processes Communicating**
+### 2.1.2 Processes Communicating
 
 **1. 这一节在讲什么？**
 
@@ -565,7 +565,7 @@ http://localhost:8080/users
 
 理解这一节之后，下一节 2.1.3 Transport Services Available to Applications 就会进一步讨论：既然 Application 通过 Socket 使用 Transport Layer，那么 Transport Layer 究竟能够为 Application 提供哪些 Services？
 
-### **2.1.3 Transport Services Available to Applications**
+### 2.1.3 Transport Services Available to Applications
 
 **1. 这一节在讲什么？**
 
@@ -772,7 +772,7 @@ Security 指的是 Transport Protocol 可以为 Application 提供的安全服�
 
 不同 Application 有不同的传输需求，Developer 应该根据这些需求选择合适的 Transport Layer Protocol，而不是认为所有 Application 都应该使用同一种 Protocol。
 
-### **2.1.4 Transport Services Provided by the Internet**
+### 2.1.4 Transport Services Provided by the Internet
 
 **1. What is this section about?**
 
@@ -1007,7 +1007,7 @@ Application Developer 应该先分析 Application 的需求，再选择能够满
 
 至于 TCP 如何实现 Retransmission、Handshaking、Congestion Control，以及 QUIC 如何在 UDP 之上提供可靠传输，目前只需要知道这些机制的作用，Chapter 3 才会深入研究它们的实现。
 
-### **2.1.5 Application-Layer Protocols**
+### 2.1.5 Application-Layer Protocols
 
 **1. 这一节在讲什么？**
 
@@ -1266,7 +1266,7 @@ HTTP 由运行在不同 end systems 上的两个程序实现：
 - 即使同一个 client 在几秒内连续两次请求同一个 object，server 也会将其视为全新请求，再次发送该 object（如需维持状态，则要依赖后续章节的 Cookies 机制）。
 
 
-### **2.2.2 Non-Persistent and Persistent Connections**
+### 2.2.2 Non-Persistent and Persistent Connections
 
 **当 Client 和 Server 需要进行多次 HTTP Request 和 HTTP Response 时，应该每次建立新的 TCP Connection，还是重复使用同一个 TCP Connection？**
 
@@ -1536,7 +1536,7 @@ Persistent Connection 保留的是 Transport Layer 的 Connection，并不代表
 
 **作者真正想传达的核心思想：** 建立 TCP Connection 是有成本的。如果应用程序需要频繁交换数据，重复使用已经建立的 Connection，可以避免不必要的网络通信和资源消耗，从而提高 Application Performance。
 
-### **2.2.3 HTTP Message Format**
+### 2.2.3 HTTP Message Format
 
 **1. What is this section about?**
 
@@ -1918,7 +1918,7 @@ HTTP Message 就是 Browser 和 Web Server 之间共同遵守的通信格式。
 
 
 
-### **2.2.4 User-Server Interaction: Cookies**
+### 2.2.4 User-Server Interaction: Cookies
 
 **1. What is this section about?**
 
@@ -2150,7 +2150,7 @@ Cookies 不会把 HTTP 变成 Stateful Protocol，而是让 Web Application 能�
 
 理解这一点，你就理解了为什么 Cookies 存在，以及现代 Web Application 如何记住用户。
 
-### **2.2.5 Browser Caching**
+### 2.2.5 Browser Caching
 
 这一节主要讨论一个问题：
 
@@ -2378,7 +2378,7 @@ Server 返回完整的新资源，Browser 更新 Cache。
 
 它们都在解决同一个基本问题：既然已经获取过数据，为什么还要付出同样的成本再获取一次？
 
-### **2.2.6 HTTP/2**
+### 2.2.6 HTTP/2
 
 **1. What is this section about?**
 
@@ -2678,7 +2678,7 @@ HTTP/2 解决的主要是 **Application-Layer HOL Blocking**。
 
 HTTP/2 没有重新定义 HTTP Request 和 Response 的含义，而是通过 Binary Framing 和 Multiplexing，重新设计了它们的传输方式，让多个 HTTP Message 可以更高效地共享同一个 TCP Connection。
 
-### **2.2.7 HTTP/3 and QUIC**
+### 2.2.7 HTTP/3 and QUIC
 
 这一节（课本第 101–105 页）主要讲解 HTTP 的进一步演化，以及为什么 HTTP/3 放弃了长期以来使用的 TCP，转而使用建立在 UDP 之上的 QUIC。
 
@@ -2969,7 +2969,7 @@ HTTP/3 通过使用建立在 UDP 之上的 QUIC，在保留 Reliable Data Transf
 
 > The core semantics of HTTP, such as methods, URLs, status codes, and the request-response model, remain largely unchanged across HTTP versions. The major differences lie in how HTTP messages are encoded, framed, and transmitted using the underlying transport protocols.
 
-## **2.3 Electronic Mail in the Internet**
+## 2.3 Electronic Mail in the Internet
 
 这一节的主要目的不是马上介绍 SMTP 的具体工作机制，而是先建立对整个 **Internet E-mail System Architecture** 的认识：当你在 Gmail 点击 Send 时，Email 究竟经过了哪些系统，最终才到达对方的 Inbox？
 
@@ -3234,7 +3234,7 @@ SMTP 负责定义通信规则，而 TCP 负责提供可靠的数据传输服务�
 
 以上以书中 Page 105–106 的 Introduction 为基础；Gmail、Outlook 的具体场景、设计动机和简化流程图是辅助理解的例子，尚未展开 Section 2.3.1 的内容。
 
-### **2.3.1 SMTP — Simple Mail Transfer Protocol**
+### 2.3.1 SMTP — Simple Mail Transfer Protocol
 
 这一节的核心是理解：**当你按下 Email 的 Send 按钮之后，这封 Email 究竟是如何从你的电脑传送到另一个人的 mailbox 的？**
 
@@ -3645,7 +3645,7 @@ QUIT
 
 **最重要的不是背诵 SMTP Commands，而是理解 Email System 为什么将 Message Submission、Message Transfer、Message Storage 和 Message Retrieval 分开处理。** 这种 Separation of Concerns 的设计，使不同 Email Service 能够互相通信，同时让 Sender 和 Recipient 不必同时 Online。
 
-### **2.3.2 Mail Message Formats**
+### 2.3.2 Mail Message Formats
 
 上一节 **2.3.1 SMTP** 讲的是两个 Mail Servers 之间如何传输 Email，而这一节讲的是另一个问题：
 
@@ -3933,7 +3933,7 @@ Hi Bob, are you free tomorrow?
 
 SMTP 是传输规则，Mail Message Format 是数据结构。两者相互配合，但并不是同一个东西。
 
-### **2.3.3 Mail Access Protocols**
+### 2.3.3 Mail Access Protocols
 
 这一节主要解决 Electronic Mail 系统中的最后一个问题：
 
@@ -4172,7 +4172,7 @@ POP3 并不意味着下载后一定删除 Server 上的 Email，这取决于 Mai
 
 **SMTP 解决的是 Email 如何送达，Mail Access Protocol 解决的是 Email 送达以后，用户如何访问它。**
 
-## **2.4 DNS — The Internet’s Directory Service**
+## 2.4 DNS — The Internet’s Directory Service
 
 这一节的 introduction（课本第 111 页）并没有马上解释 DNS 的工作原理，而是先引导我们思考一个更 fundamental 的问题：
 
@@ -4409,7 +4409,7 @@ Humans prefer hostnames because they are easier to remember, while routers prefe
 
 **Key takeaway：** DNS 的存在不是因为 IP Address 无法使用，而是因为人类和 Network Infrastructure 对 Identifier 有不同的需求。
 
-### **2.4.1 Services Provided by DNS**
+### 2.4.1 Services Provided by DNS
 
 这一节主要讲解 DNS（Domain Name System）为什么存在、它解决了什么问题，以及除了将 hostname 转换成 IP address 之外，它还提供哪些重要的服务。
 
@@ -4881,7 +4881,7 @@ DNS 是一个 Distributed Hierarchical Database，同时也是一个 Application
 
 下一节 **2.4.2 Overview of How DNS Works** 将进一步解释这些 DNS Server 如何在没有单一 Centralized Database 的情况下，共同完成全球范围的 DNS Resolution。
 
-### **2.4.2 Overview of How DNS Works**
+### 2.4.2 Overview of How DNS Works
 
 上一节 2.4.1 介绍了 DNS 提供什么服务，而这一节开始深入 DNS 的内部机制：**整个 Internet 的 DNS 系统究竟是如何设计的，以及不同的 DNS Server 如何合作，找到一个 hostname 对应的 IP address。**
 
@@ -5412,7 +5412,7 @@ dig +trace www.amazon.com
 
 下一节 **2.4.3 DNS Records and Messages** 将继续解释这些 DNS Server 究竟储存什么数据，以及它们如何使用 A、NS、CNAME、MX 等不同的 Record Type 实现上述查询过程。
 
-### **2.4.3 DNS Records and Messages**
+### 2.4.3 DNS Records and Messages
 
 这一节是建立在前面 **2.4.1 Services Provided by DNS** 和 **2.4.2 Overview of How DNS Works** 的基础上的。
 
@@ -6145,7 +6145,7 @@ By many estimates, streaming video—including Netflix, YouTube, AppleTV, Amazon
 
 This section we will provide an overview of how popular video streaming services are implemented in today’s Internet.
 
-### **2.5.1 Internet Video**
+### 2.5.1 Internet Video
 
 这一节主要不是讲 YouTube 或 Netflix 如何实现 Video Streaming，而是先让你理解 **Video 本身有什么特性，以及这些特性为什么会给 Computer Network 带来挑战。**
 
@@ -6404,7 +6404,7 @@ Client Buffer 中已经储存的数据会越来越少。
 
 最值得记住的是：**Video Streaming 的核心挑战，不只是如何将 Video 从 Server 传输到 Client，而是如何在有限且不断变化的 Network Throughput 下，尽可能维持高质量、连续的 Video Playback。**
 
-### **2.5.2 HTTP Streaming and DASH**
+### 2.5.2 HTTP Streaming and DASH
 
 这一节主要解释一个我们每天都在使用，但很少思考背后原理的技术：**Internet Video Streaming**。
 
@@ -6792,7 +6792,7 @@ DASH 解决的是：**当网络速度发生变化时，应该传输哪个质量�
 
 DASH 负责适应网络状况，CDN 负责改善内容分发的基础设施。两者配合，构成大规模 Video Streaming 的重要基础。
 
-# **2.5.3 Content Distribution Networks (CDNs)**
+### 2.5.3 Content Distribution Networks (CDNs)
 
 这一节主要解决一个非常现实的 Computer Networking 问题：
 
@@ -6804,9 +6804,9 @@ DASH 负责适应网络状况，CDN 负责改善内容分发的基础设施。�
 
 这两个技术是相互配合的。
 
-# **1. Why do we need a CDN?**
+**1. Why do we need a CDN?**
 
-## **1.1 最原始的设计**
+**1.1 最原始的设计**
 
 假设你现在要开发一个类似 YouTube 的平台。
 
@@ -6816,7 +6816,7 @@ DASH 负责适应网络状况，CDN 负责改善内容分发的基础设施。�
 
 这个设计在用户数量比较少的时候是可行的。但是，当用户数量达到数百万甚至数亿时，就会出现教材提到的三个主要问题。
 
-## **1.2 Problem 1: Low Throughput**
+**1.2 Problem 1: Low Throughput**
 
 假设你在 Malaysia 观看一个存放在美国 Server 的视频。
 
@@ -6838,7 +6838,7 @@ DASH 负责适应网络状况，CDN 负责改善内容分发的基础设施。�
 
 传输路径越长，经过的 Link 越多，就越可能遇到 Bottleneck Link 或 Network Congestion。
 
-## **1.3 Problem 2: Wasted Network Bandwidth**
+**1.3 Problem 2: Wasted Network Bandwidth**
 
 假设有 10,000 个 Malaysia 用户想观看同一个 100 MB 的视频。
 
@@ -6854,7 +6854,7 @@ DASH 负责适应网络状况，CDN 负责改善内容分发的基础设施。�
 
 这样不仅能够减少国际 Network Traffic，还能够减少 Content Provider 支付给 ISP 的数据传输成本。
 
-## **1.4 Problem 3: Single Point of Failure**
+**1.4 Problem 3: Single Point of Failure**
 
 如果所有视频都存放在同一个 Data Center，那么一旦这个 Data Center 发生停电、系统故障或者网络连接中断，全球用户都可能无法观看视频。
 
@@ -6864,7 +6864,7 @@ DASH 负责适应网络状况，CDN 负责改善内容分发的基础设施。�
 
 以上三个问题，正是教材引入 CDN 的原因。
 
-# **2. What is a CDN?**
+**2. What is a CDN?**
 
 **Content Distribution Network (CDN)** 是一个由多个分布在不同地理位置的 Server 组成的系统。
 
@@ -6884,7 +6884,7 @@ DASH 负责适应网络状况，CDN 负责改善内容分发的基础设施。�
 | Content Provider | 提供 Content 的公司，例如 Netflix                    |
 | CDN Provider     | 提供 CDN 服务的公司，例如 Akamai                     |
 
-## **2.1 Types of CDN**
+**2.1 Types of CDN**
 
 教材将 CDN 分成两种：
 
@@ -6892,7 +6892,7 @@ DASH 负责适应网络状况，CDN 负责改善内容分发的基础设施。�
 
 两者的基本原理相同，主要区别在于谁拥有和管理 Infrastructure。
 
-# **3. CDN Server Placement Strategies**
+**3. CDN Server Placement Strategies**
 
 现在我们知道要把 Server 分布在不同的地方。
 
@@ -6902,7 +6902,7 @@ DASH 负责适应网络状况，CDN 负责改善内容分发的基础设施。�
 
 教材介绍了两种设计思路：Enter Deep 和 Bring Home。
 
-## **3.1 Enter Deep**
+**3.1 Enter Deep**
 
 Enter Deep 的核心思想是：尽可能深入 Access ISP 的 Network，把 Server 放到非常靠近用户的位置。
 
@@ -6927,7 +6927,7 @@ Enter Deep：CDN Cluster 位于 Access ISP 内部
 
 为什么叫 Enter Deep？因为它深入 ISP 的 Network，而不仅仅是在外部连接 ISP。
 
-## **3.2 Bring Home**
+**3.2 Bring Home**
 
 Bring Home 采用另一种思路：
 
@@ -6943,7 +6943,7 @@ Bring Home：多个 Access ISP 连接至同一个大型 CDN Cluster
 
 为什么叫 Bring Home？可以理解为不是 CDN 主动进入每一个 ISP，而是让不同 ISP 连接到 CDN 的集中部署地点。
 
-## **3.3 Enter Deep vs. Bring Home**
+**3.3 Enter Deep vs. Bring Home**
 
 |                  | Enter Deep      | Bring Home   |
 | ---------------- | --------------- | ------------ |
@@ -6958,7 +6958,7 @@ Bring Home：多个 Access ISP 连接至同一个大型 CDN Cluster
 
 这里体现了 Computer Science 中非常常见的 **Trade-off**：为了获得更好的 Performance，可能需要接受更高的 Management Complexity。
 
-# **4. CDN Operation — How does CDN work?**
+**4. CDN Operation — How does CDN work?**
 
 这是这一节最重要的部分。
 
@@ -6968,7 +6968,7 @@ Bring Home：多个 Access ISP 连接至同一个大型 CDN Cluster
 
 答案是利用之前 2.4 学过的 **DNS**。
 
-## **4.1 Recall: DNS**
+**4.1 Recall: DNS**
 
 DNS 的基本作用是把 Hostname 转换成 IP Address。
 
@@ -6980,7 +6980,7 @@ DNS 的基本作用是把 Hostname 转换成 IP Address。
 
 CDN 正是利用这个特点，让不同用户连接不同的 Server。
 
-## **4.2 DNS Redirection**
+**4.2 DNS Redirection**
 
 教材 Figure 2.20（第 128 页）使用了两个虚构的公司作为例子：
 
@@ -7018,7 +7018,7 @@ a1105.kingcdn.com
 
 最关键的是 Step 4。真正决定用户连接哪个 CDN Server 的，是 KingCDN 的 DNS Infrastructure。
 
-## **4.3 Does DNS transfer the video?**
+**4.3 Does DNS transfer the video?**
 
 不会。
 
@@ -7036,7 +7036,7 @@ DNS 只负责帮助 Client 找到目的地，并不负责传输实际的视频�
 
 整个 DNS Redirection 过程通常对用户是 Transparent 的，也就是说，用户不需要知道背后究竟是哪一台 Server 在提供视频。
 
-# **5. Cluster Selection Strategies**
+**5. Cluster Selection Strategies**
 
 现在我们知道 CDN 可以利用 DNS 将用户分配给不同的 Server Cluster。
 
@@ -7044,7 +7044,7 @@ DNS 只负责帮助 Client 找到目的地，并不负责传输实际的视频�
 
 这个决定机制就叫做 **Cluster Selection Strategy**。
 
-## **5.1 Geographically Closest Cluster**
+**5.1 Geographically Closest Cluster**
 
 最简单的方法，就是选择地理位置最接近用户的 Cluster。
 
@@ -7075,7 +7075,7 @@ CDN 可以通过 Geo-location Database，根据 LDNS 的 IP Address 推测其地
 
 距离最近的 Cluster 如果正处于 Network Congestion 状态，可能还不如距离较远但网络畅通的 Cluster。
 
-## **5.2 Real-time Measurement**
+**5.2 Real-time Measurement**
 
 为了改善上述问题，CDN 可以定期测量 Network Performance，例如向各地的 LDNS 发送 Probe Messages。
 
@@ -7087,7 +7087,7 @@ Probe 就是用来测试 Network 状况的 Message，例如 Ping。
 
 教材没有规定一种统一的 Cluster Selection Algorithm，不同 CDN Provider 可以采用自己的 Proprietary Strategy。
 
-# **6. CDN Caching**
+**6. CDN Caching**
 
 另一个非常重要的问题：
 
@@ -7101,7 +7101,7 @@ Probe 就是用来测试 Network 状况的 Message，例如 Ping。
 
 教材介绍了两种 Caching Strategy。
 
-## **6.1 Push Strategy**
+**6.1 Push Strategy**
 
 Push Strategy 是指 CDN 在用户发出 Request 之前，主动将 Content 复制到各地的 Cache。
 
@@ -7115,7 +7115,7 @@ Push Strategy 是指 CDN 在用户发出 Request 之前，主动将 Content 复�
 
 优点是用户第一次 Request 就可以直接获取视频。缺点是 CDN 必须预测用户需求，如果预测错误，可能浪费 Storage 和 Bandwidth。
 
-## **6.2 Pull Strategy**
+**6.2 Pull Strategy**
 
 Pull Strategy 则是等用户真正 Request 某个 Content 时，才在需要的情况下获取和缓存它。
 
@@ -7135,7 +7135,7 @@ Pull Strategy 则是等用户真正 Request 某个 Content 时，才在需要的
 
 如果 Cache 的 Storage 已经满了，CDN 就需要移除一些不常被 Request 的 Content，为新的 Content 腾出空间。这属于 Cache Replacement 问题。
 
-## **6.3 Push vs. Pull**
+**6.3 Push vs. Pull**
 
 |                | Push Strategy              | Pull Strategy                  |
 | -------------- | -------------------------- | ------------------------------ |
@@ -7147,11 +7147,11 @@ Pull Strategy 则是等用户真正 Request 某个 Content 时，才在需要的
 
 根据教材，Akamai 则结合了 Push 和 Pull 两种 Strategy。
 
-# **7. Case Studies**
+**7. Case Studies**
 
 这一节的最后还包含两个实际案例。
 
-## **7.1 Akamai: Living on the Edge**
+**7.1 Akamai: Living on the Edge**
 
 Akamai 是从 1990 年代末开始发展 CDN 的先驱之一。
 
@@ -7167,7 +7167,7 @@ Akamai 的核心技术可以归纳为两个部分：
 
 这也使 Akamai 能够应对 Flash Crowd，即在短时间内突然出现大量用户 Request 同一个 Content 的情况。
 
-## **7.2 Google's Data Center and Network Infrastructure**
+**7.2 Google's Data Center and Network Infrastructure**
 
 Google 同时使用大型 Data Center 和靠近用户的 Network Edge Site。
 
@@ -7183,7 +7183,7 @@ Google 还拥有自己的 Private Global Network，称为 B4，用于连接不�
 
 这里的重点是：**同一个 Application 的不同 Content，可以由不同的 Server 提供。**
 
-# **8. CDN vs. DASH vs. HTTP vs. DNS**
+**8. CDN vs. DASH vs. HTTP vs. DNS**
 
 学到这里，可能会发现有许多不同的技术共同参与了 Video Streaming。
 
@@ -7201,7 +7201,7 @@ Google 还拥有自己的 Private Global Network，称为 B4，用于连接不�
 
 CDN 负责改善 Content Delivery 的 Network 条件，而 DASH 负责适应不断变化的 Network 条件。
 
-# **9. Summary Notes**
+**9. Summary Notes**
 
 | Concept            | Key Takeaway                                             |
 | ------------------ | -------------------------------------------------------- |
@@ -7223,3 +7223,376 @@ CDN 负责改善 Content Delivery 的 Network 条件，而 DASH 负责适应不�
 **既然无法消除长距离 Network Transmission 带来的所有问题，那就改变 Content 存放的位置，让数据更靠近需要它的用户。**
 
 这也是 Distributed Systems 中非常重要的一种设计思维：通过 Replication、Caching 和 Geographical Distribution，以额外的 Storage 和 Management Complexity 换取更好的 Performance、Scalability 和 Availability。
+
+### 2.5.4 Case Studies: Netflix and YouTube
+
+这一节是 Section 2.5 Video Streaming and Content Distribution Networks 的最后一部分（教材第 131–134 页）。
+
+前面几节，我们学习了 Internet Video、HTTP Streaming、DASH 和 CDN。现在，作者通过 Netflix 和 YouTube 两个真实案例，帮助你理解这些技术如何组合起来，构成一个能够服务全球数亿用户的 Video Streaming System。
+
+这节最值得学习的地方是：**Netflix 和 YouTube 面对相似的问题，却采用了不同的 System Design。**
+
+**1. Background：它们需要解决什么问题？**
+
+假设你现在要开发一个类似 Netflix 的平台。
+
+最简单的设计是在美国建立一个 Server，把所有电影存放在里面，然后让全世界的用户通过 HTTP 下载视频。
+
+<img src="./assets/CleanShot%202026-12-15%20at%208.19.11%20PM.png" alt="CleanShot 2026-12-15 at 8.19.11 PM" style="zoom:67%;" />
+
+Centralized Architecture：所有用户从同一个 Server 获取视频。
+
+但是，这个设计会产生几个问题：
+
+- **High Latency**：距离 Server 越远，数据传输通常需要越长时间。
+- **Network Congestion**：大量视频数据需要经过许多共享的 Network Links。
+- **Server Overload**：一个 Server 难以同时服务数百万用户。
+- **High Network Cost**：大量数据需要重复进行跨地区传输。
+- **Variable Throughput**：每个用户的网络速度不同，而且会不断变化。
+
+为了解决这些问题，Netflix 和 YouTube 都采用了两个重要的技术思想：
+
+| 技术                            | 解决的问题                    |
+| ------------------------------- | ----------------------------- |
+| CDN                             | 从哪里获取视频？              |
+| Adaptive Streaming（例如 DASH） | 应该获取哪个 Bitrate 的视频？ |
+
+一个负责选择合适的内容来源，另一个负责根据网络状况调整视频质量。
+
+**2. Case Study 1: Netflix**
+
+**2.1 Netflix Architecture**
+
+Netflix 的整体 Video Streaming Architecture 分为两个主要部分：
+
+- Amazon Web Services (AWS)
+- Netflix Open Connect（Netflix 自己的 Private CDN）
+
+这里有一个很有意思的设计：**Netflix 使用 AWS 处理业务逻辑和视频处理，却使用自己的 CDN 传输视频给用户。**
+
+以下是教材 Figure 2.21（第 132 页）的简化示意图。
+
+<img src="./assets/CleanShot%202026-12-15%20at%208.19.50%20PM.png" alt="CleanShot 2026-12-15 at 8.19.50 PM" style="zoom:67%;" />
+
+<img src="./assets/CleanShot%202026-12-15%20at%208.19.30%20PM.png" alt="CleanShot 2026-12-15 at 8.19.30 PM" style="zoom:67%;" />
+
+AWS 负责准备内容和协调服务，Open Connect 负责传输实际的视频数据。
+
+**2.2 Amazon Cloud (AWS) 的职责**
+
+AWS 是 Amazon 提供的 Cloud Computing 服务。Netflix 可以使用 Amazon 的 Computing、Storage 和其他基础设施，而不必自行建立所有 Data Centers。
+
+根据教材，Netflix 在 Amazon Cloud 中执行两类工作。
+
+**第一类：Application Backend**
+
+例如 User Registration、Login、Billing、Movie Catalogue、Search 和 Recommendation System。
+
+这些功能主要处理用户信息和业务逻辑。
+
+**第二类：Video Preparation**
+
+在一部电影能够被用户观看之前，需要经历三个阶段。
+
+![CleanShot 2026-12-15 at 8.20.43 PM](./assets/CleanShot%202026-12-15%20at%208.20.43%20PM.png)
+
+其中，Content Processing 非常重要，因为不同用户使用不同的设备，而且拥有不同的网络速度。
+
+例如，同一部电影可能被准备成以下版本（数字仅用于说明）：
+
+| Version | Resolution | Bitrate  |
+| ------- | ---------- | -------- |
+| A       | 360p       | 0.5 Mbps |
+| B       | 720p       | 2 Mbps   |
+| C       | 1080p      | 5 Mbps   |
+| D       | 4K         | 15 Mbps  |
+
+为什么要提前准备这些版本？
+
+因为如果等到用户点击 Play 时才开始转换视频，每一个用户的播放请求都可能需要大量 Computing Resources。
+
+提前处理意味着 Netflix 可以把已经准备好的视频直接发送给用户。
+
+这也是 DASH 能够实现 Adaptive Streaming 的基础。
+
+**2.3 Netflix Open Connect**
+
+Netflix 在 2007 年推出 Video Streaming Service 时，使用了三家 Third-party CDN Providers。
+
+后来，Netflix 建立了自己的 Private CDN，称为 **Open Connect**。
+
+它主要将 CDN Servers 安装在两种地方：
+
+**① Internet Exchange Point (IXP)**
+
+<img src="./assets/CleanShot%202026-12-15%20at%208.21.08%20PM.png" alt="CleanShot 2026-12-15 at 8.21.08 PM" style="zoom:67%;" />
+
+IXP 是多个不同 Network 互相连接、交换 Network Traffic 的地方。部署在 IXP 的 Netflix Server 可以服务多个 ISP 的用户。
+
+**② Residential ISP**
+
+<img src="./assets/CleanShot%202026-12-15%20at%208.21.22%20PM.png" alt="CleanShot 2026-12-15 at 8.21.22 PM" style="zoom:67%;" />
+
+直接将 Netflix CDN Server 安装在 ISP 自己的 Network 内部，进一步缩短视频数据需要经过的 Network Path。
+
+ISP 就是为你提供 Internet Access 的公司，例如 Unifi、Maxis 和 TIME。
+
+假设你的 ISP 内部安装了 Netflix Open Connect Server，而且这个 Server 存有你想看的电影，那么你的电影数据就可以从 ISP 内部传送给你，不需要每次都从海外下载。
+
+这样对三方都有好处：Netflix 降低传输成本，ISP 减少外部 Network Traffic，用户也更容易获得稳定的播放体验。
+
+**2.4 Push Caching**
+
+这是本节的一个重点。
+
+CDN Server 需要存储视频，但问题是：
+
+**什么时候应该将视频放进 CDN Server？**
+
+Netflix 采用 **Push Caching**，即主动提前将视频分发至 CDN Servers，而不是等用户请求才获取。
+
+例如，假设 Netflix 预测明天有很多人观看一部新电影。
+
+**凌晨 3:00 — Off-peak Hours**
+
+用户较少，Network Traffic 较低
+
+<img src="./assets/CleanShot%202026-12-15%20at%208.21.45%20PM.png" alt="CleanShot 2026-12-15 at 8.21.45 PM" style="zoom:67%;" />
+
+**晚上 8:00 — Peak Hours**
+
+大量用户开始观看电影
+
+<img src="./assets/CleanShot%202026-12-15%20at%208.22.01%20PM.png" alt="CleanShot 2026-12-15 at 8.22.01 PM" style="zoom:67%;" />
+
+视频在需求出现之前就已经准备好。
+
+不过，CDN Server 的 Storage 并不是无限的。
+
+Netflix 的大型 IXP Server Racks 可能存放整个 Video Library，而容量较小的 CDN Locations 则只存放比较热门的视频。Netflix 每天判断哪些视频比较热门，并在 Off-peak Hours 分发这些内容。
+
+Push Caching 的核心思想是：
+
+**预测未来的需求，在 Network Traffic 较低时提前准备内容，而不是在需求出现时才处理。**
+
+**2.5 当你点击 Netflix 的 Play Button 时，发生了什么？**
+
+现在把前面的知识全部连接起来。
+
+<img src="./assets/CleanShot%202026-12-15%20at%208.22.49%20PM.png" alt="CleanShot 2026-12-15 at 8.22.49 PM" style="zoom:67%;" />
+
+Netflix Video Streaming 的简化 Sequence Diagram
+
+**Step 1：Select a Movie**
+
+你的 Client 向运行在 AWS 上的 Netflix Backend 发送播放请求。
+
+**Step 2：CDN Server Selection**
+
+Netflix Backend 找出哪些 CDN Servers 存有这部电影，并从中选择合适的 Server。
+
+根据教材，通常优先选择用户 ISP 内部存有该电影的 CDN Server，否则通常选择附近 IXP 的 CDN Server。
+
+**Step 3：Return IP Address and Manifest File**
+
+Backend 返回两个重要的信息：
+
+| Information           | Purpose                                             |
+| --------------------- | --------------------------------------------------- |
+| CDN Server IP Address | 告诉 Client 应该连接哪个 Server                     |
+| Manifest File         | 告诉 Client 有哪些视频版本，以及获取这些版本的 URLs |
+
+Manifest File 可以理解为一份视频资源的目录。
+
+它本身不是电影，而是告诉 Client 可以去哪里获取不同版本的视频。
+
+**Step 4：Request Video Chunks**
+
+Client 不需要一次下载整部电影，而是通过 HTTP GET Request，使用 Byte-range Header 请求视频中的一部分。
+
+下面是一个概念性的 HTTP Request 示例：
+
+```
+GET /movie-720p.mp4 HTTP/1.1
+Host: cdn.example.com
+Range: bytes=0-999999
+```
+
+`Range` 表示 Client 只要求获取指定范围内的 Bytes，而不是整个文件。
+
+根据教材，Netflix 使用的 Chunk 大约包含 4 秒钟的视频内容。
+
+**Step 5：Adaptive Streaming**
+
+Client 一边下载 Chunk，一边测量实际的 Throughput，并通过 Rate-determination Algorithm 决定下一个 Chunk 应该使用哪个 Bitrate。
+
+*Adaptive Streaming 示例*
+
+<img src="./assets/CleanShot%202026-12-15%20at%208.23.48%20PM.png" alt="CleanShot 2026-12-15 at 8.23.48 PM" style="zoom:67%;" />
+
+每个 Chunk 可以选择不同的视频质量，不需要重新下载整部电影。
+
+这就是为什么你观看 Netflix 时，有时候画面会突然变模糊，然后又恢复清晰。
+
+系统宁愿暂时降低 Video Quality，也尽量避免 Playback Stall（视频因为没有足够的数据而停止播放）。
+
+**3. Case Study 2: YouTube**
+
+YouTube 于 2005 年 4 月推出，并于 2006 年 11 月被 Google 收购。
+
+与 Netflix 类似，YouTube 也使用自己的 Private CDN，并将 Server Clusters 部署在许多 IXP 和 ISP Locations，同时也可以直接从 Google Data Centers 提供视频。
+
+但是，两者在 CDN Design 上存在重要的区别。
+
+**3.1 Video Upload and Processing**
+
+Netflix 的视频主要来自电影制作公司等内容提供者，而 YouTube 的视频可以由大量普通用户上传。
+
+当你上传一个视频到 YouTube 时，基本流程如下：
+
+![CleanShot 2026-12-15 at 8.24.14 PM](./assets/CleanShot%202026-12-15%20at%208.24.14%20PM.png)
+
+YouTube 会将收到的视频转换成适合 YouTube 播放的 Format，并创建多个不同 Bitrate 的版本。这些 Processing 工作在 Google Data Centers 内完成。
+
+这也解释了为什么你刚刚上传一个 4K Video 时，有时只能先观看低 Resolution 的版本。更高质量的版本可能还在 Processing。
+
+**3.2 Pull Caching**
+
+与 Netflix 不同，教材介绍的 YouTube CDN 采用 **Pull Caching**。
+
+Pull Caching 的核心思想是：当有用户请求某个尚未存放在 Cache Server 中的内容时，才从其他内容来源获取并缓存该内容。
+
+**第一次请求视频 — Cache Miss**
+
+<img src="./assets/CleanShot%202026-12-15%20at%208.24.36%20PM.png" alt="CleanShot 2026-12-15 at 8.24.36 PM" style="zoom:67%;" />
+
+CDN Server 没有该视频，需要从上游内容来源获取。
+
+**之后的请求 — Cache Hit**
+
+<img src="./assets/CleanShot%202026-12-15%20at%208.24.55%20PM.png" alt="CleanShot 2026-12-15 at 8.24.55 PM" style="zoom:67%;" />
+
+只要视频仍在 Cache 中，就可以直接提供给其他用户。
+
+*为什么 YouTube 更适合 Pull Caching？*
+
+从 System Design 的角度理解：
+
+YouTube 每天都会收到大量新视频，其中有些视频会获得数百万次观看，有些可能永远只有几次观看。
+
+如果 YouTube 把每一个新视频都提前复制到全球所有 CDN Servers，就可能造成大量 Storage 和 Network Resources 的浪费。
+
+Pull Caching 允许内容根据实际需求进入 Cache，而不是完全依靠提前预测。
+
+当然，这是一种设计上的解释，并不意味着 Push Caching 无法用于 YouTube，或者 Pull Caching 无法用于 Netflix。
+
+**3.3 DNS Redirection**
+
+另一个重要区别是 YouTube 如何为 Client 选择 CDN Server。
+
+教材指出，YouTube 使用 **DNS Redirect**。
+
+我们之前学习 DNS 时，知道 DNS 可以将 Domain Name 转换成 IP Address。
+
+但 DNS 并不一定每次都返回同一个 IP Address。它也可以根据用户的位置、Network Conditions 和 Server Load，返回不同 CDN Server 的 IP Address。
+
+<img src="./assets/CleanShot%202026-12-15%20at%208.25.15%20PM.png" alt="CleanShot 2026-12-15 at 8.25.15 PM" style="zoom:67%;" />
+
+Google 通常倾向于选择 RTT 最低的 Cluster。
+
+**RTT（Round-Trip Time）** 是一个消息从 Client 发送到 Server，再收到相应回复所需要的时间。
+
+但是，RTT 最低的 Server 不一定永远是最好的选择。
+
+假设有以下三个 CDN Clusters：
+
+*Cluster Selection 模拟*
+
+![CleanShot 2026-12-15 at 8.25.55 PM](./assets/CleanShot%202026-12-15%20at%208.25.55%20PM.png)
+
+Cluster A 的 Load 过高。虽然 Cluster B 的 RTT 较高，但选择它有助于分散请求，减轻 Cluster A 的压力。
+
+教学模拟，并非 Google 实际使用的 Cluster-selection Algorithm。
+
+这种将请求分散到不同 Servers 的思想称为 **Load Balancing**。
+
+这里要理解的是，Server Selection 并不是单纯寻找地理距离最近的 Server，而是需要考虑整体服务表现。
+
+**4. Netflix vs. YouTube**
+
+这是整节最重要的对比。
+
+| Feature              | Netflix                         | YouTube                |
+| -------------------- | ------------------------------- | ---------------------- |
+| CDN                  | Private CDN                     | Private CDN            |
+| CDN Name / Owner     | Open Connect                    | Google                 |
+| Video Processing     | Amazon Cloud                    | Google Data Centers    |
+| Content Source       | 电影制作公司等内容提供者        | 大量用户上传           |
+| Server Location      | IXP、ISP                        | IXP、ISP、Data Centers |
+| Caching Strategy     | **Push Caching**                | **Pull Caching**       |
+| Cache Population     | 提前主动分发                    | 根据实际请求获取       |
+| CDN Server Selection | **Application-level Selection** | **DNS Redirect**       |
+| Video Delivery       | HTTP Streaming                  | HTTP Streaming         |
+| Multiple Bitrates    | Yes                             | Yes                    |
+
+**4.1 Push Caching vs. Pull Caching**
+
+![CleanShot 2026-12-15 at 8.26.23 PM](./assets/CleanShot%202026-12-15%20at%208.26.23%20PM.png)
+
+两种设计并没有绝对的好坏。
+
+Push Caching 依赖对未来需求的预测，Pull Caching 则依赖实际发生的需求。
+
+**4.2 Direct Server Selection vs. DNS Redirect**
+
+**Netflix — Backend 决定 CDN Server**
+
+<img src="./assets/CleanShot%202026-12-15%20at%208.26.41%20PM.png" alt="CleanShot 2026-12-15 at 8.26.41 PM" style="zoom:67%;" />
+
+Netflix Backend 直接返回所选 CDN Server 的 IP Address 和 Manifest File，因此不需要通过 DNS Redirect 来进行这次 CDN Server Selection。
+
+**YouTube — DNS System 协助选择 CDN Server**
+
+<img src="./assets/CleanShot%202026-12-15%20at%208.26.53%20PM.png" alt="CleanShot 2026-12-15 at 8.26.53 PM" style="zoom:67%;" />
+
+DNS System 返回合适的 CDN Cluster 对应的 IP Address，Client 再连接该 Cluster 获取视频。
+
+注意，Netflix 不需要 DNS Redirect 来完成这里的 Server Selection，并不代表 Netflix 完全不使用 DNS。这是两个不同的概念。
+
+**5. Big Picture：这一节真正想教你的是什么？**
+
+作者并不只是想让你了解 Netflix 和 YouTube。
+
+而是希望通过这两个案例，让你看到前面学习的 Computer Networking Concepts 是如何共同工作的。
+
+![CleanShot 2026-12-15 at 8.27.21 PM](./assets/CleanShot%202026-12-15%20at%208.27.21%20PM.png)
+
+这些技术并不是互相独立的，它们分别解决一个大型 Network Application 中的不同问题。
+
+**6. Summary Notes**
+
+| Key Term           | Meaning                                         |
+| ------------------ | ----------------------------------------------- |
+| Open Connect       | Netflix 自己建立的 Private CDN                  |
+| Content Ingestion  | 接收原始视频内容                                |
+| Content Processing | 创建不同 Format 和 Bitrate 的视频版本           |
+| Push Caching       | 提前主动将内容分发到 CDN Servers                |
+| Pull Caching       | 在 Cache Miss 发生时获取内容                    |
+| Off-peak Hours     | Network Traffic 较低的时段                      |
+| Manifest File      | 描述可获取的视频版本及其 URLs                   |
+| Byte-range Request | 通过 HTTP 请求文件中特定范围的 Bytes            |
+| DNS Redirect       | 利用 DNS Resolution 将 Client 指向合适的 Server |
+| Load Balancing     | 将请求分散到多个 Servers                        |
+| Adaptive Streaming | 动态调整所请求的视频 Bitrate                    |
+
+**最需要记住的四个知识点：**
+
+Netflix 使用 AWS 处理 Application Backend 和 Video Processing，使用 Open Connect 传输视频。
+
+Netflix 使用 Push Caching，YouTube 在教材描述的架构中使用 Pull Caching。
+
+Netflix Backend 直接选择 CDN Server，而 YouTube 使用 DNS Redirect。
+
+两者都通过 HTTP Streaming 和分布式 CDN 来实现大规模的视频分发。
+
+以上以第 9 版教材 Section 2.5.4 为依据。教学中的 Bitrate、时间、RTT 和 Load 数值均为帮助理解而设计的示例；由于两家公司的内部实现属于 Proprietary Technology，教材描述的架构不应被理解为其所有现行系统的完整实现细节。
