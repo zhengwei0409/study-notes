@@ -2,13 +2,13 @@
 typora-copy-images-to: "./assets"
 ---
 
-# Chapter 1: Computer Networks and the Internet
+# 1 Computer Networks and the Internet
 
 ## 1.1 What Is the Internet?
 
 There are a couple of ways to answer this question. One way is to describe the nuts and bolts of the Internet, that is, the basic hardware and software components that make up the Internet. The other way is to describe the Internet in terms of a networking infrastructure that provides services to distributed applications.
 
-### **1.1.1 A Nuts-and-Bolts Description**
+### 1.1.1 A Nuts-and-Bolts Description
 
 **1. 什么是 A Nuts-and-Bolts Description？**
 
@@ -190,7 +190,7 @@ Internet 的主要 Protocols 统称为 **TCP/IP**。
 
 整个通信过程中的 Devices 都需要遵守相应的 Protocols。
 
-### **1.1.2 A Services Description**
+### 1.1.2 A Services Description
 
 在上一节 **1.1.1 A Nuts-and-Bolts Description**，我们从 Internet 的组成结构来理解 Internet，例如 Router、Packet Switch、Communication Link、End System 等。
 
@@ -301,7 +301,7 @@ TCP 和 UDP 的具体工作原理将在后续章节详细学习，目前只需�
 
 Internet 是一个为 Distributed Application 提供 Communication Services 的 Infrastructure，而 Application Program 可以通过 Socket Interface 使用这些 Services，实现不同 End System 之间的 Data 交换。
 
-### **1.1.3 What Is a Protocol?**
+### 1.1.3 What Is a Protocol?
 
 **1. 什么是 Protocol？**
 
@@ -427,7 +427,7 @@ Protocol 是一套 Communication Rules，规定：
 
 整本 *Computer Networking: A Top-Down Approach* 的核心，其实就是学习各种 Network Protocol，理解它们解决什么问题、为什么需要它们，以及它们如何运作。
 
-## **1.2 The Network Edge**
+## 1.2 The Network Edge
 
 这一节开始深入介绍 Internet 的组成部分。作者首先从我们日常生活中最熟悉的设备开始讲解，例如 Computer、Smartphone 和 Server，然后才进入 Internet 内部的运作机制。
 
@@ -545,7 +545,7 @@ Chrome 作为 Client 请求 Video，而 YouTube Server 负责提供 Video。
 
 **Internet 的主要目的是让不同的 End Systems 相互通信。Application Programs 运行在 End Systems 上，而 Network Core 负责在它们之间传输 Data。**
 
-### **1.2.1 Access Networks**
+### 1.2.1 Access Networks
 
 这一节主要想回答一个问题：**我们的电脑、手机等设备，到底是如何连接到 Internet 的？**
 
@@ -775,7 +775,7 @@ WiFi 只是让你的设备通过 Wireless Signal 连接到 Local Network 的技�
 
 **Access Network 解决的是设备如何进入 Network 的问题，而 Network Core 解决的是 Data 如何在不同 Network 之间传输，最终到达 Destination 的问题。**
 
-### **1.2.2 Physical Media**
+### 1.2.2 Physical Media
 
 这一节（课本第 16–19 页）主要回答一个非常基础的问题：
 
@@ -963,7 +963,7 @@ shaded lines.
 
 ![Figure 1.10. The network core](./assets/textbook/figure-1-10-network-core.png)
 
-### **1.3.1 Packet Switching**
+### 1.3.1 Packet Switching
 
 在上一节 **Network Edge**，我们学习了 End Systems（例如电脑、手机、Server）如何连接到 Internet。
 
@@ -1184,7 +1184,7 @@ Internet 使用 Routing Protocols 来自动确定网络路径，并帮助建立�
 
 简单来说，**Routing 负责决定怎么走，Forwarding 负责实际执行。**
 
-### **1.3.2 Circuit Switching**
+### 1.3.2 Circuit Switching
 
 这一节主要讨论一个问题：**当多个 End Systems 需要通过同一个 Network 传输数据时，应该如何分配 Network Resources？**
 
@@ -1433,7 +1433,7 @@ File 有 640,000 bits，每秒可以发送 64,000 bits。
 
 **最重要的理解：** Circuit Switching 和 Packet Switching 不仅是两种传输数据的方式，也是两种共享 Network Resources 的方式。FDM 和 TDM 则是实现资源划分的技术。
 
-### **1.3.3 A Network of Networks**
+### 1.3.3 A Network of Networks
 
 **1. 这一节在讲什么？**
 
@@ -1676,7 +1676,7 @@ Internet 并不是一个单独的 Network，而是由不同的 ISPs 和 Content 
 >
 > 顺便一提，Malaysia 也有自己的 IXP，叫作 [Malaysia Internet Exchange (MyIX)](https://myix.my/?utm_source=chatgpt.com)。Maxis、TM 和 TIME 都参与其中。
 
-## **1.4 Delay, Loss, and Throughput in Packet-Switched Networks**
+## 1.4 Delay, Loss, and Throughput in Packet-Switched Networks
 
 *Page 32 — Introduction, before Section 1.4.1*
 
@@ -1736,7 +1736,7 @@ Internet 并不是一个单独的 Network，而是由不同的 ISPs 和 Content 
 
 这一小段只是 Section 1.4 的 Introduction，目的是让你理解为什么需要学习这三个概念。目前不需要记忆任何公式。
 
-### **1.4.1 Overview of Delay in Packet-Switched Networks**
+### 1.4.1 Overview of Delay in Packet-Switched Networks
 
 **1. 这一节在讲什么？**
 
@@ -1948,7 +1948,7 @@ Nodal Delay 是一个 Packet 在某个 Node 的处理、排队、发送以及传
 
 **最重要的是理解 Transmission 和 Propagation 的区别，而不是单纯背诵公式。** Transmission 关注多久才能把数据全部送出去，Propagation 关注数据送出去后多久才能到达另一端。
 
-### **1.4.2 Queuing Delay and Packet Loss**
+### 1.4.2 Queuing Delay and Packet Loss
 
 **1. 这一节在讲什么？**
 
@@ -2098,7 +2098,7 @@ Network 也是同样的道理。
 
 **一句话总结：** 当 Packet 到达的速度超过 Link 及时发送它们的能力时，Packet 就需要排队等待；如果连等待的空间都没有了，就会发生 Packet Loss。
 
-### **1.4.3 End-to-End Delay**
+### 1.4.3 End-to-End Delay
 
 **1. 这一节在讲什么？**
 
@@ -2330,7 +2330,7 @@ Hop 表示沿途经过的第几个网络节点。
 
 
 
-### **1.4.4 Throughput in Computer Networks**
+### 1.4.4 Throughput in Computer Networks
 
 **1. 这一节在讲什么？**
 
@@ -2520,7 +2520,7 @@ Hop 表示沿途经过的第几个网络节点。
 
 
 
-## **1.5 Protocol Layers and Their Service Models**
+## 1.5 Protocol Layers and Their Service Models
 
 **1. What is this part about?**
 
@@ -2565,7 +2565,7 @@ Computer Networking 也采用类似的设计思想。
 
 这些概念会在接下来的 1.5.1 中正式展开。
 
-### **1.5.1 Layered Architecture**
+### 1.5.1 Layered Architecture
 
 **1. 这一节在讲什么？**
 
@@ -2817,7 +2817,7 @@ Physical Layer 的数据单位是 **Bit**。
 
 现阶段，你不需要深入理解 TCP、UDP、IP 或 Ethernet 的具体工作原理。只需要清楚每个 Layer 为什么存在、负责什么，以及它们之间的关系。后面的章节会逐一深入介绍。
 
-### **1.5.2 Encapsulation**
+### 1.5.2 Encapsulation
 
 **1. What is this section about?**
 
@@ -3032,7 +3032,7 @@ Host 实现五个 Layers，Router 通常实现底部三个 Layers，而 Link-lay
 >
 > **Packet 是一个比较通用的术语。** 当我们不特别区分 Protocol Layer 时，可以用 Packet 来泛指在 Network 中传输的数据单位。
 
-## **1.6 Networks Under Attack**
+## 1.6 Networks Under Attack
 
 1\. Introduction
 
@@ -3297,7 +3297,7 @@ Internet 最初是基于用户互相信任的假设设计的，但现代 Interne
 Sections 1.1 through 1.6 presented an overview of the technology of computer networking and the Internet. You should know enough now to impress your family and friends! However, if you really want to be a big hit at the next cock-
 tail party, you should sprinkle your discourse with tidbits (to casually add small, interesting pieces of information, facts, or gossip into your conversation or writing to make it more engaging) about the fascinating history of the Internet [Segaller 1998].
 
-### **1.7.1 The Development of Packet Switching: 1961–1972**
+### 1.7.1 The Development of Packet Switching: 1961–1972
 
 **1. 这一节在讲什么？**
 
@@ -3433,7 +3433,7 @@ Packet Switching was developed to efficiently support bursty computer traffic, l
 
 本节最重要的不是记住历史，而是理解 **为什么现代 Internet 采用 Packet Switching，以及它最初是为了解决什么问题。**
 
-### **1.7.2 Proprietary Networks and Internetworking: 1972–1980**
+### 1.7.2 Proprietary Networks and Internetworking: 1972–1980
 
 **1. 这一节在讲什么？**
 
@@ -3606,7 +3606,7 @@ Ethernet 最初的设计目的是连接多台 Computers、Printers 和 Shared Di
 
 1972–1980 年，Computer Networking 从连接 Computers 发展到连接 Networks，并形成了现代 Internet 最核心的 Protocols：TCP、UDP 和 IP。
 
-### **1.7.3 A Proliferation of Networks: 1980–1990**
+### 1.7.3 A Proliferation of Networks: 1980–1990
 
 **1. What is this section about?**
 
@@ -3720,7 +3720,7 @@ Minitel 使用 X.25 Protocol Suite，而不是 TCP/IP。
 
 不需要刻意背诵每一个 Network 的名字或传输速度，重点是理解整个历史发展过程，以及 TCP/IP、DNS 和 Congestion Control 出现的背景。
 
-### **1.7.4 The Internet Explosion: The 1990s**
+### 1.7.4 The Internet Explosion: The 1990s
 
 **1. 这一节在讲什么？**
 
@@ -3866,7 +3866,7 @@ Internet 在 1990s 之前就已经存在，但 Web 让普通人真正感受到 I
 
 这节属于历史背景，不需要死记每一家公司的名字或每一个年份。**最重要的是理解为什么 World Wide Web 的出现，让 Internet 从研究人员使用的技术，变成影响全球社会和经济的基础设施。**
 
-### **1.7.5 The New Millennium**
+### 1.7.5 The New Millennium
 
 **1. What is this section about?**
 
@@ -4000,7 +4000,7 @@ Cloud Computing 提供两个主要优势：
 
 也就是说，Networking Technology 的进步创造了新的 Application，而新的 Application 又推动 Networking Technology 继续发展。
 
-## **1.8 Summary**
+## 1.8 Summary
 
 **1. What is this section about?**
 
@@ -4112,7 +4112,7 @@ Chapter 1 本质上是一个 **Mini-Course in Computer Networking**，目的是�
 
 ## 1.9 Exercise
 
-### **Section 1.1: What Is the Internet?**
+### 1.9.1 Section 1.1: What Is the Internet?
 
 **R1. Host vs End System**
 
@@ -4210,7 +4210,7 @@ Standards are important because they ensure that hardware and software developed
 
 Standards ensure interoperability between different systems.
 
-### **Section 1.2: The Network Edge**
+### 1.9.2 Section 1.2: The Network Edge
 
 **R4. List four access technologies and classify them.**
 

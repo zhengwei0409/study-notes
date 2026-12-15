@@ -2,13 +2,13 @@
 typora-copy-images-to: "./assets"
 ---
 
-# **About the Authors**
+# 0 About the Authors
 
 *原书第 iii–iv 页，PDF 第 5–6 页。*
 
 这部分主要介绍两位作者的教育背景、职业经历、研究方向以及学术成就。
 
-## **1. Jim Kurose**
+## 0.1 Jim Kurose
 
 <img src="./assets/textbook/jim-kurose.png" alt="Jim Kurose" style="zoom:90%;" />
 
@@ -25,7 +25,7 @@ Jim Kurose 是 University of Massachusetts Amherst 的 Distinguished University 
 
 他在 Computer Networking 领域获得了许多重要的学术奖项，也是 IEEE、ACM 和 AAAS 的 Fellow。
 
-### **他的主要研究方向**
+### 0.1.1 他的主要研究方向
 
 | Research Area                       | 简单理解                                   |
 | ----------------------------------- | ------------------------------------------ |
@@ -39,7 +39,7 @@ Jim Kurose 是 University of Massachusetts Amherst 的 Distinguished University 
 
 这些就是他的研究领域所涉及的问题。
 
-## **2. Keith Ross**
+## 0.2 Keith Ross
 
 <img src="./assets/textbook/keith-ross.png" alt="Keith Ross" style="zoom:90%;" />
 
@@ -57,7 +57,7 @@ Keith Ross 是 NYU Abu Dhabi 的 Professor of Computer Science。
 
 除了学术研究，他也是 Wimba 的 Co-founder 和首任 CEO。Wimba 是一家开发 E-learning Multimedia Applications 的公司，于 2010 年被 Blackboard 收购。
 
-### **他的主要研究方向**
+### 0.2.1 他的主要研究方向
 
 | Research Area                       | 简单理解                                            |
 | ----------------------------------- | --------------------------------------------------- |
@@ -70,7 +70,7 @@ Keith Ross 是 NYU Abu Dhabi 的 Professor of Computer Science。
 
 他也是 IEEE 和 ACM 的 Fellow，并获得过多个 Best Paper Award。
 
-## **3. 补充：几个可能陌生的术语**
+## 0.3 补充：几个可能陌生的术语
 
 这些术语在阅读 Computer Science 书籍或 Research Paper 时也经常出现。
 
@@ -84,7 +84,7 @@ Keith Ross 是 NYU Abu Dhabi 的 Professor of Computer Science。
 | Best Paper Award                   | 授予优秀 Research Paper 的奖项。                             |
 | Lifetime Achievement Award         | 表彰一个人在某个领域长期杰出贡献的奖项。                     |
 
-## **4. 两位作者是如何认识的？**
+## 0.4 两位作者是如何认识的？
 
 一个有趣的背景是，Jim Kurose 和 Keith Ross 早在 **1979 年**就认识了。
 

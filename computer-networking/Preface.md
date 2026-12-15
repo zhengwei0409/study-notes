@@ -2,7 +2,7 @@
 typora-copy-images-to: "./assets"
 ---
 
-# **Preface**
+# 0 Preface
 
 *原书第 vi–xvi 页，PDF 第 8–18 页。*
 
@@ -10,7 +10,7 @@ Preface 是作者在正式进入 Chapter 1 之前，向读者介绍这本书的�
 
 这一部分主要回答以下问题：这本书适合谁阅读？为什么采用 Top-Down Approach？第 9 版更新了什么？我们应该如何学习 Computer Networking？
 
-## **1. Introduction**
+## 0.1 Introduction
 
 这本书的第一版在大约 25 年前出版。根据作者的介绍，截至第 9 版：
 
@@ -20,7 +20,7 @@ Preface 是作者在正式进入 Chapter 1 之前，向读者介绍这本书的�
 
 随着 Internet 和 Computer Networking Technology 不断发展，作者也不断更新教材，让学生学习现代技术，而不只是过去的技术。
 
-## **2. What's New in the Ninth Edition?**
+## 0.2 What's New in the Ninth Edition?
 
 第 9 版保留了原本的教学理念，但更新了许多技术内容。
 
@@ -41,7 +41,7 @@ Preface 是作者在正式进入 Chapter 1 之前，向读者介绍这本书的�
 
 这部分只需要大致了解，不需要记忆。
 
-## **3. Audience**
+## 0.3 Audience
 
 **这本书适合什么人？**
 
@@ -55,7 +55,7 @@ Preface 是作者在正式进入 Chapter 1 之前，向读者介绍这本书的�
 
 以你已经掌握的 Java 和 Backend Development 知识，完全可以开始阅读这本书，不需要额外学习其他 Prerequisites。
 
-## **4. What Is Unique About This Textbook?**
+## 0.4 What Is Unique About This Textbook?
 
 作者认为，这本书有三个最重要的特点：
 
@@ -73,7 +73,7 @@ Preface 是作者在正式进入 Chapter 1 之前，向读者介绍这本书的�
 
 这三个特点是整个 Preface 最值得理解的内容。
 
-### **4.1 A Top-Down Approach**
+### 0.4.1 A Top-Down Approach
 
 首先，你需要知道 Computer Networking 是一个非常庞大的领域，涉及许多 Hardware、Software、Protocols 和 Technologies。
 
@@ -125,7 +125,7 @@ Physical Layer → Link Layer → Network Layer → Transport Layer → Applicat
 
 本书会在 Chapter 2 就介绍 Socket Programming，让学生尝试编写自己的 Network Application。书中的 Socket Programming 示例使用 Python，以避免复杂的代码影响对 Networking Concept 的理解。
 
-### **4.2 An Internet Focus**
+### 0.4.2 An Internet Focus
 
 Computer Network 是一个广泛的概念，而 Internet 是其中一个实际存在的大型 Computer Network。
 
@@ -137,7 +137,7 @@ Computer Network 是一个广泛的概念，而 Internet 是其中一个实际�
 
 当然，本书也会介绍其他 Network Architecture 中的概念和 Protocols，只是重点仍然是 Internet。
 
-### **4.3 Teaching Networking Principles**
+### 0.4.3 Teaching Networking Principles
 
 这是作者特别强调的另一个教学理念。
 
@@ -168,7 +168,7 @@ Computer Network 是一个广泛的概念，而 Internet 是其中一个实际�
 
 Shelf Life 原本指商品的保质期，在这里是指知识能够长期保持价值，不容易过时。
 
-## **5. Student Resources**
+## 0.5 Student Resources
 
 除了这本教材，作者还提供了许多辅助学习资源。
 
@@ -194,7 +194,7 @@ Wireshark 是一个 Network Protocol Analyzer，可以让你观察实际在网�
 
 这样可以把抽象的知识与真实的 Network Behavior 联系起来。
 
-## **6. Pedagogical Features**
+## 0.6 Pedagogical Features
 
 Pedagogical 是一个与 Teaching 和 Education 有关的英文单词。
 
@@ -209,7 +209,7 @@ Pedagogical Features 在这里指这本教材的教学特色。
 
 作者也刻意避免因为自己的研究兴趣，而过度偏重某些 Networking Topics。
 
-## **7. Supplements for Instructors**
+## 0.7 Supplements for Instructors
 
 这部分主要介绍提供给 Lecturer 的教学资源，例如 PowerPoint Slides、Solutions Manual、Programming Assignments、Wireshark Labs 和 LMS Packages。
 
@@ -217,7 +217,7 @@ LMS 是 Learning Management System，例如 Moodle 和 Canvas，用于管理课�
 
 作为自学者，这部分简单了解即可。
 
-## **8. Chapter Dependencies**
+## 0.8 Chapter Dependencies
 
 **这一部分很重要，因为它告诉我们应该按照什么顺序学习。**
 
@@ -235,7 +235,7 @@ Chapter 1 提供整个 Computer Networking 领域的概览，并介绍大量基�
 
 作者建议按照顺序完成 Chapter 1–6。之后，你可以自由选择先学习 Wireless and Mobile Networks，还是 Security in Computer Networks。
 
-## **9. One Final Note & Acknowledgments**
+## 0.9 One Final Note & Acknowledgments
 
 最后，作者鼓励读者提供 Feedback，例如指出教材中的错误、建议新的练习题，以及提出不同的观点。
 
@@ -243,7 +243,7 @@ Acknowledgments 则是感谢参与教材编写、审阅、改进和出版的人�
 
 这两部分没有需要掌握的 Networking 知识，因此我省略了具体人员名单和感谢内容。
 
-## **Preface — Key Takeaways**
+## 0.10 Preface — Key Takeaways
 
 你只需要记住以下四点：
 
