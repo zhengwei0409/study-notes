@@ -9451,7 +9451,7 @@ Binary Search 的核心机制
 
 **情况 1：**`nums[mid] == target`
 
-<img src="../../../../Library/Application%20Support/CleanShot/media/media_vFUKJFUCpL/CleanShot%202026-12-15%20at%2010.05.10%20AM.png" alt="CleanShot 2026-12-15 at 10.05.10 AM" style="zoom:67%;" />
+<img src="./assets/CleanShot%202026-12-15%20at%2010.05.10%20AM.png" alt="CleanShot 2026-12-15 at 10.05.10 AM" style="zoom:67%;" />
 
 找到了 target，直接 `return mid`。
 
