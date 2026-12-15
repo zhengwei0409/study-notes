@@ -6791,3 +6791,435 @@ DASH 解决的是：**当网络速度发生变化时，应该传输哪个质量�
 所以，下一节 **2.5.3 Content Distribution Networks (CDNs)** 将进一步解决另一个问题：应该从哪个 Server 向用户传输视频？
 
 DASH 负责适应网络状况，CDN 负责改善内容分发的基础设施。两者配合，构成大规模 Video Streaming 的重要基础。
+
+# **2.5.3 Content Distribution Networks (CDNs)**
+
+这一节主要解决一个非常现实的 Computer Networking 问题：
+
+**为什么 YouTube、Netflix 能够同时向全球数百万用户提供高清视频，而且不需要每个用户都连接到同一个 Data Center？**
+
+前面 2.5.2 学习的 HTTP Streaming 和 DASH，解决的是如何根据用户的网络状况动态调整视频质量。
+
+而这一节的 CDN，则是从另一个角度解决问题：**应该从哪里向用户传输视频？**
+
+这两个技术是相互配合的。
+
+# **1. Why do we need a CDN?**
+
+## **1.1 最原始的设计**
+
+假设你现在要开发一个类似 YouTube 的平台。
+
+最容易想到的做法是，在美国建立一个大型 Data Center，把所有视频存放在那里，然后让全世界的用户连接到这个 Data Center。
+
+<img src="./assets/CleanShot%202026-12-15%20at%206.25.22%20PM.png" alt="CleanShot 2026-12-15 at 6.25.22 PM" style="zoom:67%;" />
+
+这个设计在用户数量比较少的时候是可行的。但是，当用户数量达到数百万甚至数亿时，就会出现教材提到的三个主要问题。
+
+## **1.2 Problem 1: Low Throughput**
+
+假设你在 Malaysia 观看一个存放在美国 Server 的视频。
+
+视频数据需要经过许多不同的 ISP、Router 和 Communication Link，才能到达你的电脑。
+
+<img src="./assets/CleanShot%202026-12-15%20at%206.25.38%20PM.png" alt="CleanShot 2026-12-15 at 6.25.38 PM" style="zoom:67%;" />
+
+回忆 Chapter 1 学过的 Bottleneck Link。
+
+整个传输路径的 Throughput 受到其中最慢的 Link 所限制。在这个简化的例子中：
+
+\[ Throughput=\min(100,3,100)=3\ Mbps \]
+
+但是，播放视频每秒需要消耗 8 Mbps 的数据，而你每秒只能收到 3 Mbps 的数据。
+
+当 Video Buffer 中的数据耗尽时，视频就会暂停，等待更多数据到达。
+
+这就是你平时看视频遇到的 Freezing 或 Buffering。
+
+传输路径越长，经过的 Link 越多，就越可能遇到 Bottleneck Link 或 Network Congestion。
+
+## **1.3 Problem 2: Wasted Network Bandwidth**
+
+假设有 10,000 个 Malaysia 用户想观看同一个 100 MB 的视频。
+
+如果所有用户都从美国的 Data Center 获取视频：
+
+\[ 100\ MB \times 10,000=1\ TB \]
+
+相同的视频数据可能需要重复经过同一条国际 Communication Link 10,000 次。
+
+<img src="./assets/CleanShot%202026-12-15%20at%206.25.56%20PM.png" alt="CleanShot 2026-12-15 at 6.25.56 PM" style="zoom:67%;" />
+
+为什么不直接在 Malaysia 存放一份视频，然后让 Malaysia 的用户从当地 Server 获取呢？
+
+这样不仅能够减少国际 Network Traffic，还能够减少 Content Provider 支付给 ISP 的数据传输成本。
+
+## **1.4 Problem 3: Single Point of Failure**
+
+如果所有视频都存放在同一个 Data Center，那么一旦这个 Data Center 发生停电、系统故障或者网络连接中断，全球用户都可能无法观看视频。
+
+这就是所谓的 **Single Point of Failure (SPOF)**。
+
+如果把视频分布在不同地区的 Server，那么其中一个地区发生故障时，系统就有机会让用户连接到其他可用的 Server。
+
+以上三个问题，正是教材引入 CDN 的原因。
+
+# **2. What is a CDN?**
+
+**Content Distribution Network (CDN)** 是一个由多个分布在不同地理位置的 Server 组成的系统。
+
+它主要负责三件事：在不同地区部署 Server、保存 Content 的副本，以及把用户的 Request 分配给能够提供良好体验的 Server。
+
+<img src="./assets/CleanShot%202026-12-15%20at%206.26.15%20PM.png" alt="CleanShot 2026-12-15 at 6.26.15 PM" style="zoom:67%;" />
+
+先认识几个之后会经常遇到的 Technical Terms。
+
+| Term             | 含义                                                 |
+| ---------------- | ---------------------------------------------------- |
+| Origin Server    | 存放原始 Content 的 Server                           |
+| Edge Server      | 部署在比较靠近用户的位置、负责提供 Content 的 Server |
+| Server Cluster   | 一组共同提供服务的 Server                            |
+| Replication      | 将相同的数据复制到不同的 Server                      |
+| Cache            | 保存 Content 副本的存储空间                          |
+| Content Provider | 提供 Content 的公司，例如 Netflix                    |
+| CDN Provider     | 提供 CDN 服务的公司，例如 Akamai                     |
+
+## **2.1 Types of CDN**
+
+教材将 CDN 分成两种：
+
+![CleanShot 2026-12-15 at 6.26.31 PM](./assets/CleanShot%202026-12-15%20at%206.26.31%20PM.png)
+
+两者的基本原理相同，主要区别在于谁拥有和管理 Infrastructure。
+
+# **3. CDN Server Placement Strategies**
+
+现在我们知道要把 Server 分布在不同的地方。
+
+但是，又产生了一个 Engineering Design 问题：
+
+**究竟应该把这些 CDN Server 放在哪里？**
+
+教材介绍了两种设计思路：Enter Deep 和 Bring Home。
+
+## **3.1 Enter Deep**
+
+Enter Deep 的核心思想是：尽可能深入 Access ISP 的 Network，把 Server 放到非常靠近用户的位置。
+
+ISP 就是提供 Internet Access 的公司，例如 Unifi 或 Maxis。
+
+<img src="./assets/CleanShot%202026-12-15%20at%206.27.04%20PM.png" alt="CleanShot 2026-12-15 at 6.27.04 PM" style="zoom:67%;" />
+
+Enter Deep：CDN Cluster 位于 Access ISP 内部
+
+例如，假设 Akamai 将 CDN Server 分别部署在 Unifi、Maxis 和其他 ISP 的 Network 内部。
+
+那么 Unifi 用户观看视频时，视频数据甚至可以不离开 Unifi 的 Network。
+
+这样做的好处是：
+
+- 更低的 Latency。
+- 更少的 Router 和 Communication Link。
+- 通常能够获得更好的 Throughput。
+- 减少跨 ISP 的 Network Traffic。
+
+缺点是 Server Cluster 数量非常多，而且分布广泛，导致 Maintenance 和 Management 更加复杂。
+
+为什么叫 Enter Deep？因为它深入 ISP 的 Network，而不仅仅是在外部连接 ISP。
+
+## **3.2 Bring Home**
+
+Bring Home 采用另一种思路：
+
+不需要深入每一个 Access ISP，而是在少数重要地点建立大型 Server Cluster，通常部署在 IXP。
+
+**Internet Exchange Point (IXP)** 是一个允许不同 Network 直接互相连接和交换 Network Traffic 的地点。你可以把它理解为不同 ISP 共同使用的交通枢纽。
+
+<img src="./assets/CleanShot%202026-12-15%20at%206.27.23%20PM.png" alt="CleanShot 2026-12-15 at 6.27.23 PM" style="zoom:67%;" />
+
+Bring Home：多个 Access ISP 连接至同一个大型 CDN Cluster
+
+这样只需要管理少数大型 Server Cluster，就可以为多个 ISP 提供 Content。
+
+为什么叫 Bring Home？可以理解为不是 CDN 主动进入每一个 ISP，而是让不同 ISP 连接到 CDN 的集中部署地点。
+
+## **3.3 Enter Deep vs. Bring Home**
+
+|                  | Enter Deep      | Bring Home   |
+| ---------------- | --------------- | ------------ |
+| Server Placement | Access ISP 内部 | 通常位于 IXP |
+| Cluster 数量     | 多              | 少           |
+| Cluster 规模     | 相对较小        | 相对较大     |
+| Network Distance | 通常较短        | 可能较长     |
+| Latency          | 通常较低        | 可能较高     |
+| Throughput       | 通常较好        | 可能较低     |
+| Maintenance      | 复杂            | 相对简单     |
+| 教材代表案例     | Akamai          | Limelight    |
+
+这里体现了 Computer Science 中非常常见的 **Trade-off**：为了获得更好的 Performance，可能需要接受更高的 Management Complexity。
+
+# **4. CDN Operation — How does CDN work?**
+
+这是这一节最重要的部分。
+
+假设全球已经部署了许多 CDN Server，现在还有一个问题：
+
+当你访问一个视频 URL 时，你的 Browser 怎么知道应该连接哪一个 CDN Server？
+
+答案是利用之前 2.4 学过的 **DNS**。
+
+## **4.1 Recall: DNS**
+
+DNS 的基本作用是把 Hostname 转换成 IP Address。
+
+例如：
+
+![CleanShot 2026-12-15 at 6.27.45 PM](./assets/CleanShot%202026-12-15%20at%206.27.45%20PM.png)
+
+但是 DNS 并不一定要对所有用户返回相同的 IP Address。
+
+CDN 正是利用这个特点，让不同用户连接不同的 Server。
+
+## **4.2 DNS Redirection**
+
+教材 Figure 2.20（第 128 页）使用了两个虚构的公司作为例子：
+
+| Company   | Responsibility                 |
+| --------- | ------------------------------ |
+| NetCinema | Content Provider，提供视频网站 |
+| KingCDN   | Third-party CDN，负责传输视频  |
+
+假设 NetCinema 有一个视频，其 URL 是：
+
+```
+http://video.netcinema.com/6Y7B23V
+```
+
+其中：
+
+- `video.netcinema.com` 是 Hostname。
+- `/6Y7B23V` 是该视频的 Resource Path。
+
+下面按照教材的六个步骤理解整个过程。
+
+<img src="./assets/CleanShot%202026-12-15%20at%206.28.01%20PM.png" alt="CleanShot 2026-12-15 at 6.28.01 PM" style="zoom:67%;" />
+
+在 Step 3 中，返回另一个 Hostname 的过程可以通过之前学过的 **CNAME Record** 实现。
+
+例如：
+
+```
+video.netcinema.com
+        ↓ CNAME
+a1105.kingcdn.com
+        ↓ A Record
+203.0.113.10
+```
+
+最关键的是 Step 4。真正决定用户连接哪个 CDN Server 的，是 KingCDN 的 DNS Infrastructure。
+
+## **4.3 Does DNS transfer the video?**
+
+不会。
+
+一定要区分以下三个角色：
+
+| Component            | 负责什么？                        |
+| -------------------- | --------------------------------- |
+| NetCinema Web Server | 提供网站和视频链接                |
+| DNS Server           | 帮助 Client 找到合适的 CDN Server |
+| CDN Content Server   | 真正传输视频数据                  |
+
+DNS 只负责帮助 Client 找到目的地，并不负责传输实际的视频。
+
+获得 IP Address 之后，Client 就直接向 CDN Content Server 发送 HTTP Request。
+
+整个 DNS Redirection 过程通常对用户是 Transparent 的，也就是说，用户不需要知道背后究竟是哪一台 Server 在提供视频。
+
+# **5. Cluster Selection Strategies**
+
+现在我们知道 CDN 可以利用 DNS 将用户分配给不同的 Server Cluster。
+
+但是如何决定哪个 Cluster 最合适呢？
+
+这个决定机制就叫做 **Cluster Selection Strategy**。
+
+## **5.1 Geographically Closest Cluster**
+
+最简单的方法，就是选择地理位置最接近用户的 Cluster。
+
+例如，假设你位于 Malaysia：
+
+| CDN Cluster | 假设距离  | Selection |
+| ----------- | --------- | --------- |
+| Malaysia    | 50 km     | Selected  |
+| Singapore   | 350 km    |           |
+| Japan       | 5,000 km  |           |
+| USA         | 15,000 km |           |
+
+CDN 可以通过 Geo-location Database，根据 LDNS 的 IP Address 推测其地理位置。
+
+这种方法简单，但存在三个问题。
+
+**第一，Geographical Distance 不等于 Network Distance。**
+
+<img src="./assets/CleanShot%202026-12-15%20at%206.28.31%20PM.png" alt="CleanShot 2026-12-15 at 6.28.31 PM" style="zoom:67%;" />
+
+地理位置较远的 Server，可能反而拥有更好的 Network Path。
+
+**第二，LDNS 的位置不一定等于用户的位置。**
+
+教材描述的 DNS-based Strategy，CDN 通常看到的是 LDNS 的 IP Address，而不是 Client 的 IP Address。如果 Client 使用一个位于远方的 DNS Resolver，就可能导致 CDN 选错地区。
+
+**第三，没有考虑实时的 Network Congestion。**
+
+距离最近的 Cluster 如果正处于 Network Congestion 状态，可能还不如距离较远但网络畅通的 Cluster。
+
+## **5.2 Real-time Measurement**
+
+为了改善上述问题，CDN 可以定期测量 Network Performance，例如向各地的 LDNS 发送 Probe Messages。
+
+Probe 就是用来测试 Network 状况的 Message，例如 Ping。
+
+实际上，CDN 可以考虑 Delay、Packet Loss、Available Bandwidth 等因素，而不是单纯依赖地理距离。
+
+不过这种方法也有局限：有些 LDNS 被设置为不回应这些 Probe Messages。
+
+教材没有规定一种统一的 Cluster Selection Algorithm，不同 CDN Provider 可以采用自己的 Proprietary Strategy。
+
+# **6. CDN Caching**
+
+另一个非常重要的问题：
+
+假设 YouTube 有数亿个视频，难道每一个 CDN Cluster 都要保存所有视频吗？
+
+显然没有必要，因为这样会消耗大量 Storage Space，同时也会产生巨大的 Network Traffic。
+
+而且，不同国家的用户对视频的需求也不同。
+
+因此，CDN Cluster 通常只存储一部分 Content，并根据需求更新 Cache 中的内容。
+
+教材介绍了两种 Caching Strategy。
+
+## **6.1 Push Strategy**
+
+Push Strategy 是指 CDN 在用户发出 Request 之前，主动将 Content 复制到各地的 Cache。
+
+<img src="./assets/CleanShot%202026-12-15%20at%206.28.59%20PM.png" alt="CleanShot 2026-12-15 at 6.28.59 PM" style="zoom:67%;" />
+
+在用户观看视频之前，Content 就已经准备好了。
+
+例如 Netflix 预计明天有一部新电影会非常受欢迎，于是提前把这部电影复制到不同地区的 CDN Cache。
+
+当用户观看时，电影已经在附近的 CDN Server 上了。
+
+优点是用户第一次 Request 就可以直接获取视频。缺点是 CDN 必须预测用户需求，如果预测错误，可能浪费 Storage 和 Bandwidth。
+
+## **6.2 Pull Strategy**
+
+Pull Strategy 则是等用户真正 Request 某个 Content 时，才在需要的情况下获取和缓存它。
+
+这里需要认识两个概念：
+
+**Cache Hit**：Cache 已经存在用户需要的 Content。
+
+**Cache Miss**：Cache 没有用户需要的 Content，需要从其他 Server 获取。
+
+<img src="./assets/CleanShot%202026-12-15%20at%206.29.14%20PM.png" alt="CleanShot 2026-12-15 at 6.29.14 PM" style="zoom:67%;" />
+
+<img src="./assets/CleanShot%202026-12-15%20at%206.29.29%20PM.png" alt="CleanShot 2026-12-15 at 6.29.29 PM" style="zoom:67%;" />
+
+注意，发生 Cache Miss 时，CDN 不一定要等到整个视频下载完成之后才开始传输给用户。
+
+它可以在收到视频开头的数据之后，就开始 Streaming，同时继续获取剩余的视频数据，从而减少用户的等待时间。
+
+如果 Cache 的 Storage 已经满了，CDN 就需要移除一些不常被 Request 的 Content，为新的 Content 腾出空间。这属于 Cache Replacement 问题。
+
+## **6.3 Push vs. Pull**
+
+|                | Push Strategy              | Pull Strategy                  |
+| -------------- | -------------------------- | ------------------------------ |
+| 复制时机       | 用户 Request 之前          | 用户 Request 时发生 Cache Miss |
+| 驱动因素       | 预测需求                   | 实际需求                       |
+| 第一次 Request | 通常较快                   | 可能需要额外等待               |
+| Storage 使用   | 可能保存不受欢迎的 Content | 根据实际需求缓存               |
+| 教材代表案例   | Netflix                    | YouTube                        |
+
+根据教材，Akamai 则结合了 Push 和 Pull 两种 Strategy。
+
+# **7. Case Studies**
+
+这一节的最后还包含两个实际案例。
+
+## **7.1 Akamai: Living on the Edge**
+
+Akamai 是从 1990 年代末开始发展 CDN 的先驱之一。
+
+根据教材引用的 2023 年底数据：
+
+<img src="./assets/CleanShot%202026-12-15%20at%206.29.51%20PM.png" alt="CleanShot 2026-12-15 at 6.29.51 PM" style="zoom:80%;" />
+
+Akamai 的核心技术可以归纳为两个部分：
+
+**Content Replication and Placement Algorithm**：决定哪些 Content 需要复制、需要多少副本，以及这些副本应该放在哪里。
+
+**Redirection Service**：决定用户应该连接到哪一个拥有所需 Content、并且能够提供良好服务的 Server。
+
+这也使 Akamai 能够应对 Flash Crowd，即在短时间内突然出现大量用户 Request 同一个 Content 的情况。
+
+## **7.2 Google's Data Center and Network Infrastructure**
+
+Google 同时使用大型 Data Center 和靠近用户的 Network Edge Site。
+
+<img src="./assets/CleanShot%202026-12-15%20at%206.30.04%20PM.png" alt="CleanShot 2026-12-15 at 6.30.04 PM" style="zoom:67%;" />
+
+并不是所有 Content 都适合提前复制到各地的 Cache。
+
+例如 YouTube 视频可以被许多用户重复观看，因此适合 Caching。
+
+但是 Gmail 邮件和 Google Search Results 通常涉及个人数据或者实时计算，因此教材将这类 Dynamic Content 主要交给大型 Data Center 处理。
+
+Google 还拥有自己的 Private Global Network，称为 B4，用于连接不同 Data Center。B4 的具体管理机制会在 Chapter 5 学习，现在只需要知道它的用途，不需要深入研究。
+
+这里的重点是：**同一个 Application 的不同 Content，可以由不同的 Server 提供。**
+
+# **8. CDN vs. DASH vs. HTTP vs. DNS**
+
+学到这里，可能会发现有许多不同的技术共同参与了 Video Streaming。
+
+但是它们并不冲突，因为它们各自解决不同的问题。
+
+| Technology   | 解决的问题                          |
+| ------------ | ----------------------------------- |
+| CDN          | 应该从哪个 Server 获取视频？        |
+| DNS          | 如何获得该 Server 的 IP Address？   |
+| HTTP         | 如何向 Server 请求视频数据？        |
+| DASH         | 应该请求哪个 Bitrate 的视频 Chunk？ |
+| Video Buffer | 如何减少播放过程中出现的中断？      |
+
+<img src="./assets/CleanShot%202026-12-15%20at%206.30.22%20PM.png" alt="CleanShot 2026-12-15 at 6.30.22 PM" style="zoom:80%;" />
+
+CDN 负责改善 Content Delivery 的 Network 条件，而 DASH 负责适应不断变化的 Network 条件。
+
+# **9. Summary Notes**
+
+| Concept            | Key Takeaway                                             |
+| ------------------ | -------------------------------------------------------- |
+| CDN                | 将 Content 分布到不同地区，靠近用户提供服务              |
+| Single Data Center | 存在 Bottleneck、重复传输和 Single Point of Failure 问题 |
+| Private CDN        | Content Provider 自己拥有 CDN                            |
+| Third-party CDN    | 使用其他公司提供的 CDN 服务                              |
+| Enter Deep         | 深入 Access ISP 部署 Server                              |
+| Bring Home         | 在少数地点集中部署大型 Cluster                           |
+| DNS Redirection    | 利用 DNS 将 Client 分配给合适的 CDN Server               |
+| Cluster Selection  | 根据地理位置或 Network Performance 选择 Cluster          |
+| Push Strategy      | 提前复制 Content                                         |
+| Pull Strategy      | 根据实际 Request 获取并缓存 Content                      |
+| Cache Hit          | Cache 中存在所需 Content                                 |
+| Cache Miss         | Cache 中不存在所需 Content                               |
+
+最后，从 First Principles 的角度来看，CDN 最核心的设计思想其实非常简单：
+
+**既然无法消除长距离 Network Transmission 带来的所有问题，那就改变 Content 存放的位置，让数据更靠近需要它的用户。**
+
+这也是 Distributed Systems 中非常重要的一种设计思维：通过 Replication、Caching 和 Geographical Distribution，以额外的 Storage 和 Management Complexity 换取更好的 Performance、Scalability 和 Availability。
