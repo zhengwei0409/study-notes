@@ -37,6 +37,7 @@ typora-copy-images-to: "./assets"
 29. [Add Two Numbers](#29-add-two-numbers)
 30. [Find the Duplicate Number](#30-find-the-duplicate-number)
 31. [LRU Cache](#31-lru-cache)
+32. [Binary Search](#32-binary-search)
 
 ---
 
@@ -9344,3 +9345,344 @@ Summary Notes
 HashMap 解决了「如何快速找到」，Doubly Linked List 解决了「如何快速移动和删除」。
 
 只要理解了这一点，即使以后忘记了 LRU Cache 的具体代码，你也能够从 First Principles 重新推导出整个 Solution，而不需要死记硬背。
+
+---
+
+## 32. Binary Search
+
+### 32.1 Question
+
+**LeetCode 704**
+
+题目给你两个东西：
+
+- `nums`：一个已经按照 ascending order 排序的整数 array。
+- `target`：你需要寻找的整数。
+
+如果 `target` 存在于 `nums` 中，返回它的 index；如果不存在，则返回 `-1`。
+
+例如：
+
+```
+nums = [-1, 0, 3, 5, 9, 12]
+target = 9
+```
+
+<img src="./assets/CleanShot%202026-12-15%20at%2010.04.03%20AM.png" alt="CleanShot 2026-12-15 at 10.04.03 AM" style="zoom:80%;" />
+
+由于 `9` 位于 index `4`，所以返回：
+
+```
+return 4;
+```
+
+但是这道题有一个非常重要的限制：
+
+**Time Complexity 必须是 O(log n)。**
+
+这个限制决定了我们不能只是简单地遍历整个 array。
+
+### 32.2 Idea
+
+从 First Principles 思考
+
+最直接的方法：Linear Search
+
+假设你完全不知道 Binary Search，你最自然的想法应该是从第一个 element 开始，一个一个检查，直到找到 target。
+
+```
+for (int i = 0; i < nums.length; i++) {
+    if (nums[i] == target) {
+        return i;
+    }
+}
+
+return -1;
+```
+
+<img src="./assets/CleanShot%202026-12-15%20at%2010.04.32%20AM.png" alt="CleanShot 2026-12-15 at 10.04.32 AM" style="zoom:80%;" />
+
+从左到右逐个检查，共检查 5 次才找到 9。
+
+这个方法当然是正确的。
+
+但是，如果 array 有 1,000,000 个 elements，而 target 刚好在最后一个位置，那么你就需要检查 1,000,000 次。
+
+因此，Linear Search 的 Time Complexity 是 O(n)，不符合题目要求。
+
+我们有没有浪费已知的信息？
+
+注意题目特意告诉我们：
+
+> nums is sorted in ascending order.
+
+既然 array 已经排序了，我们为什么还要一个一个寻找？
+
+假设你有一本 1000 页的书，你想找到第 800 页。
+
+你会从第 1 页开始一页一页翻吗？
+
+通常你会直接翻到中间，例如第 500 页。
+
+因为：
+
+- 800 大于 500，所以前面的 500 页都不需要再检查。
+- 接着翻到剩余部分的中间，例如第 750 页。
+- 800 大于 750，所以又可以排除一大部分。
+- 不断重复，直到找到第 800 页。
+
+这就是 Binary Search 背后的核心思想。
+
+**利用 sorted data 的特性，每次比较都排除大约一半的 search space，而不是只排除一个 element。**
+
+这里的 search space，就是 target 仍然有可能存在的范围。
+
+Binary Search 的核心机制
+
+我们需要三个 variables：
+
+| Variable | 作用                             |
+| -------- | -------------------------------- |
+| `left`   | 当前 search space 最左边的 index |
+| `right`  | 当前 search space 最右边的 index |
+| `mid`    | 当前 search space 中间的 index   |
+
+每次找到中间位置后，只可能出现三种情况。
+
+**情况 1：**`nums[mid] == target`
+
+<img src="../../../../Library/Application%20Support/CleanShot/media/media_vFUKJFUCpL/CleanShot%202026-12-15%20at%2010.05.10%20AM.png" alt="CleanShot 2026-12-15 at 10.05.10 AM" style="zoom:67%;" />
+
+找到了 target，直接 `return mid`。
+
+**情况 2：**`nums[mid] < target`
+
+<img src="./assets/CleanShot%202026-12-15%20at%2010.05.38%20AM.png" alt="CleanShot 2026-12-15 at 10.05.38 AM" style="zoom:80%;" />
+
+假设 target 是 `3`，而中间的 value 是 `7`。
+
+右边的所有 elements 都大于或等于 `7`，因此不可能是 `3`。
+
+```
+right = mid - 1;
+```
+
+我们不需要真的删除 array 中的 elements，只需要移动 `left` 和 `right`，缩小我们需要寻找的范围。
+
+### 32.3 Solution
+
+Java
+
+这里采用最经典的 iterative Binary Search，并且让 `left` 和 `right` 都包含在 search space 内。
+
+```
+class Solution {
+    public int search(int[] nums, int target) {
+
+        // 初始化 search space
+        int left = 0;
+        int right = nums.length - 1;
+
+        // 只要 search space 还没有变成空的，就继续寻找
+        while (left <= right) {
+
+            // 找到当前 search space 的中间 index
+            int mid = left + (right - left) / 2;
+
+            if (nums[mid] == target) {
+
+                // 找到 target，返回它的 index
+                return mid;
+
+            } else if (nums[mid] < target) {
+
+                // Target 只可能在右半部分
+                // 排除 mid 以及它左边的所有 elements
+                left = mid + 1;
+
+            } else {
+
+                // Target 只可能在左半部分
+                // 排除 mid 以及它右边的所有 elements
+                right = mid - 1;
+            }
+        }
+
+        // Search space 已经为空，仍然找不到 target
+        return -1;
+    }
+}
+```
+
+理解代码中容易困惑的地方
+
+为什么使用 `left <= right`，而不是 `left < right`？
+
+因为当 `left == right` 时，search space 里面仍然有一个 element 尚未检查。
+
+<img src="./assets/CleanShot%202026-12-15%20at%2010.06.51%20AM.png" alt="CleanShot 2026-12-15 at 10.06.51 AM" style="zoom:80%;" />
+
+假设 target 就是 `5`。
+
+如果使用：
+
+```
+while (left < right)
+```
+
+当 `left == right` 时，loop 就会结束，导致最后一个 element 没有被检查。
+
+因此，在我们采用的这种 inclusive search space 写法中，应该使用：
+
+```
+while (left <= right)
+```
+
+只有当 `left > right` 时，search space 才真正变成空的。
+
+为什么计算 `mid` 的方式那么复杂？
+
+你可能会想，直接这样写不就可以了吗？
+
+```
+int mid = (left + right) / 2;
+```
+
+从数学角度来说，这是正确的。
+
+但是在 Java 中，`int` 有一个最大值：
+
+```
+Integer.MAX_VALUE = 2147483647
+```
+
+如果 `left` 和 `right` 都非常大，那么 `left + right` 就有可能超过 `int` 可以表示的范围，导致 Integer Overflow。
+
+因此，更安全的写法是：
+
+```
+int mid = left + (right - left) / 2;
+```
+
+直观理解：
+
+```
+left = 4;
+right = 10;
+```
+
+<img src="./assets/CleanShot%202026-12-15%20at%2010.07.16%20AM.png" alt="CleanShot 2026-12-15 at 10.07.16 AM" style="zoom:67%;" />
+
+先计算 `left` 和 `right` 之间的距离，再从 `left` 出发，向右移动一半的距离。
+
+```
+mid = 4 + (10 - 4) / 2;
+mid = 4 + 3;
+mid = 7;
+```
+
+结果相同，但避免了上述 Integer Overflow 问题。
+
+为什么是 `mid + 1` 和 `mid - 1`？
+
+为什么不直接写成：
+
+```
+left = mid;
+right = mid;
+```
+
+因为我们已经检查过 `mid`，并且确定它不是 target，所以没有必要再保留它。
+
+更重要的是，这样写可能导致 Infinite Loop。
+
+例如：
+
+```
+nums = [3, 9];
+target = 9;
+
+left = 0;
+right = 1;
+mid = 0;
+```
+
+此时 `nums[mid]` 是 `3`，小于 target。
+
+如果执行 `left = mid`，那么 `left` 依然是 `0`，整个 search space 完全没有变化。下一次 iteration 又会得到相同的 `mid`，不断重复。
+
+所以必须使用：
+
+```
+left = mid + 1;
+```
+
+这样才能保证每一次 iteration 都会缩小 search space，最终结束 loop。
+
+Time & Space Complexity
+
+Time Complexity：O(log n)
+
+假设有 64 个 elements，每次 iteration 都将剩余的 search space 缩小大约一半。
+
+![CleanShot 2026-12-15 at 10.07.40 AM](./assets/CleanShot%202026-12-15%20at%2010.07.40%20AM.png)
+
+最坏情况下，64 个 elements 只需要 7 次比较。
+
+之所以叫 O(log n)，是因为我们关注的不是 array 有多少个 elements，而是需要进行多少次减半操作才能结束寻找。
+
+比较一下 Linear Search 和 Binary Search 在 worst case 下所需要的比较次数：
+
+| Array Size    | Linear Search | Binary Search |
+| ------------- | ------------- | ------------- |
+| 10            | 10            | 4             |
+| 100           | 100           | 7             |
+| 1,000         | 1,000         | 10            |
+| 10,000        | 10,000        | 14            |
+| 1,000,000     | 1,000,000     | 20            |
+| 1,000,000,000 | 1,000,000,000 | 30            |
+
+<img src="./assets/CleanShot%202026-12-15%20at%2010.08.04%20AM.png" alt="CleanShot 2026-12-15 at 10.08.04 AM" style="zoom:80%;" />
+
+即使有 10 亿个已经排序的 elements，Binary Search 最多也只需要 30 次比较。
+
+这就是 O(log n) 如此高效的原因。
+
+Space Complexity：O(1)
+
+我们只使用了三个额外的 integer variables：
+
+```
+int left;
+int right;
+int mid;
+```
+
+无论 array 有 10 个还是 1,000,000 个 elements，需要的额外 memory 都不会随着 array 的大小增长。
+
+所以 Space Complexity 是 O(1)。
+
+为什么叫 Binary Search？
+
+Binary 本身有「二」的意思。
+
+每次通过 `mid` 将 search space 分成两个部分，然后判断哪一个部分仍然有可能包含 target，舍弃另一个部分。
+
+这里的 Binary 并不是指我们需要将数字转换成 Binary Number，而是指这种将寻找范围一分为二的策略。
+
+Key Takeaway
+
+不要只是记住 Binary Search 的代码，而是理解它背后的逻辑：
+
+**如果已有的信息能够证明某个范围不可能包含答案，就没有必要继续检查那个范围。**
+
+整个 Binary Search 可以归纳为：
+
+```
+nums[mid] == target  →  找到了
+nums[mid] < target   →  去右边找
+nums[mid] > target   →  去左边找
+left > right         →  找不到
+```
+
+Binary Search 真正强大的地方不仅仅是寻找 sorted array 中的某个数字。在之后更高级的 LeetCode problems 中，只要你能够通过一次判断，有依据地排除一半的 search space，就有可能使用 Binary Search，即使题目没有直接给你一个 sorted array。
