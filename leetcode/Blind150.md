@@ -38,6 +38,7 @@ typora-copy-images-to: "./assets"
 30. [Find the Duplicate Number](#30-find-the-duplicate-number)
 31. [LRU Cache](#31-lru-cache)
 32. [Binary Search](#32-binary-search)
+33. [Search a 2D Matrix](#33-search-a-2d-matrix)
 
 ---
 
@@ -9686,3 +9687,388 @@ left > right         →  找不到
 ```
 
 Binary Search 真正强大的地方不仅仅是寻找 sorted array 中的某个数字。在之后更高级的 LeetCode problems 中，只要你能够通过一次判断，有依据地排除一半的 search space，就有可能使用 Binary Search，即使题目没有直接给你一个 sorted array。
+
+---
+
+## 33. Search a 2D Matrix
+
+### 33.1 Question
+
+**LeetCode 74**
+
+题目给你一个 `m × n` 的 Matrix，其中：
+
+- `m`：Row 的数量。
+- `n`：Column 的数量。
+- `target`：你需要寻找的数字。
+
+例如：
+
+<img src="./assets/CleanShot%202026-12-17%20at%2012.19.44%20AM.png" alt="CleanShot 2026-12-17 at 12.19.44 AM" style="zoom:67%;" />
+
+m = 3，n = 4，target = 3
+
+如果 `target = 3`，返回 `true`，因为 3 存在于 Matrix 中。
+
+如果 `target = 13`，返回 `false`，因为 13 不存在于 Matrix 中。
+
+但是题目有两个非常重要的条件。
+
+**条件一：每一个 Row 都按照 non-decreasing order 排列。**
+
+也就是数字从小到大排列，允许出现相同的数字。
+
+```
+1  3  5  7
+```
+
+**条件二：每一个 Row 的第一个数字，都大于上一个 Row 的最后一个数字。**
+
+```
+ 1   3   5   7
+             ↓
+10  11  16  20
+
+10 > 7
+```
+
+这意味着不仅每一个 Row 是 sorted 的，实际上整个 Matrix 都具有全局的排序关系。
+
+题目还要求 Time Complexity 必须为：
+
+\[ O(\log(m \times n)) \]
+
+这就是为什么我们需要使用 Binary Search，而不是逐个检查每一个元素。
+
+### 33.2 Idea
+
+这道题本质上是 **Binary Search 在 2D Array 中的应用**。
+
+真正需要学习的不是一种新的搜索 Algorithm，而是如何利用 Matrix 的特殊性质，将一个看似二维的问题转换成一个一维的问题。
+
+从第一性原理思考 Solution
+
+最直接的做法：Brute Force
+
+如果题目没有任何排序条件，我们只能逐个检查每一个元素。
+
+```
+for (int row = 0; row < m; row++) {
+    for (int col = 0; col < n; col++) {
+        if (matrix[row][col] == target) {
+            return true;
+        }
+    }
+}
+
+return false;
+```
+
+由于一共有 `m × n` 个元素，最坏情况下需要检查所有元素。
+
+Time Complexity：`O(m × n)`。
+
+但这样没有利用题目提供的排序条件，也不满足题目的要求。
+
+最关键的发现：Matrix 其实是一个 Sorted Array
+
+仔细观察这个 Matrix。
+
+<img src="./assets/CleanShot%202026-12-17%20at%2012.20.09%20AM.png" alt="CleanShot 2026-12-17 at 12.20.09 AM" style="zoom:67%;" />
+
+如果我们将所有 Row 连接在一起，就会得到：
+
+```
+[1, 3, 5, 7, 10, 11, 16, 20, 23, 30, 34, 60]
+```
+
+这不就是一个普通的 Sorted Array 吗？
+
+既然它是一个 Sorted Array，我们就可以直接使用之前学过的 Binary Search。
+
+但是这里有一个问题：如果真的创建一个新的 Array，然后将所有元素复制进去，那么复制本身就需要 `O(m × n)` 的时间。
+
+即使之后使用 Binary Search，整体 Time Complexity 依然不符合要求。
+
+所以我们需要一个更聪明的方法：
+
+**不实际创建 1D Array，只是在逻辑上将 2D Matrix 当成 1D Array 使用。**
+
+这种思路可以称为 Virtual Flattening。
+
+如何将 1D Index 转换成 2D Index？
+
+这是整道题最重要、也是唯一比较陌生的部分。
+
+假设我们有以下 Matrix，每一个位置都同时拥有一个虚拟的 1D Index 和真正的 2D Index。
+
+<img src="./assets/CleanShot%202026-12-17%20at%2012.20.26%20AM.png" alt="CleanShot 2026-12-17 at 12.20.26 AM" style="zoom:67%;" />
+
+例如，数字 `16`：
+
+- 1D Index：`6`
+- 2D Index：`matrix[1][2]`
+
+问题是：如果 Binary Search 给我们 `mid = 6`，我们如何知道它对应的是 `matrix[1][2]`？
+
+使用 Division 寻找 Row
+
+每一个 Row 有 4 个元素。
+
+```
+Index 0 ~ 3   → Row 0
+Index 4 ~ 7   → Row 1
+Index 8 ~ 11  → Row 2
+```
+
+所以，只需要将 Index 除以每个 Row 的元素数量。
+
+```
+row = index / n;
+```
+
+例如：
+
+```
+row = 6 / 4;  // 1
+```
+
+因为 Java 的 Integer Division 会舍弃小数部分，所以结果是 `1`。
+
+直觉上，它是在问：**到达 Index 6 之前，已经经过了多少个完整的 Row？**
+
+使用 Modulo 寻找 Column
+
+知道了 Row 之后，我们需要知道该元素在这个 Row 的第几个位置。
+
+```
+col = index % n;
+```
+
+例如：
+
+```
+col = 6 % 4;  // 2
+```
+
+Index 6 已经经过了一个完整的 Row（4 个元素），剩下 2 个位置，因此 Column 是 2。
+
+最终：
+
+```
+matrix[6 / 4][6 % 4]
+matrix[1][2]
+```
+
+得到数字 `16`。
+
+Solution 的完整过程
+
+现在我们已经解决了 Index 转换的问题，剩下的就是普通的 Binary Search。
+
+假设 `target = 3`。
+
+<img src="./assets/CleanShot%202026-12-17%20at%2012.21.32%20AM.png" alt="CleanShot 2026-12-17 at 12.21.32 AM" style="zoom:67%;" />
+
+<img src="./assets/CleanShot%202026-12-17%20at%2012.21.57%20AM.png" alt="CleanShot 2026-12-17 at 12.21.57 AM" style="zoom:67%;" />
+
+<img src="./assets/CleanShot%202026-12-17%20at%2012.22.10%20AM.png" alt="CleanShot 2026-12-17 at 12.22.10 AM" style="zoom:67%;" />
+
+<img src="./assets/CleanShot%202026-12-17%20at%2012.22.23%20AM.png" alt="CleanShot 2026-12-17 at 12.22.23 AM" style="zoom:67%;" />
+
+原本有 12 个元素，但是我们只需要进行 4 次比较，就能够找到 `target`。
+
+每一次比较都能够排除大约一半的 Search Range。
+
+### 33.3 Solution
+
+Java
+
+```
+class Solution {
+    public boolean searchMatrix(int[][] matrix, int target) {
+
+        int m = matrix.length;       // Number of rows
+        int n = matrix[0].length;    // Number of columns
+
+        // Treat the matrix as a virtual 1D array
+        int left = 0;
+        int right = m * n - 1;
+
+        while (left <= right) {
+
+            int mid = left + (right - left) / 2;
+
+            // Convert 1D index to 2D index
+            int row = mid / n;
+            int col = mid % n;
+
+            int value = matrix[row][col];
+
+            if (value == target) {
+                return true;
+            } else if (value < target) {
+                left = mid + 1;
+            } else {
+                right = mid - 1;
+            }
+        }
+
+        return false;
+    }
+}
+```
+
+Code Explanation
+
+获取 Matrix 的大小
+
+```
+int m = matrix.length;
+int n = matrix[0].length;
+```
+
+在 Java 中，2D Array 本质上是一个包含其他 Array 的 Array。
+
+```
+int[][] matrix = {
+    {1, 3, 5, 7},
+    {10, 11, 16, 20},
+    {23, 30, 34, 60}
+};
+```
+
+`matrix.length` 告诉我们外层 Array 包含多少个 Row。
+
+`matrix[0].length` 告诉我们第一个 Row 包含多少个元素。
+
+因此：
+
+```
+m = 3;
+n = 4;
+```
+
+初始化 Binary Search 的范围
+
+```
+int left = 0;
+int right = m * n - 1;
+```
+
+由于我们将 Matrix 想象成一个 1D Array，所以一共有：
+
+```
+3 * 4 = 12
+```
+
+个元素，Index 的范围就是 `0` 到 `11`。
+
+注意，`left`、`right` 和 `mid` 都是虚拟的 1D Index，而不是 Row Index。
+
+找到中间的元素
+
+```
+int mid = left + (right - left) / 2;
+```
+
+这与普通的 Binary Search 完全一样。使用这种写法而不是 `(left + right) / 2`，是为了避免潜在的 Integer Overflow。
+
+将 1D Index 转换成 2D Index
+
+```
+int row = mid / n;
+int col = mid % n;
+
+int value = matrix[row][col];
+```
+
+这是整个 Solution 与普通 Binary Search 唯一重要的区别。
+
+如果你已经熟悉这个公式，甚至可以直接写成：
+
+```
+int value = matrix[mid / n][mid % n];
+```
+
+缩小 Search Range
+
+```
+if (value == target) {
+    return true;
+} else if (value < target) {
+    left = mid + 1;
+} else {
+    right = mid - 1;
+}
+```
+
+因为整个 Matrix 具有全局排序关系：
+
+- `value == target`：找到目标。
+- `value < target`：排除 `mid` 以及左边所有元素。
+- `value > target`：排除 `mid` 以及右边所有元素。
+
+如果最终 `left > right`，说明 Search Range 已经为空，因此返回 `false`。
+
+Time & Space Complexity
+
+| Complexity       | Result          | 原因                                     |
+| ---------------- | --------------- | ---------------------------------------- |
+| Time Complexity  | `O(log(m × n))` | 每一次 Iteration 排除大约一半的元素      |
+| Space Complexity | `O(1)`          | 没有创建新的 Array，只使用固定数量的变量 |
+
+特别注意，这个 Solution 并没有真正将 Matrix 转换成 1D Array，因此不需要额外的 `O(m × n)` Space，也不需要花时间复制元素。
+
+这个方法适用于所有 Sorted Matrix 吗？
+
+不一定。
+
+例如下面这个 Matrix：
+
+```
+1   4   7
+2   5   8
+3   6   9
+```
+
+虽然每个 Row 和每个 Column 都是 sorted 的，但是将它展开之后：
+
+```
+[1, 4, 7, 2, 5, 8, 3, 6, 9]
+```
+
+它不再是一个 Sorted Array，因此不能使用这道题的 Solution。
+
+这实际上就是 LeetCode 240. Search a 2D Matrix II 所涉及的另一种问题。
+
+所以，题目的第二个条件并不是多余的，而是让 Virtual Flattening + Binary Search 成立的关键。
+
+Summary Notes
+
+**Pattern：Binary Search + Virtual Flattening**
+
+<img src="./assets/CleanShot%202026-12-17%20at%2012.23.10%20AM.png" alt="CleanShot 2026-12-17 at 12.23.10 AM" style="zoom:67%;" />
+
+**Key Formula**
+
+```
+row = mid / n;
+col = mid % n;
+```
+
+**Reverse Formula**
+
+如果需要将 2D Index 转换回 1D Index：
+
+```
+index = row * n + col;
+```
+
+Time：`O(log(m × n))`
+
+Space：`O(1)`
+
+这道题真正值得学习的是一种 Problem Solving 思维：**当一个问题看起来比较复杂时，先观察它的性质，看看能不能改变看待数据的方式，将它转换成一个已经会解决的问题。**
+
+在这里，我们没有改变 Data Structure 本身，只是改变了访问它的方式，就成功地将一个 2D Search 问题转换成了最普通的 Binary Search。
