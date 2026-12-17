@@ -39,6 +39,7 @@ typora-copy-images-to: "./assets"
 31. [LRU Cache](#31-lru-cache)
 32. [Binary Search](#32-binary-search)
 33. [Search a 2D Matrix](#33-search-a-2d-matrix)
+34. [Koko Eating Bananas](#34-koko-eating-bananas)
 
 ---
 
@@ -10072,3 +10073,257 @@ Space：`O(1)`
 这道题真正值得学习的是一种 Problem Solving 思维：**当一个问题看起来比较复杂时，先观察它的性质，看看能不能改变看待数据的方式，将它转换成一个已经会解决的问题。**
 
 在这里，我们没有改变 Data Structure 本身，只是改变了访问它的方式，就成功地将一个 2D Search 问题转换成了最普通的 Binary Search。
+
+---
+
+## 34. Koko Eating Bananas
+
+### 34.1 Question
+
+**LeetCode 875**
+
+假设有 4 堆香蕉：
+
+```
+int[] piles = {3, 6, 7, 11};
+int h = 8;
+```
+
+<img src="./assets/CleanShot%202026-12-18%20at%2012.42.13%20AM.png" alt="CleanShot 2026-12-18 at 12.42.13 AM" style="zoom:67%;" />
+
+Koko 可以自行决定每小时吃多少根香蕉，这个速度称为 `k`。
+
+但是有一个非常重要的规则：
+
+**每个小时只能选择一堆香蕉。即使提前吃完这一堆，也不能在同一个小时继续吃另一堆。**
+
+例如，当 `k = 4` 时：
+
+| 香蕉数量 | 每小时吃的数量 | 所需时间   |
+| -------- | -------------- | ---------- |
+| 3        | 3              | 1 小时     |
+| 6        | 4 + 2          | 2 小时     |
+| 7        | 4 + 3          | 2 小时     |
+| 11       | 4 + 4 + 3      | 3 小时     |
+| **总计** |                | **8 小时** |
+
+因此，`k = 4` 可以让 Koko 在规定时间内吃完所有香蕉。
+
+题目要求的是：**能够在** `h` **小时内吃完所有香蕉的最小整数速度** `k`**。**
+
+### 34.2 Idea
+
+这道题的核心是 **Binary Search on Answer**，也就是对可能的答案进行 Binary Search，而不是在一个已有的 sorted array 中寻找元素。
+
+如何计算所需时间？
+
+假设一堆有 11 根香蕉，每小时吃 4 根。
+
+<img src="./assets/CleanShot%202026-12-18%20at%2012.42.53%20AM.png" alt="CleanShot 2026-12-18 at 12.42.53 AM" style="zoom:87%;" />
+
+**总共需要 3 小时。**
+
+数学上，我们需要使用 Ceiling Division，即除法之后向上取整。
+
+\[ \text{hours}=\left\lceil\frac{11}{4}\right\rceil=3 \]
+
+在 Java 中，可以使用以下方式：
+
+```
+int hours = (piles[i] + k - 1) / k;
+```
+
+例如：
+
+```
+(11 + 4 - 1) / 4 = 14 / 4 = 3
+```
+
+由于 Java 的 Integer Division 会舍弃小数部分，所以我们提前加上 `k - 1`，就能实现向上取整。
+
+当然，也可以写成：
+
+```
+int hours = (int) Math.ceil((double) piles[i] / k);
+```
+
+两者的目的相同，但前一种不需要 Floating-point Arithmetic。
+
+从最简单的解决方法开始：Brute Force
+
+既然不知道最快能够满足条件的最小速度，我们可以从 `k = 1` 开始逐个尝试。
+
+逐个尝试的结果：
+
+| 速度 k | 所需时间 | 是否满足条件 |
+| ------ | -------- | ------------ |
+| 1      | 27 小时  | ❌            |
+| 2      | 15 小时  | ❌            |
+| 3      | 10 小时  | ❌            |
+| 4      | 8 小时   | ✅            |
+| 5      | 8 小时   | ✅            |
+| 6      | 6 小时   | ✅            |
+| 7      | 5 小时   | ✅            |
+
+第一个满足条件的速度就是答案 `4`。
+
+但是，如果香蕉数量非常大，逐个尝试每一种速度就会非常慢。
+
+为什么可以使用 Binary Search？
+
+观察刚才的结果，你会发现一个非常重要的规律：
+
+**随着吃香蕉的速度增加，所需的时间只会减少或者保持不变，不可能增加。**
+
+![CleanShot 2026-12-18 at 12.44.19 AM](./assets/CleanShot%202026-12-18%20at%2012.44.19%20AM.png)
+
+如果我们将每一个速度是否满足条件表示成 Boolean：
+
+![CleanShot 2026-12-18 at 12.44.36 AM](./assets/CleanShot%202026-12-18%20at%2012.44.36%20AM.png)
+
+寻找第一个 True
+
+所有 `false` 都在左边，所有 `true` 都在右边。
+
+这种性质叫作 **Monotonicity**。
+
+例如：
+
+- 如果 `k = 3` 太慢，那么 `k = 1` 和 `k = 2` 一定也太慢。
+- 如果 `k = 6` 可以吃完，那么 `k = 7`、`k = 8` 等一定也可以吃完。
+
+这意味着我们每一次尝试，都可以直接排除一半的搜索范围。
+
+这就是 Binary Search 的本质，而不只是寻找 sorted array 中的某个元素。
+
+确定 Binary Search 的搜索范围
+
+我们需要确定 `left` 和 `right`。
+
+**最小可能速度：**
+
+```
+int left = 1;
+```
+
+Koko 每小时至少需要吃一根香蕉。
+
+**最大需要考虑的速度：**
+
+```
+int right = 11;
+```
+
+也就是 `piles` 中最大的元素。
+
+为什么？因为当 `k = 11` 时，每一堆香蕉最多只需要一个小时就能吃完。再继续增加速度，也无法减少所需时间，因为一个小时只能吃一堆。
+
+所以搜索范围是：
+
+\[ [1,\max(piles)] \]
+
+题目保证 `h` 不小于香蕉堆的数量，因此这个范围内一定存在有效答案。
+
+### 34.3 Solution
+
+Java
+
+```
+class Solution {
+    public int minEatingSpeed(int[] piles, int h) {
+
+        int left = 1;
+        int right = 0;
+
+        // 找出最大的香蕉堆，作为速度的上限
+        for (int pile : piles) {
+            right = Math.max(right, pile);
+        }
+
+        while (left < right) {
+
+            // 计算中间速度
+            int mid = left + (right - left) / 2;
+
+            long hours = 0;
+
+            // 计算以 mid 的速度吃完所有香蕉所需的时间
+            for (int pile : piles) {
+                hours += (pile + mid - 1) / mid;
+            }
+
+            if (hours > h) {
+                // 速度太慢，需要提高速度
+                left = mid + 1;
+            } else {
+                // 当前速度有效，尝试寻找更小的速度
+                right = mid;
+            }
+        }
+
+        return left;
+    }
+}
+```
+
+这里使用 `long hours` 而不是 `int hours`，是为了避免大量香蕉堆的所需时间相加时发生 Integer Overflow。
+
+为什么是 `right = mid`，而不是 `right = mid - 1`？
+
+这是这道题最值得理解的地方。
+
+当：
+
+```
+hours > h
+```
+
+说明 `mid` 一定不是答案，因此可以直接排除它：
+
+```
+left = mid + 1;
+```
+
+但是当：
+
+```
+hours <= h
+```
+
+说明 `mid` 是一个有效答案。
+
+虽然可能还有更小的有效答案，但我们不能确定。所以必须保留 `mid`：
+
+```
+right = mid;
+```
+
+举个例子，如果搜索范围已经缩小到 `[4, 5]`：
+
+- `mid = 4`
+- `4` 满足条件
+- 如果使用 `right = mid - 1`，就会错误地排除真正的答案 `4`。
+- 使用 `right = mid`，搜索范围变成 `[4, 4]`，正确结束。
+
+Time & Space Complexity
+
+设 `n` 为香蕉堆的数量，`m` 为最大香蕉堆的香蕉数量。
+
+| Complexity | Brute Force | Binary Search |
+| ---------- | ----------- | ------------- |
+| Time       | O(n × m)    | O(n × log m)  |
+| Space      | O(1)        | O(1)          |
+
+Binary Search 每次需要遍历所有香蕉堆来计算时间，所以每次判断是 O(n)，总共进行 O(log m) 次判断。
+
+需要掌握的核心思维
+
+以后遇到要求寻找**满足某个条件的最小值或者最大值**的题目，可以思考三个问题：
+
+1. 答案是否存在一个明确的搜索范围？
+2. 给定一个候选答案，能否判断它是否满足条件？
+3. 这个判断结果是否具有 Monotonicity？
+
+如果三个条件都满足，就应该考虑 **Binary Search on Answer**。
+
+这道题搜索的不是香蕉数组，而是所有可能的吃香蕉速度。这也是它和普通 Binary Search 最大的区别。
