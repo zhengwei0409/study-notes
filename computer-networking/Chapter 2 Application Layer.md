@@ -10161,5 +10161,407 @@ QUIC 利用 UDP 传输数据，但是自己实现 Connection Management、Encryp
 
 因此，从 HTTP/3 Developer 的角度来看，QUIC 就是他直接使用的 Transport Protocol，底层如何利用 UDP 完成通信，则属于 QUIC 的内部实现细节。
 
+## 2.7 Summary
+
+这一节是对整个 **Chapter 2: Application Layer** 的总结，同时也为接下来学习 Chapter 3: Transport Layer 做铺垫。
+
+作者主要希望你建立以下几个重要的认知。
+
+### 2.7.1 理解 Network Application 的基本结构
+
+在这一章开始之前，你可能知道如何使用 Browser、Email、YouTube 等应用程序，却不知道这些程序是如何通过 Internet 互相通信的。
+
+现在，我们已经知道，大多数 Network Application 都涉及：
+
+- 运行在不同 End System 上的 Process。
+- 用于规定双方如何通信的 Application-layer Protocol。
+- 用于发送和接收数据的 Socket。
+- 由 Transport Layer 提供的数据传输服务。
+
+例如，当你使用 Browser 访问一个网站：
+
+```
+Browser (Client)                Web Server
+       │                            │
+       │       HTTP Request         │
+       ├───────────────────────────►│
+       │       HTTP Response        │
+       │◄───────────────────────────┤
+```
+
+这就是典型的 **Client-Server Architecture**。
+
+我们也学习了不同的 Application-layer Protocol 及其用途：
+
+| Protocol | 主要用途                                  |
+| -------- | ----------------------------------------- |
+| HTTP     | 获取 Web Resources、发送 API Request      |
+| SMTP     | 发送和传递 Email                          |
+| IMAP     | 访问和管理 Email                          |
+| DNS      | 查询 Domain Name 对应的 IP Address 等信息 |
+| DASH     | 根据网络状况进行 Adaptive Video Streaming |
+
+此外，我们还学习了 CDN 如何通过分布在不同地理位置的 Server，更高效地向大量用户提供 Video Content。
+
+### 2.7.2 真正理解什么是 Protocol
+
+在 Chapter 1 中，作者已经介绍过 Protocol 的定义。但当时这个概念可能比较抽象。
+
+经过 Chapter 2 的学习，你应该能够更具体地理解：一个 Protocol 主要规定三个方面。
+
+| 方面           | 以 HTTP 为例                              |
+| -------------- | ----------------------------------------- |
+| Message Format | Request 和 Response 应该如何组织          |
+| Message Order  | Client 发送 Request，Server 返回 Response |
+| Actions        | Server 收到 Request 后应该如何处理        |
+
+例如：
+
+```
+GET /index.html HTTP/1.1
+Host: example.com
+```
+
+Server 可能返回：
+
+```
+HTTP/1.1 200 OK
+Content-Type: text/html
+```
+
+Browser 和 Server 的开发者不需要认识彼此，甚至可以使用完全不同的 Programming Language 开发程序。只要双方遵守相同的 Protocol，就能够互相通信。
+
+**Protocol 的核心价值，就是让独立开发的系统能够互相理解和协作。**
+
+这也是整个 Internet 能够运作的重要基础。
+
+### 2.7.3 理解 Application Layer 与 Transport Layer 的关系
+
+这是这一章非常重要的知识点。
+
+Application Layer 负责决定：
+
+> 要发送什么信息，以及双方应该如何理解和处理这些信息。
+
+Transport Layer 负责提供：
+
+> 如何将这些信息从一个 Process 传输到另一个 Process 的服务。
+
+两者通过 Socket API 或其他 Transport API 连接起来。
+
+```
+ Application Layer
+ ┌──────────────────────────┐
+ │ HTTP / SMTP / DNS        │
+ └────────────┬─────────────┘
+              │
+         Transport API
+              │
+ ┌────────────▼─────────────┐
+ │ TCP / UDP / QUIC         │
+ └──────────────────────────┘
+ Transport Layer
+```
+
+这也是为什么我们在 Section 2.6 学习 Socket Programming。
+
+通过 Socket Programming，我们能够理解 Application 如何真正使用 Transport Layer 提供的服务。
+
+例如，你之前学习的 Spring Boot：
+
+```
+你的 Controller
+       ↓
+Spring MVC
+       ↓
+Tomcat
+       ↓
+Socket API
+       ↓
+TCP
+```
+
+虽然平时开发 Java Backend 时，你很少需要直接进行 Socket Programming，但是底层的 Server 和 Library 已经替你完成了这些工作。
+
+原本看起来像 Black Box 的网络通信，现在已经可以逐渐理解它的内部结构了。
+
+### 2.7.4 我们知道了 Transport Layer 提供什么，但还不知道它如何实现
+
+这是作者在这一节特别强调的地方。
+
+在 Chapter 2 中，我们已经学习了 TCP、UDP 和 QUIC 提供的服务。
+
+例如，我们知道 TCP：
+
+- 提供 Reliable Data Transfer。
+- 保证数据按照顺序交付。
+- 是 Connection-oriented 的。
+- 提供 Flow Control 和 Congestion Control。
+
+但是，我们还没有真正回答：
+
+- TCP 如何知道数据丢失了？
+- TCP 如何保证数据按照顺序到达？
+- TCP 如何重新发送丢失的数据？
+- TCP 如何避免发送速度超过 Receiver 的处理能力？
+- TCP 如何判断 Network 是否发生 Congestion？
+
+这些问题正是 **Chapter 3: Transport Layer** 将要解决的。
+
+| Chapter 2                      | Chapter 3                          |
+| ------------------------------ | ---------------------------------- |
+| Transport Layer 提供什么服务？ | Transport Layer 如何实现这些服务？ |
+| 如何使用 TCP 和 UDP？          | TCP 和 UDP 内部如何工作？          |
+| Application Developer 的视角   | Transport Protocol 的设计者视角    |
+
+### 2.7.5 为什么这本书叫 Top-Down Approach？
+
+到这里，你应该也能更加理解这本书的教学顺序。
+
+```
+Application Layer    ← Chapter 2，已完成
+        ↓
+Transport Layer      ← Chapter 3，接下来学习
+        ↓
+Network Layer
+        ↓
+Link Layer
+        ↓
+Physical Layer
+```
+
+作者先让我们理解自己熟悉的 Application，再逐层深入，研究底层是如何支持这些 Application 的。
+
+这种学习方式的好处是，当你学习底层机制时，你已经知道它们存在的目的，以及它们试图解决什么问题。
+
+------
+
+### 2.7.6 核心总结
+
+如果整个 Chapter 2 只记住一句话，我希望你记住：
+
+**Network Application 通过 Application-layer Protocol 规定通信规则，并通过 Transport API 使用 Transport Layer 提供的服务，实现不同 End System 上的 Process 之间的通信。**
+
+接下来，我们将深入这个原本被当作 Black Box 使用的 Transport Layer，学习它究竟是如何工作的。
 
 
+
+## 2.8 Paul Mockapetris：一个改变 Internet 的人
+
+今天，你打开 Chrome，在地址栏输入 `google.com`，几乎瞬间就能进入 Google。
+
+但你有没有想过，计算机是怎么知道 `google.com` 对应哪一台服务器的？又是谁发明了这个机制？
+
+这个人就是 Paul Mockapetris，**DNS（Domain Name System）的发明者**，同时也是 SMTP 的第一个 implementation 的编写者。
+
+有趣的是，他最初甚至不是学 Computer Science 的。
+
+### 2.8.1 故事从一名 Physics 学生开始
+
+Paul 高中时参加了 MIT 的一个暑期 programming 课程，在那里第一次接触 Computer。
+
+后来，他进入 MIT 主修 Physics。但由于需要赚钱维持生活，他找了一份初级 programming 工作，成为 Nicholas Negroponte 创立的 Architecture Machine Group 的第一名员工。
+
+当时的 Computer 非常昂贵，研究团队只有几台别人捐赠的 minicomputer，以及一个昂贵的 hard disk。
+
+他们面临一个问题：
+
+**既然买不起更多硬件，能不能让几台 Computer 共享同一批资源？**
+
+于是，他们把几台 Computer 连接起来，让它们共享 hard disk、I/O devices 和 File System，并开发了一个叫 MagicOS 的 Operating System。
+
+原本只是为了节省资源，解决工作中的实际问题，没想到他们做出来的东西竟然属于当时非常前沿的 Computing Research。
+
+Paul 后来也参与过 Virtual Machine 的研究，以及火箭飞行控制程序的开发。
+
+最终，在导师的鼓励下，他决定离开 Physics，正式走向 Computer Science。
+
+### 2.8.2 在 Cloud Computing 出现之前，他们已经在做类似的事情
+
+Paul 后来前往 UC Irvine 攻读 PhD，加入 Dave Farber 领导的 Distributed Computing System（DCS）项目。
+
+他们通过 ring LAN 将多台 Computer 连接起来，让不同 Computer 上的 process 通过发送 message 来相互协作。
+
+```
+Computer A ───── Computer B
+     │                │
+Computer D ───── Computer C
+```
+
+用今天的眼光来看，这已经具有 Distributed Computing 的基本思想。
+
+一台 Computer 不需要独立完成所有工作，多台 Computer 可以共同合作。
+
+当然，这还不是现代意义上的 Cloud Computing，但已经具备了一些相似的思想。
+
+这段经历非常重要，因为它让 Paul 学会了：
+
+- 如何设计 Distributed System
+- 如何让不同 Computer 相互合作
+- 如何通过 name 找到不同的 process
+- 如何实现 Loose Coupling，让系统中的各个部分不必过度依赖彼此
+
+这些经验，后来都成为他设计 DNS 的基础。
+
+### 2.8.3 一个越来越难管理的文件
+
+1982 年，Paul 完成 PhD，正式加入 USC Information Sciences Institute（ISI）。
+
+当时，他主要研究 Email 和 TCP Performance，但他对这些工作并不是特别满意。
+
+有一天，他的老板 Jon Postel 建议他研究一个正在变得越来越严重的问题：**如何管理 Network 中的命名？**
+
+当时还没有 DNS。
+
+早期 Internet 使用一个叫 `HOSTS.TXT` 的文件记录 Hostname 和 IP Address 之间的关系。
+
+例如：
+
+```
+computer-a    192.0.2.1
+computer-b    192.0.2.2
+computer-c    192.0.2.3
+```
+
+这个文件由 SRI 集中维护，其他 Computer 获取这个文件，就可以知道不同 Hostname 对应的 IP Address。
+
+在 Internet 只有少量 Computer 的时候，这种方式完全可以正常工作。
+
+但随着 Internet 不断扩大，问题出现了。
+
+- 每当有新的 Host 加入，就需要更新文件。
+- 不同 Computer 需要不断获取最新版本。
+- 越来越多的 Hostname 需要协调和管理。
+- 所有组织都依赖一个中央管理者。
+
+**这种设计无法很好地 Scale。**
+
+Paul 接到的任务，就是寻找一种能够解决这个问题的设计。
+
+### 2.8.4 DNS 的诞生
+
+Paul 并不只是想把 `HOSTS.TXT` 换成另一个 Database。
+
+他想建立的是一个能够随着 Internet 一起成长的系统。
+
+于是，他结合之前开发 MagicOS 和 DCS 的经验，以及其他研究人员的建议，设计了 DNS。
+
+他的核心思想是：**不要让一个组织管理整个 Internet 的名字，而是把管理责任分配给不同的组织。**
+
+例如：
+
+```
+                 Root
+               /      \
+            .com      .edu
+           /    \        \
+     google.com  amazon.com  mit.edu
+```
+
+Google 可以管理自己的 Domain。
+
+Amazon 可以管理自己的 Domain。
+
+MIT 也可以管理自己的 Domain。
+
+虽然背后由不同组织分别管理，但对于用户而言，它看起来仍然是一个统一的系统。
+
+这就是 DNS 的重要设计思想之一：**Distributed Database + Hierarchical Namespace**。
+
+Paul 还刻意把 DNS 设计得具有 Extensibility。
+
+它不只是用来寻找 IP Address，还可以支持其他类型的信息，例如 Email Routing 所需要的 MX Record。
+
+另外，通过设置多个 Redundant DNS Servers，即使其中一个 Server 出现问题，系统也有机会继续正常运行。
+
+1983 年，最早的 DNS RFC 正式发布。
+
+### 2.8.5 发明一个技术容易，让全世界使用它才困难
+
+但写完 specification，并不代表大家就会使用 DNS。
+
+当时有很多人对 DNS 持怀疑态度，因为原来的 `HOSTS.TXT` 已经能够工作。
+
+为了推动 DNS 的普及，Paul 编写了第一个 DNS implementation，叫作 **Jeeves**，用于早期的 Root DNS Servers。
+
+UC Berkeley 随后开发了 BIND，让 DNS 能够在 UNIX 系统上运行。Jon Postel 也制定了从 `HOSTS.TXT` 迁移到 DNS 的计划。
+
+迁移过程中，他们甚至需要重新思考 Email 的运行方式。
+
+假设 Email Server 暂时无法通过 DNS 找到收件人的 Mail Server，应该怎么办？
+
+总不能直接丢掉 Email 吧？
+
+因此，Email Server 需要先把 Email 保存在 Queue 中，等 DNS 恢复后再尝试发送。
+
+你会发现，**一个基础 Infrastructure 的改变，可能会影响许多建立在它上面的 Application。**
+
+DNS 最终成功，并不只是因为 Paul 的设计优秀，也是因为整个 Internet Community 共同推动了它。
+
+### 2.8.6 DNS 的发展超出了他的想象
+
+Paul 最初有一个理想：未来每个人都可以拥有自己的 Domain Name，就像拥有自己的 Digital Identity 一样。
+
+但随着 Internet 从研究机构扩展到大学、企业，再扩展到全世界，Domain Name 逐渐成为一种商业资源。
+
+Domain Name Registration 开始收费，大型科技公司和政府也开始影响 DNS 的发展方向。
+
+多年后，Paul 重新投入 DNS 研究，这一次关注的是 Cybersecurity。
+
+例如，当用户尝试访问一个已知的 Malicious Domain 时，DNS Server 可以阻止该 Domain 的正常解析，从而保护用户。
+
+但同样的技术，也可能被用于 Internet Censorship。
+
+这让他意识到，一个技术问题发展到最后，往往也会成为商业、社会和政治问题。
+
+### 2.8.7 他给学生的建议
+
+Interview 的最后，Paul 分享了几条人生经验。
+
+**第一，永远保持探索。**
+
+不要只学习自己专业范围内的东西。
+
+**第二，很多机会出现在不同学科的交叉点。**
+
+例如 Biology + Computing。Computer Science 的价值，很多时候体现在它能够解决其他领域的问题。
+
+**第三，不要盲目相信 Conventional Wisdom。**
+
+曾经很多人认为 Cable TV 的环境噪声太大，不适合传输 Data。但 Paul 相信硬件性能的提升和 Digital Signal Processing 能够解决这个问题，因此选择参与相关创业项目。
+
+**第四，也是他认为最重要的一点：寻找优秀的 Mentors。**
+
+能够启发你的导师，有时候比单纯学习某项技术更加重要。
+
+------
+
+### 2.8.8 我认为这个故事最值得你学习的地方
+
+Paul 并不是先学习 DNS，然后发明 DNS 的。
+
+他的知识积累过程是这样的：
+
+```
+Programming
+     ↓
+Operating System
+     ↓
+Resource Sharing
+     ↓
+Distributed Computing
+     ↓
+理解 Internet 面临的问题
+     ↓
+设计 DNS
+```
+
+这其实与你现在学习 Computer Networking 的方式非常契合。
+
+作为未来的 Java Backend Developer，你当然可以不理解 DNS、TCP 和 Socket Programming，就使用 Spring Boot 开发 Application。
+
+但当你理解这些底层机制之后，你获得的不仅是使用 Framework 的能力，更是**理解系统为什么这样设计，以及当现有设计无法解决问题时，如何设计新的解决方案的能力。**
+
+这正是 Paul Mockapetris 的故事所体现的 Engineering Mindset。
+
+*以上根据教材第 155–157 页的 Interview 进行故事化讲解，其中的示例是为了帮助理解而补充的。*
