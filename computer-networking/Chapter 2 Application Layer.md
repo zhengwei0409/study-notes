@@ -7596,3 +7596,2570 @@ Netflix Backend 直接选择 CDN Server，而 YouTube 使用 DNS Redirect。
 两者都通过 HTTP Streaming 和分布式 CDN 来实现大规模的视频分发。
 
 以上以第 9 版教材 Section 2.5.4 为依据。教学中的 Bitrate、时间、RTT 和 Load 数值均为帮助理解而设计的示例；由于两家公司的内部实现属于 Proprietary Technology，教材描述的架构不应被理解为其所有现行系统的完整实现细节。
+
+## 2.6 Socket Programming: Creating Network Applications
+
+在开始之前，我们先回顾一下 Chapter 2 到目前为止学过的内容。
+
+| Section | 内容                               | 主要解决的问题                                               |
+| ------- | ---------------------------------- | ------------------------------------------------------------ |
+| 2.1     | Principles of Network Applications | Network Application 的基本运作原理是什么？                   |
+| 2.2     | The Web and HTTP                   | Browser 和 Web Server 如何交换数据？                         |
+| 2.3     | Electronic Mail                    | Email 如何发送和接收？                                       |
+| 2.4     | DNS                                | 如何从 Domain Name 找到 IP Address？                         |
+| 2.5     | Video Streaming and CDN            | 如何高效地传输 Video？                                       |
+| **2.6** | **Socket Programming**             | **我们如何自己编写一个能够通过 Internet 通信的 Application？** |
+
+之前我们一直站在一个使用者和观察者的角度，了解各种 Network Application 是如何运作的。
+
+现在，作者希望我们站在 **Software Developer** 的角度思考。
+
+假设今天你想开发一个类似 WhatsApp 的聊天软件，你应该如何编写程序，让两台不同的 Computer 能够互相发送 Message？
+
+这就是这一节要解决的问题。
+
+------
+
+**1. Network Application 的本质**
+
+作者首先让我们回忆 Section 2.1 的内容。
+
+一个典型的 Client-Server Network Application 由两个 Program 组成。
+
+- **Client Program**：运行在用户的 Computer 上。
+- **Server Program**：运行在提供服务的 Computer 上。
+
+例如，当你使用 Google Chrome 浏览一个网站时。
+
+![image-20261217102214302](./assets/image-20261217102214302.png)
+
+虽然这两个 Program 运行在不同的 Computer 上，但它们共同组成了一个 Network Application。
+
+**1.1 Program 和 Process 的区别**
+
+这里作者特意使用了两个不同的词，Program 和 Process。
+
+我们需要分清楚它们。
+
+| Program                    | Process                         |
+| -------------------------- | ------------------------------- |
+| 一组编写好的 Instructions  | 正在执行的 Program              |
+| 静态存在                   | 动态运行                        |
+| 例如硬盘里的 `.jar` 文件   | 例如正在运行的 Java Application |
+| 可以在没有执行的情况下存在 | 执行期间才存在                  |
+
+例如，你编写了两个 Java Program。
+
+- `Client.java`
+- `Server.java`
+
+当你分别运行它们时，就会产生对应的 Process。
+
+<img src="./assets/image-20261217102234270.png" alt="image-20261217102234270" style="zoom:67%;" />
+
+严格来说，真正通过 Network 进行通信的是 **Process**。
+
+那么问题来了。
+
+两个运行在不同 Computer 上的 Process，究竟是通过什么东西进行通信的？
+
+答案就是 **Socket**。
+
+------
+
+**2. 什么是 Socket？**
+
+这是整个 Section 2.6 最重要的概念。
+
+我们先从一个你熟悉的 Java 场景开始理解。
+
+假设你想将一段文字写入一个 File。
+
+```
+FileWriter writer = new FileWriter("hello.txt");
+
+writer.write("Hello World");
+```
+
+作为 Developer，你需要自己控制硬盘如何旋转、如何寻找储存位置、如何将数据写入硬盘吗？
+
+不需要。
+
+Operating System 已经提供了这些功能，而 Java 提供了方便我们使用这些功能的 API。
+
+同样的道理，当你想将数据发送到另一台 Computer 时，你也不需要自己处理所有底层的 Network Communication 细节。
+
+Operating System 提供了 **Socket** 让你使用。
+
+**2.1 Socket 就像 Process 的一扇门**
+
+回忆 Section 2.1 中作者使用的比喻。
+
+- Process 就像一间屋子。
+- Socket 就像屋子的门。
+- Message 就像需要寄送的包裹。
+- Transport Layer 就像负责运输包裹的物流系统。
+
+<img src="./assets/image-20261217102304944.png" alt="image-20261217102304944" style="zoom:47%;" />
+
+当 Client 想发送 Message 时：
+
+1. Client Process 将数据写入自己的 Socket。
+2. Operating System 使用相应的 Transport Protocol 处理数据。
+3. 数据通过 Network 传输到对方的 Computer。
+4. 对方的 Operating System 将收到的数据交给相应的 Socket。
+5. Server Process 从自己的 Socket 读取数据。
+
+Server 也可以通过类似的方式发送数据回来。
+
+所以，Socket 可以理解为：
+
+> **Process 用来发送和接收 Network Data 的 Communication Endpoint。**
+
+而 Socket API 就是 Developer 用来操作 Socket 的一组接口。
+
+*什么是 Socket Programming？*
+
+简单来说，就是通过编写程序来创建和操作 Socket，实现不同 Process 之间的 Network Communication。
+
+因此，作为 Application Developer，你主要负责：
+
+- 编写 Client Program。
+- 编写 Server Program。
+- 决定双方交换什么数据。
+- 决定双方收到数据后如何处理。
+
+至于数据如何经过不同的 Router、如何通过 Network 到达目的地等底层工作，通常由已有的 Network Infrastructure 和 Operating System 负责。
+
+------
+
+**3. Two Types of Network Applications**
+
+接下来，作者将 Network Application 分成两种类型。
+
+1. Open Network Application
+2. Proprietary Network Application
+
+这种分类的依据是 **Application-Layer Protocol 的规则是否公开**。[DOKUMEN.PUB](https://dokumen.pub/computer-networking-a-top-down-approach-9.html?utm_source=chatgpt.com)
+
+在理解这两个概念之前，我们需要先思考一个问题。
+
+**3.1 为什么有了 Socket 还需要 Protocol？**
+
+假设你负责开发 Client，而你的朋友负责开发 Server。
+
+你成功地通过 Socket 发送了以下数据。
+
+```
+100
+```
+
+你的朋友也成功接收到了 `100`。
+
+但是，`100` 究竟是什么意思？
+
+- 用户的年龄？
+- 商品的价格？
+- 用户的 ID？
+- 某种操作指令？
+- 某种错误代码？
+
+Server 根本不知道。
+
+虽然双方已经成功传输了数据，但双方未必能够理解数据的含义。
+
+因此，你们必须事先约定一些规则，例如：
+
+| Client 发送的 Message | Server 应该执行的操作 |
+| --------------------- | --------------------- |
+| `LOGIN alice`         | 处理用户登录          |
+| `GET_USER 100`        | 查询 ID 为 100 的用户 |
+| `DELETE_USER 100`     | 删除 ID 为 100 的用户 |
+| `LOGOUT`              | 处理用户登出          |
+
+除此之外，还需要约定：
+
+- Message 的格式是什么？
+- 每个字段代表什么？
+- 谁应该先发送 Message？
+- 收到 Message 后应该执行什么操作？
+- 应该返回什么 Response？
+
+这些规则共同构成了 **Application-Layer Protocol**。
+
+所以，一定要分清楚以下两个概念。
+
+| 概念                       | 解决的问题                               |
+| -------------------------- | ---------------------------------------- |
+| Socket                     | 如何发送和接收数据？                     |
+| Application-Layer Protocol | 发送什么数据？如何理解和处理收到的数据？ |
+
+------
+
+**3.2 Open Network Application**
+
+所谓 Open Network Application，就是它所使用的 Application-Layer Protocol 的规则是公开的。
+
+任何 Developer 都可以阅读这些规则，并根据规则编写自己的 Program。
+
+例如：
+
+- HTTP
+- SMTP
+- DNS
+- IMAP
+
+这些 Protocol 都有公开的标准文档。
+
+*什么是 RFC？*
+
+RFC 的全称是 **Request for Comments**。
+
+你可以将 RFC 理解为一系列公开的技术文档，其中一部分用于定义 Internet Protocol 的标准。
+
+例如，HTTP 的相关 RFC 会规定：
+
+- HTTP Request 应该使用什么格式。
+- HTTP Response 应该使用什么格式。
+- `GET` 和 `POST` 分别代表什么。
+- `200` 和 `404` 分别代表什么。
+- Server 收到某种 Request 后应该如何响应。
+
+当然，并非所有 RFC 都属于 Internet Standard。
+
+*为什么需要公开 Protocol？*
+
+假设有两位互不认识的 Developer。
+
+- Developer A 负责开发 Browser。
+- Developer B 负责开发 Web Server。
+
+他们没有见过面，也没有看过对方的 Source Code。
+
+那么他们开发出来的软件如何互相通信？
+
+因为他们都遵守了相同的 HTTP Standard。
+
+<img src="./assets/image-20261217102400253.png" alt="image-20261217102400253" style="zoom:47%;" />
+
+只要双方正确实现了相同的 Protocol，就能够互相通信。
+
+这就是书中提到的 **Interoperability**。
+
+*什么是 Interoperability？*
+
+由不同 Developer、不同公司，甚至使用不同 Programming Language 开发的软件，仍然能够互相通信并正确协作的能力。
+
+例如：
+
+| Client           | Server            | 能否通信？ |
+| ---------------- | ----------------- | ---------- |
+| Google Chrome    | Apache            | ✅          |
+| Safari           | Nginx             | ✅          |
+| Firefox          | Tomcat            | ✅          |
+| Java HTTP Client | Python Web Server | ✅          |
+
+前提是双方支持相互兼容的 HTTP 规则。
+
+*Open Protocol 和 Open Source 有什么区别？*
+
+这里很容易产生误解。
+
+| Open Protocol        | Open Source                                                  |
+| -------------------- | ------------------------------------------------------------ |
+| 公开通信规则         | 公开 Source Code，并通过相应 License 授予使用、修改和分发等权利 |
+| 你知道如何与它通信   | 你可以研究它内部如何实现                                     |
+| 关注软件之间如何协作 | 关注软件本身如何实现                                         |
+
+一个软件完全可以使用 Open Protocol，同时保持自己的 Source Code 不公开。
+
+------
+
+**3.3 Proprietary Network Application**
+
+Proprietary 在这里表示某个公司或团队自行拥有和控制的。
+
+对于 Proprietary Network Application，Developer 自己设计 Application-Layer Protocol，并且没有将完整的通信规则公开。
+
+假设你和朋友决定开发一个聊天软件，叫做 MyChat。
+
+你们自己设计了以下 Protocol。
+
+| Message        | Meaning      |
+| -------------- | ------------ |
+| `01|Alice`     | Login        |
+| `02|Bob|Hello` | Send Message |
+| `03|Bob`       | Add Friend   |
+| `04`           | Logout       |
+
+只有你们团队知道这些规则。
+
+<img src="./assets/image-20261217102427114.png" alt="image-20261217102427114" style="zoom:50%;" />
+
+因为你们同时控制 Client 和 Server，所以你们可以自由决定通信规则。
+
+但是，其他 Developer 在不知道这些规则的情况下，就很难开发能够与你们的 Server 正确通信的 Client。
+
+这也是为什么作者强调，Proprietary Network Application 通常由同一个 Development Team 负责开发双方。
+
+*两者的区别*
+
+| 特征             | Open Network Application         | Proprietary Network Application |
+| ---------------- | -------------------------------- | ------------------------------- |
+| Protocol 规则    | 公开                             | 未公开                          |
+| 规则由谁决定     | 公开的 Standard 或 Specification | 自己的 Development Team         |
+| Client 和 Server | 可以由不同团队独立开发           | 通常由同一团队控制              |
+| Interoperability | 较容易实现                       | 较难实现                        |
+| 自由修改通信规则 | 受到兼容性和 Standard 的约束     | 自由度较高                      |
+
+*联系你之前学过的 Spring Boot*
+
+假设你编写了一个 Login API。
+
+```
+@PostMapping("/auth/login")
+public Result login(@RequestBody LoginDto dto) {
+    return userService.login(dto);
+}
+```
+
+Frontend 发送：
+
+```
+POST /auth/login HTTP/1.1
+Content-Type: application/json
+{
+    "username": "alice",
+    "password": "123456"
+}
+```
+
+这里其实存在不同层次的规则。
+
+| 规则                              | 由谁决定？    |
+| --------------------------------- | ------------- |
+| HTTP Request 的结构               | HTTP Standard |
+| POST 的基本含义                   | HTTP Standard |
+| JSON 的语法                       | JSON Standard |
+| `/auth/login` 这个路径            | 你自己        |
+| `username` 和 `password` 这些字段 | 你自己        |
+| 返回的 Result 格式                | 你自己        |
+
+这说明，现实世界中的 Application 可以同时使用 Open Protocol 和自己设计的私有通信规则。
+
+即使你的 Application 使用 HTTP，也不代表其他 Developer 自动知道如何使用你的 Login API。
+
+------
+
+**4. Choosing Between TCP and UDP**
+
+当我们准备开发一个 Network Application 时，其中一个很早就需要做出的决定是：
+
+**应该使用 TCP 还是 UDP？**
+
+我们先回忆一下之前学过的 Internet Protocol Stack。
+
+<img src="./assets/image-20261217102449272.png" alt="image-20261217102449272" style="zoom:50%;" />
+
+TCP 和 UDP 都属于 Transport Layer。
+
+它们提供不同的 Transport Service，因此我们需要根据 Application 的需求进行选择。
+
+**4.1 TCP — Transmission Control Protocol**
+
+作者使用了两个重要的描述。
+
+- Connection-oriented
+- Reliable byte-stream
+
+*Connection-oriented*
+
+在正式传输 Application Data 之前，TCP 需要先建立 Connection。
+
+你可以想象成打电话。
+
+1. 你拨打对方的电话号码。
+2. 对方接听。
+3. 双方开始交流。
+4. 交流结束后挂断电话。
+
+*Reliable*
+
+假设 Client 发送了三部分数据。
+
+```
+A  B  C
+```
+
+但是由于 Network 的问题，B 在传输过程中丢失了。
+
+TCP 会尝试进行 Retransmission，并负责按正确顺序提供数据给接收方。
+
+Application 最终会按顺序读取到数据，或者在 Connection 无法继续维持时遇到错误。
+
+*Byte-stream*
+
+这是一个容易被忽略的重要概念。
+
+假设 Client 分两次写入数据。
+
+```
+write("Hello");
+write("World");
+```
+
+Server 可能分两次读取到：
+
+```
+Hello
+World
+```
+
+也可能一次读取到：
+
+```
+HelloWorld
+```
+
+甚至可能分成：
+
+```
+Hel
+loWor
+ld
+```
+
+TCP 保证 Byte 的顺序，但不会保留每一次 `write()` 的 Message Boundary。
+
+因此，Application-Layer Protocol 需要自己定义如何区分不同的 Message。
+
+例如使用换行符，或者在 Message 前面注明长度。
+
+------
+
+**4.2 UDP — User Datagram Protocol**
+
+作者同样强调了几个特征。
+
+- Connectionless
+- Independent packets
+- No delivery guarantees
+
+*Connectionless*
+
+发送数据之前，不需要先进行类似 TCP 的 Connection Establishment。
+
+就像寄信一样，写上地址便可以寄出。
+
+*Independent packets*
+
+每一个 Datagram 都是独立的。
+
+假设你分别发送：
+
+```
+Datagram 1: Hello
+Datagram 2: World
+```
+
+UDP 会保留每个 Datagram 的 Boundary。
+
+*No delivery guarantees*
+
+假设你发送了三个 Datagram。
+
+```
+A  B  C
+```
+
+接收方可能收到：
+
+| 收到的数据 | 情况         |
+| ---------- | ------------ |
+| A B C      | 正常收到     |
+| A C        | B 丢失       |
+| B A C      | 顺序发生变化 |
+| A B B C    | 出现重复     |
+| 什么都没有 | 全部丢失     |
+
+UDP 本身不会负责解决这些问题。如果 Application 需要这些保证，就必须由更上层的机制提供。
+
+**4.3 TCP vs UDP**
+
+| 特征                  | TCP                     | UDP                              |
+| --------------------- | ----------------------- | -------------------------------- |
+| Connection            | Connection-oriented     | Connectionless                   |
+| Reliable Delivery     | ✅                       | ❌                                |
+| In-order Delivery     | ✅                       | ❌                                |
+| Data Model            | Byte-stream             | Datagram                         |
+| 保留 Message Boundary | ❌                       | ✅                                |
+| Retransmission        | ✅                       | ❌                                |
+| 典型应用              | HTTP/1.1、HTTP/2、Email | DNS 查询、部分实时语音和游戏通信 |
+
+作者在这里主要是复习 Section 2.1 所介绍的 Transport Service，为后面的 Socket Programming 做准备。[DOKUMEN.PUB](https://dokumen.pub/computer-networking-a-top-down-approach-9.html?utm_source=chatgpt.com)
+
+至于 TCP 如何保证 Reliable Delivery、如何发现数据丢失、如何进行 Retransmission，这些都是 Chapter 3 的重点。
+
+现在你只需要理解它们分别提供什么服务，以及这些服务会如何影响 Application 的设计。
+
+------
+
+**5. Choosing a Port Number**
+
+除了选择 TCP 或 UDP，Developer 还需要考虑 Port Number。
+
+**5.1 为什么需要 Port Number？**
+
+假设一台 Computer 同时运行着以下服务：
+
+- Web Server
+- Email Server
+- DNS Server
+- 你自己开发的 MyChat Server
+
+它们都使用同一个 IP Address。
+
+那么当数据到达这台 Computer 时，Operating System 应该将数据交给哪一个服务？
+
+这就是 Port Number 发挥作用的地方。
+
+<img src="./assets/image-20261217102521334.png" alt="image-20261217102521334" style="zoom:57%;" />
+
+你可以暂时这样理解。
+
+| 概念        | 作用                          | 生活中的比喻 |
+| ----------- | ----------------------------- | ------------ |
+| IP Address  | 找到目标 Host                 | 公寓地址     |
+| Port Number | 帮助找到目标服务对应的 Socket | 房间号码     |
+| Socket      | Process 收发数据的 Endpoint   | 房间的门     |
+
+更准确地说，Operating System 还会结合 Transport Protocol 等信息来识别 Socket，具体机制将在 Chapter 3 学习。
+
+**5.2 什么是 Well-known Port Number？**
+
+有些常见的 Protocol 已经拥有约定俗成的 Port Number。
+
+| Protocol    | Default Port Number |
+| ----------- | ------------------- |
+| FTP Control | 21                  |
+| SSH         | 22                  |
+| SMTP        | 25                  |
+| DNS         | 53                  |
+| HTTP        | 80                  |
+| HTTPS       | 443                 |
+
+为什么需要这些统一的 Port Number？
+
+例如，当你输入：
+
+```
+http://example.com
+```
+
+你并没有告诉 Browser 应该连接 Server 的哪一个 Port。
+
+但是 Browser 知道 HTTP 默认使用 TCP Port 80。
+
+因此可以自动找到相应的服务。[rfc-editor.org](https://www.rfc-editor.org/rfc/rfc9110.pdf?utm_source=chatgpt.com#page=25)
+
+如果所有 Web Server 都使用不同的 Port，而且没有任何约定，那么用户每次访问网站都可能需要额外提供 Port Number。
+
+**5.3 作者希望 Developer 注意什么？**
+
+*情况一：实现已经存在的 Standard Protocol*
+
+一般应该使用该 Protocol 约定的服务 Port。
+
+例如，你正在开发一个普通的 HTTP Server，可以使用 Port 80。
+
+*情况二：开发自己的 Proprietary Application*
+
+应该避免占用已经分配给其他常见服务的 Well-known Port Number。
+
+例如，你开发 MyChat Server，可以选择一个合适且未被占用的 Port。
+
+```
+192.168.1.10:55000
+```
+
+同时，你的 Client 必须知道 Server 使用哪个 Port。
+
+这也解释了为什么之前你学习 Spring Boot 时，经常会看到：
+
+```
+server.port=8080
+```
+
+然后通过以下地址访问：
+
+```
+http://localhost:8080
+```
+
+因为你明确告诉 Browser，这个 HTTP Server 使用的是 Port 8080。
+
+**Default Port 并不意味着只能使用这个 Port。** HTTP 可以在其他 Port 上运行，只要 Client 知道应该连接哪里。[rfc-editor.org](https://www.rfc-editor.org/rfc/rfc9205.html?utm_source=chatgpt.com)
+
+另外，Client 自己也需要 Port Number，通常由 Operating System 自动分配一个临时的 Ephemeral Port。
+
+------
+
+**6. Why Python?**
+
+引言的最后，作者解释了为什么接下来选择 Python 3 来演示 Socket Programming。
+
+主要有三个原因。
+
+- Python 的 Code 比较简短。
+- Socket 的核心操作比较直观。
+- 初学者可以专注于 Networking Concept，减少 Programming Syntax 带来的干扰。
+
+实际上，你也可以使用：
+
+- Java
+- C
+- C++
+- Python
+
+来进行 Socket Programming。
+
+作者也特别提到，已经学习过 Java、C 或 C++ 的读者，应该能够看懂接下来的 Python Example。书籍的 [Companion Website](https://gaia.cs.umass.edu/kurose_ross/programming.php?utm_source=chatgpt.com) 也提供了 Java 相关的 Programming Exercises。[DOKUMEN.PUB](https://dokumen.pub/computer-networking-a-top-down-approach-9.html?utm_source=chatgpt.com)
+
+考虑到你已经学过 Java SE，接下来阅读这些 Python Code 时，不需要特意先去学习完整的 Python。
+
+重点是理解每一行 Code 在 Networking 层面做了什么。
+
+------
+
+**7. Summary**
+
+整个 2.6 Introduction 其实围绕着五个核心问题。
+
+| Question                             | Answer                                        |
+| ------------------------------------ | --------------------------------------------- |
+| 谁在进行 Network Communication？     | Client Process 和 Server Process              |
+| 通过什么接口进行通信？               | Socket                                        |
+| 双方如何理解交换的数据？             | Application-Layer Protocol                    |
+| 数据通过什么方式传输？               | TCP 或 UDP                                    |
+| 如何找到目标 Computer 上的相应服务？ | IP Address、Transport Protocol 和 Port Number |
+
+把它们串联起来：
+
+<img src="./assets/image-20261217102645929.png" alt="image-20261217102645929" style="zoom:50%;" />
+
+**这一节最重要的是建立一个完整的 Mental Model。**
+
+Application-Layer Protocol 决定双方如何交流、Socket 提供收发数据的接口、TCP 或 UDP 提供不同的数据传输服务。
+
+接下来的 **2.6.1 Socket Programming with UDP**，作者就会开始将这些概念转化成真正能够运行的 Code。
+
+
+
+### 2.6.1 Socket Programming with UDP
+
+上一节 2.6 的 Introduction，我们学习了什么是 Socket，以及如何通过 Socket 让两个不同的 Process 进行通信。
+
+这一节，作者终于要带我们**真正编写一个能够通过 Internet 进行通信的 Application**。
+
+虽然你已经学习过 Java，但这本书使用 Python 来演示 Socket Programming，因为 Python 的语法比较简单，可以让我们专注于 Computer Networking 的原理。
+
+即使你没有学过 Python，也没有关系，我会逐行解释。
+
+------
+
+**1. 回顾 Socket 是什么**
+
+假设现在有两台 Computer，分别运行着两个 Program。
+
+- Computer A 运行 Client Program。
+- Computer B 运行 Server Program。
+
+当 Program 运行起来时，我们称之为 Process。
+
+现在的问题是，两个运行在不同 Computer 上的 Process，要如何交换数据？
+
+它们需要通过 **Socket**。
+
+```mermaid
+flowchart TB
+    subgraph A["Client Host"]
+        A1["Client Process"]
+        A2["Socket"]
+        A3["Transport Layer — UDP"]
+        A4["Network Layer — IP"]
+        A1 <--> A2
+        A2 <--> A3
+        A3 <--> A4
+    end
+
+    subgraph B["Server Host"]
+        B1["Server Process"]
+        B2["Socket"]
+        B3["Transport Layer — UDP"]
+        B4["Network Layer — IP"]
+        B1 <--> B2
+        B2 <--> B3
+        B3 <--> B4
+    end
+
+    A4 <-->|Internet| B4
+
+    style A2 fill:#f9d976,color:#000
+    style B2 fill:#f9d976,color:#000
+
+```
+
+还记得作者之前使用的比喻吗？
+
+- Process 就像一个房间。
+- Socket 就像房间的门。
+- Transport Layer 负责将数据从一个房间的门送到另一个房间的门。
+
+作为 Application Developer，我们主要负责：
+
+1. 创建 Socket。
+2. 将数据写入 Socket。
+3. 从 Socket 读取数据。
+4. 处理接收到的数据。
+
+至于数据如何经过 Router、如何传输、如何找到目的地，这些工作主要由 Operating System 和底层 Networking Protocol 负责。
+
+这也是为什么我们不需要自己实现整个 Internet，便可以开发 Network Application。
+
+------
+
+**2. 使用 UDP 之前，需要理解它的特性**
+
+**2.1 UDP 是 Connectionless Protocol**
+
+UDP 的全名是 **User Datagram Protocol**。
+
+它最重要的特点之一就是 Connectionless。
+
+什么意思？
+
+我们可以通过寄信和打电话来理解。
+
+*TCP 就像打电话*
+
+在开始正式交谈之前，需要先建立 Connection。
+
+```mermaid
+
+sequenceDiagram
+    participant C as Client
+    participant S as Server
+    C->>S: SYN
+    S->>C: SYN + ACK
+    C->>S: ACK
+    Note over C,S: Connection Established
+    C->>S: Hello
+    S->>C: HELLO
+
+```
+
+这个建立 Connection 的过程称为 Three-way Handshake，我们之后会在 Chapter 3 详细学习。
+
+*UDP 就像寄信*
+
+你不需要提前通知收件人，也不需要等待对方同意，就可以直接寄出一封信。
+
+```mermaid
+
+sequenceDiagram
+    participant C as Client
+    participant S as Server
+    C->>S: hello
+    S->>C: HELLO
+    C->>S: good morning
+    S->>C: GOOD MORNING
+
+```
+
+没有建立 Connection 的过程。
+
+Client 可以直接发送数据。
+
+每一次发送的数据都是一个独立的 **Datagram**。
+
+> Datagram 可以理解为一个独立的数据包，携带着数据以及传输所需要的信息。
+
+------
+
+**2.2 UDP 不保证 Reliable Data Transfer**
+
+假设 Client 连续发送三个 Datagram。
+
+<img src="./assets/image-20261219101127035.png" alt="image-20261219101127035" style="zoom:57%;" />
+
+Server 最终可能只收到：
+
+- Datagram 3
+- Datagram 1
+
+而且顺序发生了变化。
+
+UDP 本身不保证：
+
+| 特性                   | UDP 是否保证 |
+| ---------------------- | ------------ |
+| 数据一定到达           | ❌            |
+| 数据按照发送顺序到达   | ❌            |
+| 数据不会重复到达       | ❌            |
+| 数据丢失后自动重新发送 | ❌            |
+| 保留 Message Boundary  | ✅            |
+
+最后一个 Message Boundary 是什么意思？
+
+假设 Client 分两次发送：
+
+```
+sendto(b"Hello", address)
+sendto(b"World", address)
+```
+
+如果两个 Datagram 都成功到达，而且接收空间足够，Server 就需要分两次接收，每次得到一个独立的 Message。
+
+UDP 会保留每次发送的 Message Boundary。
+
+相比之下，TCP 提供的是 Byte Stream，一次发送的数据可能需要分多次读取，多次发送的数据也可能通过一次读取获得。
+
+------
+
+**3. UDP 如何知道要把数据发送到哪里？**
+
+这是本节非常重要的概念。
+
+既然 UDP 没有提前建立 Connection，那么当 Client 将数据交给 Socket 时，它如何知道要发送给谁？
+
+答案很简单。
+
+**每次发送 Datagram 时，都需要有 Destination Address。**
+
+就像你每次寄信，都需要在信封上写收件人的地址。
+
+而在 Computer Networking 中，Destination Address 主要由两个部分组成。
+
+- Destination IP Address
+- Destination Port Number
+
+**3.1 为什么需要 IP Address？**
+
+假设 Internet 上存在许多不同的 Host。
+
+| Host       | IP Address   |
+| ---------- | ------------ |
+| Computer A | 192.168.1.10 |
+| Computer B | 192.168.1.20 |
+| Computer C | 192.168.1.30 |
+
+IP Address 帮助我们找到目标 Host。
+
+但是，仅仅找到 Host 就足够了吗？
+
+还不够。
+
+**3.2 为什么还需要 Port Number？**
+
+因为同一台 Computer 可以同时运行许多不同的 Network Application。
+
+<img src="./assets/image-20261219101206965.png" alt="image-20261219101206965" style="zoom:50%;" />
+
+Operating System 需要知道应该将数据交给哪个 Socket，进而让对应的 Process 读取。
+
+这就是 Port Number 的作用。
+
+你可以这样理解：
+
+| Computer Networking | 现实生活中的比喻 |
+| ------------------- | ---------------- |
+| IP Address          | 一栋公寓的地址   |
+| Port Number         | 公寓里的房间号码 |
+| Socket              | 房间的门         |
+| Process             | 房间里的人       |
+| Datagram            | 信件             |
+
+因此，在本节的 UDP Application 中，我们可以通过下面两个信息来指定目标。
+
+```
+("192.168.1.20", 12000)
+```
+
+其中：
+
+- `192.168.1.20` 指定目标 Host。
+- `12000` 指定目标 UDP Socket。
+
+------
+
+**4. Server 如何知道应该回复给谁？**
+
+这可能是你阅读这一节时容易忽略的问题。
+
+Client 知道 Server 的 IP Address 和 Port Number，所以它可以发送数据给 Server。
+
+但是 Server 并不知道哪个 Client 会发送数据给它。
+
+那么 Server 要如何回复？
+
+**4.1 Datagram 也携带 Source Address**
+
+假设现在有以下两个 Host。
+
+|             | Client       | Server       |
+| ----------- | ------------ | ------------ |
+| IP Address  | 192.168.1.10 | 192.168.1.20 |
+| Port Number | 54321        | 12000        |
+
+Client 发送 `"hello"` 给 Server。
+
+从整体来看，传输的数据会包含以下信息。
+
+| Field                   | Value        |
+| ----------------------- | ------------ |
+| Source IP Address       | 192.168.1.10 |
+| Source Port Number      | 54321        |
+| Destination IP Address  | 192.168.1.20 |
+| Destination Port Number | 12000        |
+| Application Data        | hello        |
+
+严格来说，这些信息分别位于不同 Layer 的 Header 中。
+
+<img src="./assets/image-20261219101236140.png" alt="image-20261219101236140" style="zoom:50%;" />
+
+当 Server 收到数据时，它也可以获得发送者的 Source IP Address 和 Source Port Number。
+
+接下来，只需要将这两个信息作为回复的 Destination Address 即可。
+
+<img src="./assets/image-20261219101303156.png" alt="image-20261219101303156" style="zoom:50%;" />
+
+这就像你收到一封信后，可以根据对方写在信封上的回邮地址回复他。
+
+*这些 Source Address 是谁填写的？*
+
+一般情况下，Operating System 会负责处理。
+
+Application Developer 不需要手动构造 IP Header 和 UDP Header，也不需要将自己的 IP Address 写进 Message 内容中。
+
+稍后你就会在代码中看到这一点。
+
+------
+
+**5. 这本书要我们实现什么 Application？**
+
+为了让我们理解 Socket Programming，作者设计了一个非常简单的 Client-Server Application。
+
+它的功能只有一个。
+
+**Client 输入一句英文，Server 将它转换成大写，然后发送回 Client。** [studylib.net](https://studylib.net/doc/28387326/computer-networking-a-top-down-approach--james-kurose---z...?utm_source=chatgpt.com)
+
+例如：
+
+```
+Input lowercase sentence: hello world
+HELLO WORLD
+```
+
+整个 Application 的工作流程如下。
+
+<img src="./assets/image-20261219101324363.png" alt="image-20261219101324363" style="zoom:57%;" />
+
+你可能会想，这么简单的功能，为什么需要通过 Network 来完成？
+
+Client 自己调用 `.upper()` 不就可以了吗？
+
+当然可以。
+
+作者刻意选择这么简单的功能，是为了让我们将注意力集中在两个 Process 如何通信，而无需花时间理解复杂的 Business Logic。
+
+实际上，你可以将转换大写的功能替换成：
+
+- 查询 Database。
+- 验证 Username 和 Password。
+- 获取天气信息。
+- 调用 AI Model。
+
+基本的通信思路仍然相似。
+
+------
+
+**6. 整个 UDP Socket Programming 流程**
+
+在阅读代码之前，我们先理解整个流程。
+
+这是书中 UDP Client 和 UDP Server 通信流程的重新绘制版本。
+
+<img src="./assets/image-20261219101351131.png" alt="image-20261219101351131" style="zoom:33%;" />
+
+注意两个重要的区别。
+
+1. Server 需要使用 `bind()` 指定自己的 Port Number。
+2. Server 会不断等待新的 Message，而 Client 收到回复后便结束运行。
+
+接下来，我们逐行阅读代码。
+
+------
+
+**7. UDPClient.py**
+
+下面是与书中逻辑一致的 Python 3 示例。我将 Server Address 设置为 `127.0.0.1`，方便你在自己的 MacBook 上直接运行。
+
+```
+from socket import *
+
+serverName = '127.0.0.1'
+serverPort = 12000
+
+clientSocket = socket(AF_INET, SOCK_DGRAM)
+
+message = input('Input lowercase sentence: ')
+
+clientSocket.sendto(message.encode(), (serverName, serverPort))
+
+modifiedMessage, serverAddress = clientSocket.recvfrom(2048)
+
+print(modifiedMessage.decode())
+
+clientSocket.close()
+```
+
+不要急着记住这些代码。
+
+我们先理解每一行解决了什么问题。
+
+**7.1 Import Socket Module**
+
+```
+from socket import *
+```
+
+Python 提供了一个叫作 `socket` 的 Module，里面包含了进行 Network Programming 所需要的 Function、Class 和 Constant。
+
+`*` 表示引入该 Module 公开提供的名称。
+
+类似于 Java 中的：
+
+```
+import java.net.*;
+```
+
+通过这个 Module，我们可以使用 Python 与 Operating System 提供的 Socket API 进行交互。
+
+<img src="./assets/image-20261219101415645.png" alt="image-20261219101415645" style="zoom:50%;" />
+
+所以 Python 帮助我们调用底层的 Networking 功能。
+
+------
+
+**7.2 指定 Server Address**
+
+```
+serverName = '127.0.0.1'
+serverPort = 12000
+```
+
+这两行告诉 Client，应该将数据发送到哪里。
+
+*serverName*
+
+可以填写 Server 的 IP Address。
+
+```
+serverName = '192.168.1.20'
+```
+
+也可以填写 Hostname。
+
+```
+serverName = 'example.com'
+```
+
+如果填写的是 Hostname，系统会进行 Name Resolution，通常会使用 DNS 来获得对应的 IP Address。
+
+这就联系到了之前 2.4 DNS 所学习的内容。
+
+*为什么这里使用 127.0.0.1？*
+
+`127.0.0.1` 是一个 Loopback Address，代表当前这台 Computer 自己。
+
+如果 Client 和 Server 都运行在你的 MacBook 上，就可以使用它。
+
+<img src="./assets/image-20261219101433016.png" alt="image-20261219101433016" style="zoom:50%;" />
+
+数据仍然会经过 Operating System 的 Networking 功能，只是不需要离开你的 Computer。
+
+*serverPort*
+
+```
+serverPort = 12000
+```
+
+这里的 `12000` 是作者自行选择的 Port Number。
+
+并没有什么特殊含义。
+
+你也可以使用 `15000` 或其他可用的 Port Number，只要 Client 和 Server 使用相同的 Server Port Number 即可。
+
+------
+
+**7.3 创建 UDP Socket**
+
+```
+clientSocket = socket(AF_INET, SOCK_DGRAM)
+```
+
+这是整个 Program 最重要的代码之一。
+
+它要求 Operating System 创建一个 Socket，并返回一个 Python Socket Object，让我们之后可以操作它。
+
+这里有两个 Parameter。
+
+```
+socket(AF_INET, SOCK_DGRAM)
+```
+
+*第一个 Parameter — AF_INET*
+
+`AF` 代表 Address Family。
+
+它决定这个 Socket 使用哪一种 Address Family。
+
+| Constant   | 用途                                    |
+| ---------- | --------------------------------------- |
+| `AF_INET`  | IPv4                                    |
+| `AF_INET6` | IPv6                                    |
+| `AF_UNIX`  | 同一台 Computer 内的 Unix Domain Socket |
+
+所以：
+
+```
+AF_INET
+```
+
+表示我们准备使用 IPv4 Address 进行通信。
+
+例如 `192.168.1.20`。
+
+*第二个 Parameter — SOCK_DGRAM*
+
+它决定 Socket 的 Type。
+
+| Constant      | Socket Type     | 常用 Protocol |
+| ------------- | --------------- | ------------- |
+| `SOCK_DGRAM`  | Datagram Socket | UDP           |
+| `SOCK_STREAM` | Stream Socket   | TCP           |
+
+`DGRAM` 是 Datagram 的缩写。
+
+所以：
+
+```
+socket(AF_INET, SOCK_DGRAM)
+```
+
+在这里意味着：
+
+> 请帮我创建一个使用 IPv4 和 UDP 进行通信的 Socket。
+
+而下一节学习 TCP 时，你会看到：
+
+```
+socket(AF_INET, SOCK_STREAM)
+```
+
+*创建 Socket 时，Client 已经联系 Server 了吗？*
+
+**还没有。**
+
+仔细观察：
+
+```
+clientSocket = socket(AF_INET, SOCK_DGRAM)
+```
+
+这里甚至没有传入 Server 的 IP Address 和 Port Number。
+
+目前只是创建了一个本地的通信接口，还没有发送任何数据。
+
+------
+
+**7.4 为什么 Client 不需要指定自己的 Port Number？**
+
+你可能已经注意到了。
+
+我们只指定了：
+
+```
+serverPort = 12000
+```
+
+却没有指定：
+
+```
+clientPort = ???
+```
+
+难道 Client 不需要 Port Number 吗？
+
+当然需要，否则 Server 如何回复？
+
+只是 Client 可以让 Operating System 自动分配一个可用的 Port Number。
+
+这种临时使用的 Port 通常称为 **Ephemeral Port**。
+
+在这个例子中，Operating System 通常会在第一次执行 `sendto()` 时自动分配。
+
+假设分配到了 `54321`。
+
+|                      | Client           | Server                |
+| -------------------- | ---------------- | --------------------- |
+| Port Number          | 54321            | 12000                 |
+| 由谁决定             | Operating System | Application Developer |
+| 是否需要提前告诉对方 | 不需要           | Client 需要提前知道   |
+
+为什么 Server 通常要使用固定的 Port，而 Client 不需要？
+
+因为一开始是 Client 主动寻找 Server。
+
+如果 Server 每次启动都随机选择一个 Port，Client 就不知道应该发送到哪里，除非还有其他机制帮助它发现这个 Port。
+
+而 Server 可以从收到的 Datagram 中获得 Client 的 Address。
+
+------
+
+**7.5 获取 User Input**
+
+```
+message = input('Input lowercase sentence: ')
+```
+
+这一行比较简单。
+
+程序会等待 User 输入内容。
+
+假设输入：
+
+```
+hello world
+```
+
+那么：
+
+```
+message = "hello world"
+```
+
+此时 `message` 的 Data Type 是 `str`，也就是 String。
+
+------
+
+**7.6 发送 Message**
+
+```
+clientSocket.sendto(message.encode(), (serverName, serverPort))
+```
+
+这一行我们可以拆成两个部分来理解。
+
+```
+data = message.encode()
+
+destination = (serverName, serverPort)
+
+clientSocket.sendto(data, destination)
+```
+
+*为什么需要 encode()？*
+
+因为 Socket 发送的是 Bytes，而我们目前拥有的是 String。
+
+Computer Network 并不直接理解人类所使用的文字。
+
+我们需要先将文字转换成 Bytes。
+
+这个过程称为 Encoding。
+
+例如：
+
+```
+message = "Hi"
+
+data = message.encode()
+```
+
+Python 默认使用 UTF-8。
+
+| Character | Decimal | Binary   |
+| --------- | ------- | -------- |
+| H         | 72      | 01001000 |
+| i         | 105     | 01101001 |
+
+<img src="./assets/image-20261219101456621.png" alt="image-20261219101456621" style="zoom:50%;" />
+
+在 Python 中，你会看到：
+
+```
+"hello world"     # str
+
+b"hello world"    # bytes
+```
+
+前面的 `b` 表示这是一个 Bytes Object。
+
+*为什么需要 (serverName, serverPort)？*
+
+```
+(serverName, serverPort)
+```
+
+在 Python 中，这叫作 Tuple。
+
+它将多个值组合在一起。
+
+这里相当于：
+
+```
+('127.0.0.1', 12000)
+```
+
+代表 Destination Address。
+
+所以整行代码：
+
+```
+clientSocket.sendto(
+    b"hello world",
+    ('127.0.0.1', 12000)
+)
+```
+
+可以理解成：
+
+> 通过 clientSocket，将 hello world 这些 Bytes 发送到 IP Address 为 127.0.0.1、Port Number 为 12000 的 UDP Socket。
+
+*sendto() 成功是否代表 Server 已经收到？*
+
+不代表。
+
+它通常只代表本地 Operating System 已经成功接受了这次发送请求。
+
+由于 UDP 不保证 Reliable Data Transfer，数据仍然可能在途中丢失。
+
+------
+
+**7.7 等待 Server 的回复**
+
+```
+modifiedMessage, serverAddress = clientSocket.recvfrom(2048)
+```
+
+`recvfrom` 是 Receive From 的缩写。
+
+它负责从 Socket 中读取一个 Datagram，并获得发送者的 Address。
+
+这个 Function 会返回两个值。
+
+| Variable          | 内容                               |
+| ----------------- | ---------------------------------- |
+| `modifiedMessage` | 接收到的 Bytes                     |
+| `serverAddress`   | 发送者的 IP Address 和 Port Number |
+
+假设 Server 回复了 `"HELLO WORLD"`。
+
+那么结果可能是：
+
+```
+modifiedMessage = b"HELLO WORLD"
+
+serverAddress = ('127.0.0.1', 12000)
+```
+
+Python 允许我们一次将多个返回值分别赋值给不同的 Variable。
+
+*2048 是什么意思？*
+
+```
+recvfrom(2048)
+```
+
+`2048` 表示这次最多读取 2048 Bytes 的 Application Data。
+
+也就是 2 KiB。
+
+它不是表示：
+
+- 必须等待收到 2048 Bytes 才返回。
+- 只能接收 2048 个 Character。
+- UDP 最大只能发送 2048 Bytes。
+
+假设收到的数据只有 11 Bytes，那么它就会直接返回这 11 Bytes。
+
+如果收到的 Datagram 超过指定的 Buffer Size，在 macOS、Linux 等常见环境中，超出的部分通常会被截断并丢弃。
+
+不能通过下一次 `recvfrom()` 继续读取同一个 Datagram 剩余的数据。
+
+这也与之前提到的 Message Boundary 有关。
+
+*如果 Server 还没有回复呢？*
+
+默认情况下，`recvfrom()` 是一个 **Blocking Operation**。
+
+这意味着程序会暂停在这一行，等待数据到达。
+
+```
+print("Before")
+
+data, address = clientSocket.recvfrom(2048)
+
+print("After")
+```
+
+如果一直没有收到任何数据，你只会看到：
+
+```
+Before
+```
+
+程序不会继续执行下一行，除非收到数据或发生错误。
+
+这里也引出了一个问题。
+
+如果 UDP Datagram 丢失了怎么办？
+
+这个简单的 Client 可能会一直等待下去。
+
+实际开发时，可以设置 Timeout。
+
+```
+clientSocket.settimeout(5)
+```
+
+表示最多等待 5 秒，超过时间便抛出 Timeout Exception，让 Application 决定是否重新发送。
+
+UDP 本身不会自动帮你重新发送。
+
+------
+
+**7.8 将 Bytes 转换回 String**
+
+```
+print(modifiedMessage.decode())
+```
+
+之前发送时，我们使用了：
+
+```
+message.encode()
+```
+
+现在接收到 Bytes，需要将它转换回 String。
+
+![image-20261219101523629](./assets/image-20261219101523629.png)
+
+记住：
+
+| Method     | 转换方向       |
+| ---------- | -------------- |
+| `encode()` | String → Bytes |
+| `decode()` | Bytes → String |
+
+发送方和接收方需要使用兼容的 Character Encoding，才能正确还原文字。
+
+最终，Client 会显示：
+
+```
+HELLO WORLD
+```
+
+------
+
+**7.9 关闭 Socket**
+
+```
+clientSocket.close()
+```
+
+由于 Client 已经完成了工作，可以释放 Socket 所占用的系统资源。
+
+注意，因为 UDP 没有建立 Transport Layer Connection，所以这里不需要像 TCP 那样执行 Connection Termination Handshake。
+
+------
+
+**8. UDPServer.py**
+
+理解了 Client 之后，Server 就容易很多了。
+
+```
+from socket import *
+
+serverPort = 12000
+
+serverSocket = socket(AF_INET, SOCK_DGRAM)
+
+serverSocket.bind(('', serverPort))
+
+print('The server is ready to receive')
+
+while True:
+    message, clientAddress = serverSocket.recvfrom(2048)
+
+    modifiedMessage = message.decode().upper()
+
+    serverSocket.sendto(modifiedMessage.encode(), clientAddress)
+```
+
+**8.1 创建 Server Socket**
+
+```
+serverPort = 12000
+
+serverSocket = socket(AF_INET, SOCK_DGRAM)
+```
+
+和 Client 一模一样。
+
+你有没有发现，Client 和 Server 创建 Socket 使用的其实是同一个 Function？
+
+```
+# Client
+clientSocket = socket(AF_INET, SOCK_DGRAM)
+
+# Server
+serverSocket = socket(AF_INET, SOCK_DGRAM)
+```
+
+这说明，UDP Socket 本身没有严格区分 Client 和 Server。
+
+Client 和 Server 是 Application 所扮演的角色。
+
+- 主动发出 Request 的一方是 Client。
+- 等待并处理 Request 的一方是 Server。
+
+双方使用的 UDP Socket 都可以发送和接收数据。
+
+------
+
+**8.2 Bind Socket**
+
+```
+serverSocket.bind(('', serverPort))
+```
+
+这是 Server 和 Client 之间第一个重要区别。
+
+*什么是 bind()？*
+
+Bind 这个英文单词本身就有绑定的意思。
+
+这里是将 Socket 和一个 Local Address 联系起来。
+
+```
+serverSocket.bind(('', 12000))
+```
+
+可以理解成告诉 Operating System：
+
+> 请将这个 Socket 绑定到本机的 UDP Port 12000，以后发送到这个 Port 的相应 Datagram，就交给这个 Socket。
+
+<img src="./assets/image-20261219101546400.png" alt="image-20261219101546400" style="zoom:50%;" />
+
+*为什么第一个 Parameter 是空字符串？*
+
+```
+('', 12000)
+```
+
+这里的空字符串表示绑定本机所有可用的 IPv4 Interface Address，相当于：
+
+```
+('0.0.0.0', 12000)
+```
+
+假设你的 Computer 有多个 Network Interface。
+
+| Network Interface | IP Address   |
+| ----------------- | ------------ |
+| Wi-Fi             | 192.168.1.20 |
+| Ethernet          | 192.168.2.20 |
+| Loopback          | 127.0.0.1    |
+
+如果使用：
+
+```
+serverSocket.bind(('', 12000))
+```
+
+这些本地 IPv4 Address 上发往 UDP Port 12000 的数据都有机会被该 Socket 接收，实际仍取决于 Firewall 等设置。
+
+如果只使用：
+
+```
+serverSocket.bind(('127.0.0.1', 12000))
+```
+
+那么只有本机才能通过这个 Loopback Address 访问它。
+
+这也是为什么你在学习 Backend Development 时，有时候会看到：
+
+```
+127.0.0.1:8080
+```
+
+有时候会看到：
+
+```
+0.0.0.0:8080
+```
+
+两者的 Bind 范围不同。
+
+------
+
+**8.3 为什么 Server 使用 while True？**
+
+```
+while True:
+```
+
+在 Python 中，这代表 Infinite Loop。
+
+相当于 Java：
+
+```
+while (true) {
+    // ...
+}
+```
+
+因为 Server 通常需要持续提供服务。
+
+假设没有这个 Loop：
+
+1. Client A 发送 Message。
+2. Server 接收 Message。
+3. Server 回复 Client A。
+4. Server Program 结束。
+5. Client B 发送 Message 时，已经没有 Server 可以处理了。
+
+因此，Server 需要不断重复以下过程。
+
+<img src="./assets/image-20261219101613985.png" alt="image-20261219101613985" style="zoom:50%;" />
+
+你可能还会有一个疑问。
+
+*Infinite Loop 不会一直消耗 CPU 吗？*
+
+在这个例子中，通常不会。
+
+因为 Loop 的第一行是：
+
+```
+serverSocket.recvfrom(2048)
+```
+
+这是 Blocking Operation。
+
+当没有数据到达时，Operating System 可以让这个 Thread 暂停执行，直到有数据到来，再让它继续工作。
+
+所以它不需要持续占用 CPU 检查有没有新的 Message。
+
+------
+
+**8.4 接收 Client 的 Message 和 Address**
+
+```
+message, clientAddress = serverSocket.recvfrom(2048)
+```
+
+假设 Client 的信息如下。
+
+```
+clientIP = '192.168.1.10'
+clientPort = 54321
+```
+
+Client 发送：
+
+```
+hello world
+```
+
+那么 Server 执行完 `recvfrom()` 之后，可能得到：
+
+```
+message = b'hello world'
+
+clientAddress = ('192.168.1.10', 54321)
+```
+
+现在你应该能够理解，为什么 `recvfrom()` 需要返回两个值。
+
+因为 Server 除了需要知道 Client 发送了什么，也需要知道 Client 是谁、应该将结果发送到哪里。
+
+**没有提前建立 Connection，Server 仍然可以通过收到的 Datagram 获得回复所需要的 Address。**
+
+------
+
+**8.5 处理 Message**
+
+```
+modifiedMessage = message.decode().upper()
+```
+
+我们可以将它拆成两行。
+
+```
+text = message.decode()
+
+modifiedMessage = text.upper()
+```
+
+整个过程如下：
+
+| Step       | Value            | Data Type |
+| ---------- | ---------------- | --------- |
+| 收到数据   | `b'hello world'` | bytes     |
+| `decode()` | `'hello world'`  | str       |
+| `upper()`  | `'HELLO WORLD'`  | str       |
+
+其中 `.upper()` 是 Python 提供的 String Method，用来将英文字母转换成大写。
+
+这一行就是整个 Application 的 Business Logic。
+
+------
+
+**8.6 将处理结果发送回 Client**
+
+```
+serverSocket.sendto(modifiedMessage.encode(), clientAddress)
+```
+
+假设：
+
+```
+modifiedMessage = 'HELLO WORLD'
+
+clientAddress = ('192.168.1.10', 54321)
+```
+
+那么这一行就相当于：
+
+```
+serverSocket.sendto(
+    b'HELLO WORLD',
+    ('192.168.1.10', 54321)
+)
+```
+
+这里使用的 `clientAddress` 就是刚才 `recvfrom()` 获得的 Address。
+
+```
+message, clientAddress = serverSocket.recvfrom(2048)
+
+modifiedMessage = message.decode().upper()
+
+serverSocket.sendto(modifiedMessage.encode(), clientAddress)
+```
+
+这三行代码几乎就是整个 UDP Server 的核心。
+
+1. Receive。
+2. Process。
+3. Reply。
+
+完成之后，Server 回到 Loop 的开始，等待下一个 Datagram。
+
+------
+
+**9. 一个 UDP Server 可以服务多个 Client 吗？**
+
+可以，而且这是理解 UDP Socket 非常重要的一点。
+
+假设有三个不同的 Client，同时向同一个 Server 发送数据。
+
+<img src="./assets/image-20261219101640530.png" alt="image-20261219101640530" style="zoom:50%;" />
+
+Server 只需要一个 UDP Socket，就可以接收来自不同 Client 的 Datagram。
+
+每次调用：
+
+```
+message, clientAddress = serverSocket.recvfrom(2048)
+```
+
+都会获得当前这个 Datagram 对应的发送者 Address。
+
+例如：
+
+| 第几次 recvfrom() | message    | clientAddress             |
+| ----------------- | ---------- | ------------------------- |
+| 1                 | `b'hello'` | `('192.168.1.10', 54321)` |
+| 2                 | `b'apple'` | `('192.168.1.11', 52100)` |
+| 3                 | `b'java'`  | `('192.168.1.12', 49000)` |
+
+因此，Server 可以知道每一次应该回复给谁。
+
+不过要注意，这个例子的 Server 仍然是逐个处理 Message 的。能够服务多个 Client，并不代表它正在 Parallel Processing。
+
+下一节学习 TCP Socket Programming 时，你会发现 TCP Server 管理 Socket 的方式有所不同。
+
+------
+
+**10. 如何在自己的 MacBook 上运行？**
+
+如果你想亲自验证，可以创建两个 Python 文件。
+
+```
+UDPClient.py
+UDPServer.py
+```
+
+使用上面的代码即可。
+
+*Step 1：先启动 Server*
+
+打开第一个 Terminal。
+
+```
+python3 UDPServer.py
+```
+
+你会看到：
+
+```
+The server is ready to receive
+```
+
+此时程序正在等待：
+
+```
+serverSocket.recvfrom(2048)
+```
+
+*Step 2：启动 Client*
+
+打开第二个 Terminal。
+
+```
+python3 UDPClient.py
+```
+
+输入：
+
+```
+Input lowercase sentence: hello world
+```
+
+你将会看到：
+
+```
+HELLO WORLD
+```
+
+*Step 3：再次运行 Client*
+
+```
+python3 UDPClient.py
+Input lowercase sentence: computer networking
+COMPUTER NETWORKING
+```
+
+你会发现 Server 并没有结束，因为它一直运行在 `while True` 中。
+
+*Step 4：观察 Client Address*
+
+我建议你在 Server 加入一行代码。
+
+```
+while True:
+    message, clientAddress = serverSocket.recvfrom(2048)
+
+    print("Received from:", clientAddress)
+
+    modifiedMessage = message.decode().upper()
+
+    serverSocket.sendto(modifiedMessage.encode(), clientAddress)
+```
+
+每次重新运行 Client，你可能会观察到：
+
+```
+Received from: ('127.0.0.1', 54321)
+Received from: ('127.0.0.1', 54382)
+Received from: ('127.0.0.1', 54403)
+```
+
+你会亲眼看到 Operating System 如何为不同的 Client Socket 自动分配 Ephemeral Port。
+
+------
+
+**11. 这一节真正需要掌握什么？**
+
+你不需要刻意背诵 Python Syntax，尤其是你未来主要从事 Java Backend Development。
+
+你需要掌握的是这些 Socket API 背后的概念。
+
+**11.1 核心 Socket API**
+
+| API          | 作用                                   |
+| ------------ | -------------------------------------- |
+| `socket()`   | 创建 Socket                            |
+| `bind()`     | 将 Socket 绑定到 Local Address 和 Port |
+| `sendto()`   | 将数据发送到指定的 Destination Address |
+| `recvfrom()` | 接收数据，同时获得发送者的 Address     |
+| `close()`    | 关闭 Socket，释放资源                  |
+| `encode()`   | String 转换成 Bytes                    |
+| `decode()`   | Bytes 转换成 String                    |
+
+**11.2 Client 和 Server 的区别**
+
+|                          | UDP Client     | UDP Server   |
+| ------------------------ | -------------- | ------------ |
+| 创建 Socket              | ✅              | ✅            |
+| Explicit bind()          | 本例不需要     | 本例需要     |
+| Port Number              | OS 自动分配    | 提前指定     |
+| 主动发送第一条 Message   | ✅              | ❌            |
+| 需要提前知道对方 Address | ✅              | ❌            |
+| 接收数据                 | `recvfrom()`   | `recvfrom()` |
+| 发送数据                 | `sendto()`     | `sendto()`   |
+| 建立 Connection          | 不需要         | 不需要       |
+| 生命周期                 | 完成任务后结束 | 持续运行     |
+
+**11.3 与 Java 的联系**
+
+未来你使用 Java 学习 Socket Programming 时，也会遇到完全相同的概念。
+
+| Python                        | Java                                        |
+| ----------------------------- | ------------------------------------------- |
+| `socket(AF_INET, SOCK_DGRAM)` | `new DatagramSocket()`                      |
+| `bind(('', 12000))`           | `new DatagramSocket(12000)` 指定绑定的 Port |
+| `sendto()`                    | `DatagramSocket.send()`                     |
+| `recvfrom()`                  | `DatagramSocket.receive()`                  |
+| `encode()`                    | `String.getBytes(StandardCharsets.UTF_8)`   |
+| `decode()`                    | `new String(bytes, StandardCharsets.UTF_8)` |
+| `close()`                     | `close()`                                   |
+
+Programming Language 可以不同，但底层的 Networking 原理是一样的。
+
+------
+
+**12. 最后总结**
+
+如果这一节只记住一个核心思想，那就是：
+
+**UDP Communication 就像两个陌生人通过寄信进行交流。**
+
+发送之前，双方不需要建立 Connection。每一封信都有自己的 Destination Address，收件人也可以根据 Source Address 回复寄件人。
+
+但是，UDP 不保证信件一定送达，也不保证送达顺序。
+
+从 Programmer 的角度来看，整个过程可以浓缩为：
+
+```
+# Client
+sendto(message, serverAddress)
+response, address = recvfrom(2048)
+# Server
+message, clientAddress = recvfrom(2048)
+response = process(message)
+sendto(response, clientAddress)
+```
+
+理解了为什么需要 Address、为什么 Server 需要 `bind()`、为什么 `recvfrom()` 会返回两个值，以及为什么 UDP 不需要建立 Connection，你就已经掌握了 2.6.1 的核心内容。
+
+### 2.6.2 Socket Programming with TCP
+
+上一节我们学习了如何使用 UDP 在 Client 和 Server 之间传输数据。这一节使用相同的应用场景，但是把 Transport Layer Protocol 从 UDP 换成 TCP。
+
+这两者在 Socket Programming 上最大的区别是：
+
+- ****UDP：**** 不需要建立 Connection，可以直接发送数据。
+- ****TCP：**** 必须先建立 Connection，然后才能通过这个 Connection 交换数据。
+
+而这个区别，会直接影响 Client 和 Server 创建及使用 Socket 的方式。
+
+**1. TCP 与 UDP 的通信方式**
+
+![Visual diagram](./assets/visual-001-7646828.png)
+
+可以把它们想象成：
+
+- ****UDP 像寄信：**** 每次寄信都需要指定收件人的地址，不需要事先联系对方。
+- ****TCP 像打电话：**** 必须先拨通电话，建立联系，之后双方才能持续交流。
+
+这里的 TCP Connection 并不是一条真正的物理线路，而是 Client 和 Server 的 Operating System 共同维护的一种逻辑连接状态。
+
+**2. 为什么 TCP Server 需要两种 Socket？**
+
+这是这一节最重要的概念。
+
+TCP Server 使用两种不同用途的 Socket：
+
+- ****Welcoming Socket（Listening Socket）****：负责等待新的 Connection。
+- ****Connection Socket****：负责与某一个 Client 交换数据。
+
+![Image](./assets/visual-002-7646828.png)
+
+**为什么要设计成这样？**
+
+想象你走进一家银行。
+
+- 银行的柜台负责接待新顾客，相当于 Welcoming Socket。
+- 接待完成后，银行安排工作人员专门处理你的业务，相当于 Connection Socket。
+- 柜台可以继续接待其他顾客，不需要一直被你占用。
+
+同样，TCP Server 可以通过同一个 Welcoming Socket 接受多个 Client 的 Connection。
+
+![Image](./assets/visual-003-7646828.png)
+
+*一个 Welcoming Socket 可以对应多个 Connection Socket。*
+
+因此，Welcoming Socket 不负责传输应用数据，真正负责 `send()` 和 `recv()` 的是相应的 Connection Socket。
+
+**3. TCP Client 和 Server 的完整通信过程**
+
+![Image](./assets/visual-004-7646828.png)
+
+整个过程可以分为四个阶段：
+
+1. ****Server 准备好****：创建 Welcoming Socket，等待 Client。
+2. ****建立 Connection****：Client 发起 Connection，TCP 在底层执行 Three-way Handshake。
+3. ****交换数据****：Client 和 Server 通过 Socket 发送和接收 Bytes。
+4. ****关闭 Connection****：通信完成后，双方关闭对应的 Socket。
+
+值得注意的是，Three-way Handshake 由 Operating System 的 TCP 实现负责处理。Application Developer 不需要自己编写 SYN、SYN-ACK 和 ACK 的逻辑。
+
+**4. TCPClient.py**
+
+延续上一节的例子：Client 发送一段小写文字，Server 将文字转换成大写，再返回给 Client。
+
+Python
+
+```
+from socket import *
+
+host = "localhost"
+port = 12000
+
+client = socket(AF_INET, SOCK_STREAM)
+
+client.connect((host, port))
+
+message = input("Enter a sentence: ")
+
+client.sendall(message.encode())
+
+response = client.recv(1024)
+
+print("From Server:", response.decode())
+
+client.close()
+```
+
+逐行理解其中的重要代码。
+
+**4.1 创建 TCP Socket**
+
+Python
+
+```
+client = socket(AF_INET, SOCK_STREAM)
+```
+
+Socket 的两个参数分别决定了：
+
+| 参数          | 含义                                   |
+| ------------- | -------------------------------------- |
+| `AF_INET`     | 使用 IPv4                              |
+| `SOCK_STREAM` | 使用 Stream Socket，在这里就是 TCP     |
+| `SOCK_DGRAM`  | 使用 Datagram Socket，在上一节就是 UDP |
+
+TCP 被称为 Stream Socket，是因为 TCP 将数据视为连续的 ****Byte Stream****，而不是独立的 Message。
+
+**4.2 建立 Connection**
+
+Python
+
+```
+client.connect((host, port))
+```
+
+告诉 Operating System：
+
+> 我要与这个 Host 上 Port 12000 对应的 Server 建立 TCP Connection。
+
+Operating System 会负责：
+
+- 为 Client 分配本地 Port（如果尚未绑定）。
+- 发起 Three-way Handshake。
+- 建立并维护 Connection 状态。
+
+默认的 Blocking Mode 下，`connect()` 成功返回后，Client 就可以开始发送数据。
+
+**4.3 发送数据**
+
+Python
+
+```
+client.sendall(message.encode())
+```
+
+假设用户输入 `hello`：
+
+Python
+
+```
+message = "hello"
+message.encode()  # b'hello'
+```
+
+`encode()` 将 String 转换为 Bytes，因为 Socket 传输的是 Bytes。
+
+与 UDP 不同，这里不需要再次指定 Server 的 IP Address 和 Port，因为 `connect()` 已经确定了通信对象。
+
+Python
+
+```
+# UDP
+client.sendto(data, (host, port))
+
+# TCP
+client.sendall(data)
+```
+
+教材可能使用 `send()`。这里改用 `sendall()`，因为 `send()` 不一定发送完所有 Bytes，而 `sendall()` 会尝试发送剩余的数据，直到全部提交给 Socket，或者发生异常。
+
+**4.4 接收数据**
+
+Python
+
+```
+response = client.recv(1024)
+```
+
+表示从 Socket 中读取****最多 1024 Bytes**** 的数据。
+
+如果暂时没有数据，而且 Connection 仍然保持打开，在默认 Blocking Mode 下，程序会等待数据到达。
+
+**4.5 关闭 Socket**
+
+Python
+
+```
+client.close()
+```
+
+释放 Client Socket 对应的资源，并启动 TCP Connection 的关闭过程。
+
+**5. TCPServer.py**
+
+Python
+
+```
+from socket import *
+
+port = 12000
+
+server = socket(AF_INET, SOCK_STREAM)
+
+server.bind(("", port))
+
+server.listen(1)
+
+print("Server is ready")
+
+while True:
+    connection, address = server.accept()
+
+    message = connection.recv(1024).decode()
+
+    result = message.upper()
+
+    connection.sendall(result.encode())
+
+    connection.close()
+```
+
+**5.1 `bind()`：绑定 Port**
+
+Python
+
+```
+server.bind(("", port))
+```
+
+将 Server Socket 绑定到 Port 12000。
+
+这里的空 String `""` 表示接受通过本机所有 IPv4 Network Interface 到达该 Port 的 Connection。
+
+这样 Operating System 才知道，当有 Client 想连接 Port 12000 时，应该将 Connection 交给哪个 Listening Socket。
+
+**5.2 `listen()`：开始监听**
+
+Python
+
+```
+server.listen(1)
+```
+
+这一步将 Socket 设置为 Listening Socket，也就是教材所说的 Welcoming Socket。
+
+参数 `1` 是 Backlog，表示等待 Application 接受的 Connection 队列大小的设置值，具体行为由 Operating System 决定。
+
+****它并不表示 Server 最多只能服务一个 Client。****
+
+**5.3 `accept()`：接受 Connection**
+
+Python
+
+```
+connection, address = server.accept()
+```
+
+这是 TCP Server 中最重要的一行。
+
+`accept()` 默认会等待，直到有可以接受的 Connection，然后返回两个值：
+
+| 返回值       | 含义                                   |
+| ------------ | -------------------------------------- |
+| `connection` | 与这个 Client 对应的 Connection Socket |
+| `address`    | Client 的 IP Address 和 Port           |
+
+![Visual diagram](./assets/visual-005-7646828.png)
+
+之后，与 Client 进行数据交换时，需要使用 `connection`，而不是 `server`。
+
+Python
+
+```
+connection.recv(1024)
+connection.sendall(data)
+```
+
+**5.4 处理 Client 发送的数据**
+
+Python
+
+```
+message = connection.recv(1024).decode()
+result = message.upper()
+connection.sendall(result.encode())
+```
+
+整个数据转换过程如下：
+
+![Visual diagram](./assets/visual-006-7646828.png)
+
+**5.5 关闭 Connection，而不是关闭 Server**
+
+Python
+
+```
+connection.close()
+```
+
+这里关闭的只是当前 Client 对应的 Connection Socket。
+
+Welcoming Socket 仍然保持打开。
+
+由于外面有一个 `while True`，Server 会回到 `accept()`，等待下一个 Client。
+
+不过，这个例子是 ****Sequential Server****，一次只能在 Application 中处理一个 Client。实际的 Web Server 通常使用 Multithreading、Multiprocessing 或 Asynchronous I/O 来同时处理多个 Client。
+
+**6. 如何区分多个 TCP Connection？**
+
+你可能会有一个疑问：
+
+如果所有 Client 都连接 Server 的 Port 12000，那么 Server 怎么知道收到的数据属于哪个 Client？
+
+TCP 使用 ****4-Tuple**** 来识别不同的 Connection：
+
+- Source IP Address
+- Source Port
+- Destination IP Address
+- Destination Port
+
+例如：
+
+| Connection | Client IP    | Client Port | Server IP     | Server Port |
+| ---------- | ------------ | ----------- | ------------- | ----------- |
+| A          | 192.168.1.10 | 50001       | 192.168.1.100 | 12000       |
+| B          | 192.168.1.11 | 50002       | 192.168.1.100 | 12000       |
+| C          | 192.168.1.10 | 50003       | 192.168.1.100 | 12000       |
+
+即使 Server Port 完全相同，只要整个 4-Tuple 不同，Operating System 就可以区分这些 Connection，并将数据交给正确的 Connection Socket。
+
+因此，****多个 Connection Socket 可以共享相同的 Server Port。****
+
+**7. TCP 提供 Byte Stream，而不是 Message**
+
+这是 TCP 和 UDP 另一个非常重要的区别。
+
+假设 Client 执行：
+
+Python
+
+```
+client.sendall(b"hello")
+client.sendall(b"world")
+```
+
+TCP 并不保证 Server 的两次 `recv()` 分别收到 `hello` 和 `world`。
+
+以下三种接收情况都有可能：
+
+![Visual diagram](./assets/visual-007-7646828.png)
+
+TCP 提供可靠、有序的 Byte Stream，但不保留 Application 的 Message Boundary。
+
+因此，Application Layer Protocol 必须自己定义如何判断一条 Message 是否完整，例如：
+
+- 使用固定长度的 Message。
+- 使用 `\n` 等 Delimiter 标记 Message 的结束。
+- 在 Message Header 中记录数据长度，例如 HTTP 的 `Content-Length`。
+
+这也是为什么上面的教材式代码适合演示基本 Socket Programming，但实际项目不能假设调用一次 `recv(1024)` 就一定能收到一条完整的 Message。
+
+**8. UDP vs TCP Socket Programming**
+
+| 特征             | UDP                 | TCP                                   |
+| ---------------- | ------------------- | ------------------------------------- |
+| Socket 类型      | `SOCK_DGRAM`        | `SOCK_STREAM`                         |
+| Connection       | 不需要              | 需要                                  |
+| Client 建立连接  | 不需要              | `connect()`                           |
+| Server 监听      | 不需要 `listen()`   | `listen()`                            |
+| Server 接受连接  | 不需要 `accept()`   | `accept()`                            |
+| 发送数据         | `sendto()`          | `send()` / `sendall()`                |
+| 接收数据         | `recvfrom()`        | `recv()`                              |
+| Server Socket    | 通常共享一个 Socket | Welcoming Socket + Connection Sockets |
+| 数据形式         | Datagram            | Byte Stream                           |
+| Message Boundary | 保留                | 不保留                                |
+| 可靠性           | 不保证              | 可靠、有序传输，失败时可能报错        |
+
+**9. 与 Java Backend Development 的关系**
+
+Python 中的这些底层概念，在 Java 中也有对应的实现。
+
+| Python            | Java                                   |
+| ----------------- | -------------------------------------- |
+| Welcoming Socket  | `ServerSocket`                         |
+| Connection Socket | `Socket`                               |
+| `accept()`        | `ServerSocket.accept()`                |
+| `sendall()`       | `OutputStream.write()`（对应写入操作） |
+| `recv()`          | `InputStream.read()`                   |
+| `close()`         | `close()`                              |
+
+你之前学习的 Spring Boot 和 Tomcat，底层也涉及这些概念。
+
+![Visual diagram](./assets/visual-008-7646828.png)
+
+当你使用 Spring Boot 开发 REST API 时，不需要手动编写 Socket Programming 的代码，因为 Tomcat 已经帮你处理了大部分底层网络通信工作。
+
+这也是 Framework 和中间软件的价值所在：把底层复杂性封装起来，让 Developer 专注于 Business Logic。
+
+**10. 核心总结**
+
+这一节最需要理解的四个概念：
+
+- TCP 是 Connection-oriented Protocol，必须先建立 Connection。
+- Welcoming Socket 负责接受新的 Connection，Connection Socket 负责实际的数据交换。
+- TCP Connection 使用 4-Tuple 来区分不同的通信对象。
+- TCP 提供可靠、有序的 Byte Stream，而不是独立的 Message。
+
+理解这四点，比记住 Socket Programming 的代码语法更重要。
+
+
+
+### 2.6.3 Socket Programming with QUIC
+
+**1. 先回顾 TCP 和 UDP**
+
+前面两节，我们学习了如何通过 Socket API 使用 Transport Layer 提供的服务。
+
+- ****UDP Socket Programming****：直接发送数据，不需要提前建立 Connection，但不保证数据可靠到达。
+- ****TCP Socket Programming****：先建立 Connection，然后通过 Connection 可靠、有序地传输数据。
+- ****QUIC Socket Programming****：在 UDP 的基础上实现更丰富的 Transport Layer 服务，并通过 QUIC API 提供给 Application 使用。
+
+![Visual diagram](./assets/visual-001.png)
+
+注意，QUIC 并不是绕过 UDP，而是建立在 UDP 之上，为 Application 提供更加完善的服务。
+
+**2. QUIC 如何建立 Connection？**
+
+教材以 Browser 使用 HTTP/3 向 Web Server 请求网页为例。
+
+在 HTTP/2 中，通常需要完成两个 Handshake：
+
+1. TCP Handshake：建立 Connection。
+2. TLS Handshake：建立安全通信所需要的 Encryption 和 Authentication 机制。
+
+TLS 是一种提供安全通信的 Protocol，HTTPS 就需要它来保护传输的数据。
+
+但是，这两个 Handshake 通常需要依次进行。
+
+![Image](./assets/visual-002.png)
+
+*简化示意图：QUIC 将 Connection 和 TLS 1.3 的建立过程结合起来，从而减少等待时间。*
+
+QUIC 将 TLS 1.3 Handshake 整合到 QUIC Handshake 中，使 Connection 和 Encryption 的建立可以同时进行。
+
+因此，Client 可以更快地开始发送 Application Data。
+
+**3. UDP 是 Connectionless，为什么 QUIC 却是 Connection-oriented？**
+
+这是本节非常重要的概念。
+
+UDP 本身不会维护 Connection State，但这不代表建立在 UDP 上面的 Protocol 也不能维护 Connection State。
+
+QUIC 自己负责维护这些信息，例如：
+
+- Connection ID
+- Encryption Keys
+- Stream State
+- 已经发送和接收的数据
+- 数据是否需要重新发送
+
+![Visual diagram](./assets/visual-003.png)
+
+所以：
+
+- UDP 是 Connectionless。
+- QUIC 是 Connection-oriented。
+- 两者并不矛盾，因为它们各自负责不同层次的工作。
+
+QUIC Connection 也可以被多个 HTTP Request 重复使用，不需要每次请求都重新建立 Connection。
+
+**4. QUIC Stream 是什么？**
+
+假设 Browser 请求一个网页，而这个网页包含三个 Resource：
+
+- `index.html`
+- `style.css`
+- `banner.png`
+
+QUIC 可以在同一个 Connection 中建立多个独立的 Stream 来传输这些 Resource。
+
+![Image](./assets/visual-004.png)
+
+*多个独立的 Stream 共享同一个 QUIC Connection，这种机制称为 Stream Multiplexing。*
+
+这里需要区分两个概念：
+
+| 概念          | 作用                              |
+| ------------- | --------------------------------- |
+| Connection ID | 识别 QUIC Connection              |
+| Stream ID     | 识别该 Connection 中的某个 Stream |
+
+Connection 就像一条公路，而 Stream 就像公路上的不同车道。
+
+不同 Stream 的数据可以交错传输，不需要等到整个 HTML 传输完成才开始传输 CSS。
+
+**为什么要使用多个 Stream？**
+
+因为 QUIC 在每个 Stream 内独立提供可靠、有序的数据传输。
+
+假设 HTML 的部分数据丢失，CSS 和 Image 并不会仅仅因为 HTML 的数据丢失而必须等待。
+
+![Visual diagram](./assets/visual-005.png)
+
+这解决了 TCP 层面跨 Stream 的 ****Head-of-Line Blocking（HOL Blocking）**** 问题。
+
+不过，如果一个丢失的 Packet 同时包含多个 Stream 的数据，这些 Stream 都可能受到影响。
+
+**5. Application Developer 如何使用 QUIC API？**
+
+这才是本节 Socket Programming 的核心。
+
+假设你正在开发支持 HTTP/3 的 Web Server，你不需要自己编写：
+
+- Encryption
+- Stream Multiplexing
+- Packet Loss Detection
+- Retransmission
+- Congestion Control
+
+因为这些功能已经由 QUIC Library 内部实现。
+
+你只需要通过 QUIC API 操作 Connection 和 Stream。
+
+下面是用于理解流程的 Pseudocode，并非某个具体 Library 的真实 API：
+
+```python
+Run
+```
+
+```
+connection = quic.connect(server_address)
+
+stream = connection.open_stream()
+
+stream.send(http_request)
+
+response = stream.receive()
+
+connection.close()
+```
+
+QUIC Library 接收到你的数据之后，会负责后续工作。
+
+![Visual diagram](./assets/visual-006.png)
+
+对于 HTTP/3 Developer 而言，他直接使用的是 QUIC API，而不是 UDP Socket API。
+
+至于底层的 UDP Socket，则由 QUIC Library 管理。
+
+另外，教材用不同 Stream 对应不同 Resource 来帮助理解；实际 HTTP/3 中，每个普通 HTTP Request 及其对应的 Response 通常使用同一个 Bidirectional Stream。
+
+**6. Stream Prioritization**
+
+不同 Resource 对网页的重要程度也不同。
+
+例如，Browser 通常需要尽早获得 HTML，才能知道网页的基本结构以及还需要请求哪些 Resource。
+
+因此，HTTP/3 可以通过 Priority 信息和发送调度机制，优先传输更重要的数据。
+
+![Visual diagram](./assets/visual-007.png)
+
+这里的 Priority 只是一个例子，并不是 HTTP/3 规定所有网页都必须按照这个顺序发送。
+
+**7. TCP、UDP 和 QUIC 对比**
+
+| 特性                   | UDP            | TCP            | QUIC         |
+| ---------------------- | -------------- | -------------- | ------------ |
+| Connection-oriented    | ❌              | ✅              | ✅            |
+| Reliable Data Transfer | ❌              | ✅              | ✅            |
+| In-order Delivery      | ❌              | ✅              | ✅ Per Stream |
+| 内置 Encryption        | ❌              | ❌              | ✅            |
+| Independent Streams    | ❌              | ❌              | ✅            |
+| Congestion Control     | ❌              | ✅              | ✅            |
+| Developer 使用的接口   | UDP Socket API | TCP Socket API | QUIC API     |
+
+**8. 与实际 Software Development 的关系**
+
+作为 Java Backend Developer，你通常不会直接编写 TCP、UDP 或 QUIC Socket Programming。
+
+例如，当你在 Spring Boot 中编写：
+
+```
+@GetMapping("/hello")
+public String hello() {
+    return "Hello World";
+}
+```
+
+你只负责 Application Logic。底层的 HTTP Processing 和 Network Communication 由 Web Server 及相关 Library 负责。
+
+这也解释了为什么我们刚开始学习 Web Development 时，完全不了解 Socket Programming，也能够开发网络应用。
+
+****并不是 Socket Programming 不存在，而是它已经被 Library 和 Framework 封装起来了。****
+
+**本节总结**
+
+这节教材最想让你理解的是 ****Abstraction****。
+
+QUIC 利用 UDP 传输数据，但是自己实现 Connection Management、Encryption、Reliable Data Transfer 等功能，再通过 QUIC API 将这些服务提供给 Application。
+
+因此，从 HTTP/3 Developer 的角度来看，QUIC 就是他直接使用的 Transport Protocol，底层如何利用 UDP 完成通信，则属于 QUIC 的内部实现细节。
+
+
+
