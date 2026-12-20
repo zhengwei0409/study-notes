@@ -40,6 +40,7 @@ typora-copy-images-to: "./assets"
 32. [Binary Search](#32-binary-search)
 33. [Search a 2D Matrix](#33-search-a-2d-matrix)
 34. [Koko Eating Bananas](#34-koko-eating-bananas)
+35. [Find Minimum in Rotated Sorted Array](#35-find-minimum-in-rotated-sorted-array)
 
 ---
 
@@ -10327,3 +10328,1024 @@ Binary Search 每次需要遍历所有香蕉堆来计算时间，所以每次判
 如果三个条件都满足，就应该考虑 **Binary Search on Answer**。
 
 这道题搜索的不是香蕉数组，而是所有可能的吃香蕉速度。这也是它和普通 Binary Search 最大的区别。
+
+---
+
+## 35. Find Minimum in Rotated Sorted Array
+
+### 35.1 Question
+
+[153. Find Minimum in Rotated Sorted Array](https://leetcode.com/problems/find-minimum-in-rotated-sorted-array/)
+
+**Difficulty:** Medium
+**Topic:** Array, Binary Search
+
+假设我们原本有一个已经按照 ascending order 排列好的 Array。
+
+```
+[0, 1, 2, 4, 5, 6, 7]
+```
+
+现在我们对它进行一个操作，叫做 **Rotation**。
+
+每一次 Rotation，都会把最后一个 element 移动到最前面，其余的 element 向右移动一个位置。
+
+| Rotation 次数 | Array                   |
+| ------------- | ----------------------- |
+| 0             | `[0, 1, 2, 4, 5, 6, 7]` |
+| 1             | `[7, 0, 1, 2, 4, 5, 6]` |
+| 2             | `[6, 7, 0, 1, 2, 4, 5]` |
+| 3             | `[5, 6, 7, 0, 1, 2, 4]` |
+| 4             | `[4, 5, 6, 7, 0, 1, 2]` |
+| 5             | `[2, 4, 5, 6, 7, 0, 1]` |
+| 6             | `[1, 2, 4, 5, 6, 7, 0]` |
+| 7             | `[0, 1, 2, 4, 5, 6, 7]` |
+
+你会发现，Rotation 7 次之后，它又恢复成原本的样子。
+
+现在题目给你一个已经经过 Rotation 的 Array，但是你不知道它被 Rotation 了多少次。
+
+**你的任务就是找出这个 Array 里面最小的 element。**
+
+Example 1
+
+```
+Input:  nums = [3, 4, 5, 1, 2]
+Output: 1
+```
+
+Example 2
+
+```
+Input:  nums = [4, 5, 6, 7, 0, 1, 2]
+Output: 0
+```
+
+Example 3
+
+```
+Input:  nums = [11, 13, 15, 17]
+Output: 11
+```
+
+题目还有两个非常重要的条件。
+
+- 所有 element 都是 unique，没有重复的数字。
+- 你的 Algorithm 必须达到 **O(log n)** Time Complexity。
+
+第二个条件才是这道题真正困难的地方。
+
+### 35.2 Idea
+
+这道题非常适合你现在学习 Binary Search，尤其是你前两天做的 **875. Koko Eating Bananas**，两道题背后的思维其实非常相似。
+
+我们先不要急着看代码，从最基本的逻辑开始推导。
+
+最直觉的做法 — Brute Force
+
+如果题目没有限制 Time Complexity，你会怎么做？
+
+非常简单。
+
+我们只需要从头到尾检查每一个数字，然后记录目前看到的最小值。
+
+```
+class Solution {
+    public int findMin(int[] nums) {
+        int min = nums[0];
+
+        for (int num : nums) {
+            min = Math.min(min, num);
+        }
+
+        return min;
+    }
+}
+```
+
+假设：
+
+```
+nums = [4, 5, 6, 7, 0, 1, 2]
+```
+
+执行过程如下。
+
+| Current Number | Minimum |
+| -------------- | ------- |
+| 4              | 4       |
+| 5              | 4       |
+| 6              | 4       |
+| 7              | 4       |
+| 0              | 0       |
+| 1              | 0       |
+| 2              | 0       |
+
+最后返回 `0`。
+
+这个方法完全正确。
+
+但是：
+
+- Time Complexity = O(n)
+- Space Complexity = O(1)
+
+不符合题目要求的 O(log n)。
+
+那么我们应该如何优化？
+
+为什么会想到 Binary Search？
+
+我们先从 First Principle 思考。
+
+假设我给你一个完全随机的 Array。
+
+```
+[8, 3, 9, 2, 7, 1, 6]
+```
+
+我要求你找到最小值。
+
+你有没有办法在不检查所有 element 的情况下，保证找到最小值？
+
+没有。
+
+因为任何一个你没有检查过的位置，都有可能藏着一个更小的数字。
+
+但是现在题目告诉你一个非常重要的信息。
+
+> 这个 Array 原本是 Sorted Array，只是经过了 Rotation。
+
+这意味着 Array 里面仍然保留着一些规律。
+
+如果我们能够利用这个规律，每一次检查都排除掉一半不可能包含答案的范围，就可以达到 O(log n)。
+
+这就是 Binary Search 的核心思想。
+
+**Binary Search 最重要的能力，是通过一次判断，安全地排除一部分不可能包含答案的范围。**
+
+观察 Rotated Sorted Array 的规律
+
+我们再来看这个 Array。
+
+```
+[4, 5, 6, 7, 0, 1, 2]
+```
+
+如果我们将它拆开来看：
+
+| Index | 0    | 1    | 2    | 3    | 4     | 5    | 6    |
+| ----- | ---- | ---- | ---- | ---- | ----- | ---- | ---- |
+| Value | 4    | 5    | 6    | 7    | **0** | 1    | 2    |
+| Group | A    | A    | A    | A    | B     | B    | B    |
+
+你有没有发现，它其实由两个 Sorted Array 组成？
+
+- Group A — `[4, 5, 6, 7]`
+- Group B — `[0, 1, 2]`
+
+而且它们有三个非常重要的特性。
+
+1. Group A 内部是 ascending order。
+2. Group B 内部也是 ascending order。
+3. Group A 的每一个数字都大于 Group B 的每一个数字。
+
+如果把它画成 Line Chart，你就很容易看出这个规律。
+
+```mermaid
+
+xychart-beta
+    title "Rotated Sorted Array"
+    x-axis "Index" [0, 1, 2, 3, 4, 5, 6]
+    y-axis "Value" 0 --> 8
+    line [4, 5, 6, 7, 0, 1, 2]
+
+```
+
+你会看到数字一直上升，突然从 `7` 掉到 `0`，然后又继续上升。
+
+**最小值就是突然下降之后的第一个 element。**
+
+当然，如果 Array 已经恢复成原本的 ascending order，那么最小值就是第一个 element。
+
+现在我们的问题就变成了：
+
+> 我们如何快速找到这个下降的位置？
+
+核心思路 — 如何判断 Minimum 在哪一边？
+
+假设我们使用三个变量。
+
+```
+int left = 0;
+int right = nums.length - 1;
+int mid = left + (right - left) / 2;
+```
+
+| Variable | Meaning            |
+| -------- | ------------------ |
+| `left`   | 搜索范围的最左边   |
+| `right`  | 搜索范围的最右边   |
+| `mid`    | 搜索范围的中间位置 |
+
+现在最重要的问题来了。
+
+当我们站在 `mid` 的位置时，应该如何知道最小值在左边还是右边？
+
+在普通的 Binary Search 里面，我们通常会这样做：
+
+```
+if (nums[mid] > target)
+```
+
+但是这道题我们根本不知道 `target` 是多少。
+
+因为最小值本身就是我们正在寻找的答案。
+
+所以我们需要找一个 **Reference Point**，帮助我们判断目前处于哪个 Group。
+
+我们可以选择：
+
+```
+nums[right]
+```
+
+为什么选择它？我们通过两个 Case 来理解。
+
+Case 1 — `nums[mid] > nums[right]`
+
+假设：
+
+```
+nums = [4, 5, 6, 7, 0, 1, 2]
+```
+
+| Index   | 0    | 1    | 2    | 3     | 4    | 5    | 6     |
+| ------- | ---- | ---- | ---- | ----- | ---- | ---- | ----- |
+| Value   | 4    | 5    | 6    | **7** | 0    | 1    | **2** |
+| Pointer | left |      |      | mid   |      |      | right |
+
+现在：
+
+```
+nums[mid]   = 7
+nums[right] = 2
+```
+
+进行比较：
+
+```
+7 > 2
+```
+
+先停下来想一下。
+
+如果从 `mid` 到 `right` 之间一直保持 ascending order，那么 `7` 后面的数字应该越来越大。
+
+但是我们现在发现，最右边的数字竟然比 `7` 还小。
+
+这说明了什么？
+
+**说明从 mid 到 right 之间，一定发生了一次下降。**
+
+```
+[7, 0, 1, 2]
+```
+
+而我们刚刚已经知道，最小值就出现在下降之后。
+
+所以最小值一定在 `mid` 的右边。
+
+| Index  | 0    | 1    | 2    | 3     | 4     | 5     | 6     |
+| ------ | ---- | ---- | ---- | ----- | ----- | ----- | ----- |
+| Value  | 4    | 5    | 6    | ~~7~~ | **0** | **1** | **2** |
+| Status | ❌    | ❌    | ❌    | ❌     | ✅     | ✅     | ✅     |
+
+因此我们可以直接写：
+
+```
+left = mid + 1;
+```
+
+为什么是 `mid + 1`，而不是 `mid`？
+
+因为我们已经知道：
+
+```
+nums[mid] > nums[right]
+```
+
+既然已经存在一个数字比 `nums[mid]` 更小，那么 `nums[mid]` 就绝对不可能是最小值。
+
+所以可以放心排除 `mid` 本身。
+
+Case 2 — `nums[mid] < nums[right]`
+
+我们换一个例子。
+
+```
+nums = [6, 7, 0, 1, 2, 4, 5]
+```
+
+| Index   | 0    | 1    | 2    | 3     | 4    | 5    | 6     |
+| ------- | ---- | ---- | ---- | ----- | ---- | ---- | ----- |
+| Value   | 6    | 7    | 0    | **1** | 2    | 4    | **5** |
+| Pointer | left |      |      | mid   |      |      | right |
+
+现在：
+
+```
+nums[mid]   = 1
+nums[right] = 5
+```
+
+进行比较：
+
+```
+1 < 5
+```
+
+这说明从 `mid` 到 `right` 的范围是 Sorted 的。
+
+```
+[1, 2, 4, 5]
+```
+
+为什么可以这么确定？
+
+因为如果中间发生过下降，那么 `mid` 就会处于前面的较大 Group，而 `right` 会处于后面的较小 Group。
+
+根据两个 Group 的特性，`nums[mid]` 就必须大于 `nums[right]`。
+
+但是现在恰好相反。
+
+所以这段范围里面没有发生下降。
+
+既然这段范围已经是 ascending order，那么：
+
+```
+[1, 2, 4, 5]
+```
+
+其中最小的数字一定是 `1`。
+
+后面的 `2、4、5` 全部都可以排除。
+
+| Index  | 0     | 1     | 2     | 3     | 4     | 5     | 6     |
+| ------ | ----- | ----- | ----- | ----- | ----- | ----- | ----- |
+| Value  | **6** | **7** | **0** | **1** | ~~2~~ | ~~4~~ | ~~5~~ |
+| Status | ✅     | ✅     | ✅     | ✅     | ❌     | ❌     | ❌     |
+
+因此：
+
+```
+right = mid;
+```
+
+为什么是 `mid`，而不是 `mid - 1`？
+
+这是这道题最容易写错的地方。
+
+因为 **`mid` 本身有可能就是最小值！**
+
+例如：
+
+```
+nums = [4, 5, 1, 2, 3]
+```
+
+| Index   | 0    | 1    | 2     | 3    | 4     |
+| ------- | ---- | ---- | ----- | ---- | ----- |
+| Value   | 4    | 5    | **1** | 2    | 3     |
+| Pointer | left |      | mid   |      | right |
+
+现在：
+
+```
+nums[mid] < nums[right]
+
+1 < 3
+```
+
+假设你写：
+
+```
+right = mid - 1;
+```
+
+那么剩下的搜索范围就会变成：
+
+```
+[4, 5]
+```
+
+你已经把正确答案 `1` 排除掉了！
+
+所以我们必须保留 `mid`。
+
+```
+right = mid;
+```
+
+总结核心判断逻辑
+
+整道题最重要的就是下面这张表。
+
+| Condition                 | 代表什么          | Minimum 的可能范围 | Action           |
+| ------------------------- | ----------------- | ------------------ | ---------------- |
+| `nums[mid] > nums[right]` | 右半边存在下降    | `[mid + 1, right]` | `left = mid + 1` |
+| `nums[mid] < nums[right]` | 右半边已经 Sorted | `[left, mid]`      | `right = mid`    |
+
+由于题目保证所有数字都是 unique，而且在 `left < right` 时，`mid` 一定小于 `right`，所以不需要处理两个值相等的情况。
+
+整个 Algorithm 的流程如下。
+
+```mermaid
+
+flowchart TD
+    A["Initialize left and right"] --> B{"left < right?"}
+    B -->|Yes| C["Calculate mid"]
+    C --> D{"nums[mid] > nums[right]?"}
+    D -->|Yes| E["Minimum is after mid"]
+    D -->|No| F["Minimum is at mid or before mid"]
+    E --> G["left = mid + 1"]
+    F --> H["right = mid"]
+    G --> B
+    H --> B
+    B -->|No| I["Return nums[left]"]
+
+```
+
+### 35.3 Solution
+
+Java — Binary Search
+
+```
+class Solution {
+    public int findMin(int[] nums) {
+        int left = 0;
+        int right = nums.length - 1;
+
+        while (left < right) {
+            int mid = left + (right - left) / 2;
+
+            if (nums[mid] > nums[right]) {
+                left = mid + 1;
+            } else {
+                right = mid;
+            }
+        }
+
+        return nums[left];
+    }
+}
+```
+
+代码其实非常短。
+
+真正需要理解的是为什么每一次移动 Pointer，都不会把正确答案排除掉。
+
+逐行解释代码
+
+Step 1 — Initialize Search Range
+
+```
+int left = 0;
+int right = nums.length - 1;
+```
+
+一开始我们完全不知道最小值在哪里。
+
+所以整个 Array 都是可能的搜索范围。
+
+```
+[left, right]
+```
+
+这里的左右边界都是 inclusive，代表两个位置都有可能是答案。
+
+Step 2 — 为什么使用 `left < right`？
+
+```
+while (left < right)
+```
+
+还记得你之前做 Koko Eating Bananas 的时候，问过这个问题吗？
+
+> 如果 left 和 right 相等的时候就结束，会不会漏掉最后一个数字？
+
+这里也是完全相同的道理。
+
+我们整个 Algorithm 都在维持一个条件，称为 **Loop Invariant**。
+
+> 最小值一定存在于 `[left, right]` 的范围内。
+
+假设：
+
+```
+left = 2;
+right = 5;
+```
+
+那么还有四个可能的位置。
+
+```
+[2, 3, 4, 5]
+```
+
+继续缩小范围。
+
+```
+left = 3;
+right = 4;
+```
+
+还有两个可能的位置。
+
+```
+[3, 4]
+```
+
+最后：
+
+```
+left = 3;
+right = 3;
+```
+
+只剩下一个可能的位置。
+
+```
+[3]
+```
+
+既然我们保证正确答案一直存在于搜索范围里面，那么最后剩下的这个位置就一定是答案。
+
+已经不需要继续搜索了。
+
+如果使用 `left <= right` 会怎样？
+
+假设最后：
+
+```
+left = 3;
+right = 3;
+mid = 3;
+```
+
+那么：
+
+```
+nums[mid] > nums[right]
+```
+
+相当于：
+
+```
+nums[3] > nums[3]
+```
+
+结果一定是 `false`。
+
+因此会执行：
+
+```
+right = mid;
+```
+
+结果：
+
+```
+left = 3;
+right = 3;
+```
+
+完全没有改变。
+
+下一轮又会重复相同的事情，最终造成 **Infinite Loop**。
+
+Step 3 — Calculate Middle Index
+
+```
+int mid = left + (right - left) / 2;
+```
+
+为什么不直接写：
+
+```
+int mid = (left + right) / 2;
+```
+
+因为当 `left` 和 `right` 都很大的时候，两个数字相加可能造成 Integer Overflow。
+
+所以通常推荐使用：
+
+```
+int mid = left + (right - left) / 2;
+```
+
+它的意思是先计算左右之间的距离，除以二，再加回起点的位置。
+
+例如：
+
+```
+left = 4;
+right = 10;
+
+mid = 4 + (10 - 4) / 2;
+mid = 4 + 3;
+mid = 7;
+```
+
+Step 4 — Determine Search Direction
+
+```
+if (nums[mid] > nums[right]) {
+    left = mid + 1;
+} else {
+    right = mid;
+}
+```
+
+这里就是我们刚刚推导出来的逻辑。
+
+- 如果 `nums[mid] > nums[right]`，最小值一定在 `mid` 后面。
+- 否则，最小值可能是 `mid` 本身，也可能在它前面。
+
+Step 5 — Return Answer
+
+```
+return nums[left];
+```
+
+当 Loop 结束时：
+
+```
+left == right
+```
+
+所以你也可以写成：
+
+```
+return nums[right];
+```
+
+两者结果完全一样。
+
+注意题目要求返回的是最小的 **Value**，所以不能直接写：
+
+```
+return left;
+```
+
+因为 `left` 是 Index。
+
+Dry Run — 完整模拟执行过程
+
+我们使用题目的第二个 Example。
+
+```
+nums = [4, 5, 6, 7, 0, 1, 2]
+```
+
+Iteration 1
+
+```
+left = 0;
+right = 6;
+mid = 3;
+```
+
+| Index   | 0    | 1    | 2    | 3     | 4    | 5    | 6     |
+| ------- | ---- | ---- | ---- | ----- | ---- | ---- | ----- |
+| Value   | 4    | 5    | 6    | **7** | 0    | 1    | **2** |
+| Pointer | left |      |      | mid   |      |      | right |
+
+比较：
+
+```
+7 > 2  // true
+```
+
+所以：
+
+```
+left = mid + 1;
+left = 4;
+```
+
+剩下的搜索范围：
+
+```
+[0, 1, 2]
+```
+
+Iteration 2
+
+```
+left = 4;
+right = 6;
+mid = 5;
+```
+
+| Index   | 0     | 1     | 2     | 3     | 4    | 5     | 6     |
+| ------- | ----- | ----- | ----- | ----- | ---- | ----- | ----- |
+| Value   | ~~4~~ | ~~5~~ | ~~6~~ | ~~7~~ | 0    | **1** | **2** |
+| Pointer |       |       |       |       | left | mid   | right |
+
+比较：
+
+```
+1 > 2  // false
+```
+
+所以：
+
+```
+right = mid;
+right = 5;
+```
+
+剩下的搜索范围：
+
+```
+[0, 1]
+```
+
+Iteration 3
+
+```
+left = 4;
+right = 5;
+mid = 4;
+```
+
+注意 Java 的 Integer Division 会舍去小数部分。
+
+```
+mid = 4 + (5 - 4) / 2;
+mid = 4 + 0;
+mid = 4;
+```
+
+| Index   | 0     | 1     | 2     | 3     | 4         | 5     | 6     |
+| ------- | ----- | ----- | ----- | ----- | --------- | ----- | ----- |
+| Value   | ~~4~~ | ~~5~~ | ~~6~~ | ~~7~~ | **0**     | **1** | ~~2~~ |
+| Pointer |       |       |       |       | left, mid | right |       |
+
+比较：
+
+```
+0 > 1  // false
+```
+
+所以：
+
+```
+right = mid;
+right = 4;
+```
+
+Loop Ends
+
+```
+left = 4;
+right = 4;
+```
+
+| Index   | 0     | 1     | 2     | 3     | 4           | 5     | 6     |
+| ------- | ----- | ----- | ----- | ----- | ----------- | ----- | ----- |
+| Value   | ~~4~~ | ~~5~~ | ~~6~~ | ~~7~~ | **0**       | ~~1~~ | ~~2~~ |
+| Pointer |       |       |       |       | left, right |       |       |
+
+现在：
+
+```
+while (4 < 4) // false
+```
+
+Loop 结束。
+
+```
+return nums[4];
+```
+
+最终答案：
+
+```
+0
+```
+
+整个过程只需要进行三次比较。
+
+如果 Array 没有发生明显的 Rotation 呢？
+
+例如：
+
+```
+nums = [11, 13, 15, 17]
+```
+
+我们的 Algorithm 仍然成立吗？
+
+| Iteration | left | mid  | right | Comparison | Action      |
+| --------- | ---- | ---- | ----- | ---------- | ----------- |
+| 1         | 0    | 1    | 3     | `13 < 17`  | `right = 1` |
+| 2         | 0    | 0    | 1     | `11 < 13`  | `right = 0` |
+| End       | 0    | —    | 0     | —          | Return `11` |
+
+完全没有问题。
+
+因为当整个 Array 已经是 Sorted 的时候，每次比较都会让 `right` 向左移动，最后自然会找到第一个 element。
+
+即使只有一个 element：
+
+```
+nums = [5]
+```
+
+初始化时：
+
+```
+left = 0;
+right = 0;
+```
+
+Loop 根本不会执行，直接返回 `5`。
+
+所以不需要额外处理这些 Edge Cases。
+
+为什么要与 `nums[right]` 比较，而不是 `nums[left]`？
+
+这是一个值得深入理解的问题。
+
+假设我们尝试比较：
+
+```
+nums[mid] > nums[left]
+```
+
+考虑以下两个 Array。
+
+Array A
+
+```
+[4, 5, 6, 7, 0, 1, 2]
+nums[mid] > nums[left]
+
+7 > 4  // true
+```
+
+Minimum 在右边。
+
+Array B
+
+```
+[0, 1, 2, 4, 5, 6, 7]
+nums[mid] > nums[left]
+
+4 > 0  // true
+```
+
+Minimum 却在左边。
+
+你会发现，两个 Array 得到了完全相同的比较结果，但是答案却在不同的方向。
+
+| Array             | `nums[mid] > nums[left]` | Minimum |
+| ----------------- | ------------------------ | ------- |
+| `[4,5,6,7,0,1,2]` | true                     | 右边    |
+| `[0,1,2,4,5,6,7]` | true                     | 左边    |
+
+所以如果选择 `nums[left]` 作为 Reference Point，就需要额外的判断逻辑。
+
+而使用 `nums[right]`，我们只需要一个简单的 `if-else` 就能够覆盖所有情况。
+
+这就是为什么这个 Solution 选择与 `nums[right]` 比较。
+
+Time & Space Complexity
+
+Time Complexity — O(log n)
+
+每一次 Iteration，我们都会排除大约一半的搜索范围。
+
+假设 Array 有 1,024 个 element。
+
+| Iteration | Remaining Elements |
+| --------- | ------------------ |
+| 0         | 1,024              |
+| 1         | 512                |
+| 2         | 256                |
+| 3         | 128                |
+| 4         | 64                 |
+| 5         | 32                 |
+| 6         | 16                 |
+| 7         | 8                  |
+| 8         | 4                  |
+| 9         | 2                  |
+| 10        | 1                  |
+
+只需要 10 次 Iteration。
+
+因为：
+
+\[ \log_2(1024)=10 \]
+
+比较一下两种方法在较大 Input 下的差别。
+
+| Array Size    | Brute Force O(n) | Binary Search O(log n)，最多 Iterations |
+| ------------- | ---------------- | --------------------------------------- |
+| 100           | 100              | 7                                       |
+| 1,000         | 1,000            | 10                                      |
+| 10,000        | 10,000           | 14                                      |
+| 1,000,000     | 1,000,000        | 20                                      |
+| 1,000,000,000 | 1,000,000,000    | 30                                      |
+
+Space Complexity — O(1)
+
+我们只使用了三个额外的变量。
+
+```
+int left;
+int right;
+int mid;
+```
+
+无论 Array 有多大，需要的额外 Memory 都是固定的。
+
+与之前学习的 Binary Search 有什么关系？
+
+你目前已经接触过三种不同的 Binary Search 问题。
+
+|                            | 704. Binary Search      | 875. Koko Eating Bananas | 153. Find Minimum            |
+| -------------------------- | ----------------------- | ------------------------ | ---------------------------- |
+| 搜索目标                   | 指定的 Target           | 最小可行速度             | 最小值的位置                 |
+| 搜索范围                   | Array Index             | Eating Speed             | Array Index                  |
+| 判断依据                   | `nums[mid]` 与 `target` | `totalHours` 与 `h`      | `nums[mid]` 与 `nums[right]` |
+| Loop Condition（常见写法） | `left <= right`         | `left < right`           | `left < right`               |
+| 是否需要保留可能的答案     | 找到就直接返回          | 需要                     | 需要                         |
+
+特别是 Koko Eating Bananas 和这道题。
+
+Koko Eating Bananas
+
+```
+if (totalHours > h) {
+    left = mid + 1;
+} else {
+    right = mid;
+}
+```
+
+Find Minimum in Rotated Sorted Array
+
+```
+if (nums[mid] > nums[right]) {
+    left = mid + 1;
+} else {
+    right = mid;
+}
+```
+
+你有没有发现，它们的代码结构几乎一模一样？
+
+因为它们都在解决同一个更抽象的问题。
+
+**不断缩小可能包含答案的范围，直到只剩下唯一一个候选位置。**
+
+最后，你应该真正记住什么？
+
+以后遇到 Binary Search 的题目，不要急着背 Template。
+
+先问自己三个问题。
+
+Question 1 — 我正在搜索什么？
+
+这道题搜索的是最小值所在的 Index。
+
+Question 2 — 通过什么条件，我可以排除一半的搜索范围？
+
+这道题通过：
+
+```
+nums[mid] > nums[right]
+```
+
+判断下降的位置是否出现在 `mid` 后面。
+
+Question 3 — `mid` 本身还有可能是答案吗？
+
+这是决定 Pointer 如何移动的关键。
+
+| 情况                           | Action            |
+| ------------------------------ | ----------------- |
+| `mid` 不可能是答案，答案在右边 | `left = mid + 1`  |
+| `mid` 不可能是答案，答案在左边 | `right = mid - 1` |
+| `mid` 可能是答案，继续向左寻找 | `right = mid`     |
+
+对于这道题，你只要真正理解下面两句话，就能够自己推导出整个 Solution。
+
+> **如果 `nums[mid] > nums[right]`，那么右边一定发生了下降，Minimum 一定在 `mid` 后面。**
+>
+> **如果 `nums[mid] < nums[right]`，那么右半边已经 Sorted，Minimum 可能是 `mid` 本身，也可能在它前面。**
+
+这就是整道题背后的核心逻辑。
