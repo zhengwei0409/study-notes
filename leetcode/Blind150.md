@@ -41,6 +41,7 @@ typora-copy-images-to: "./assets"
 33. [Search a 2D Matrix](#33-search-a-2d-matrix)
 34. [Koko Eating Bananas](#34-koko-eating-bananas)
 35. [Find Minimum in Rotated Sorted Array](#35-find-minimum-in-rotated-sorted-array)
+36. [Search in Rotated Sorted Array](#36-search-in-rotated-sorted-array)
 
 ---
 
@@ -11349,3 +11350,1124 @@ Question 3 — `mid` 本身还有可能是答案吗？
 > **如果 `nums[mid] < nums[right]`，那么右半边已经 Sorted，Minimum 可能是 `mid` 本身，也可能在它前面。**
 
 这就是整道题背后的核心逻辑。
+
+---
+
+## 36. Search in Rotated Sorted Array
+
+### 36.1 Question
+
+**LeetCode 33**
+
+什么是 Rotated Sorted Array？
+
+假设我们原本有一个按照 Ascending Order 排列的 Array。
+
+```
+Index:  0   1   2   3   4   5   6
+Value:  0   1   2   4   5   6   7
+```
+
+现在，我们将它向左 Rotate 3 次。
+
+```
+Original:     [0, 1, 2, 4, 5, 6, 7]
+
+Rotation 1:   [1, 2, 4, 5, 6, 7, 0]
+
+Rotation 2:   [2, 4, 5, 6, 7, 0, 1]
+
+Rotation 3:   [4, 5, 6, 7, 0, 1, 2]
+```
+
+每一次 Left Rotation，就是将最左边的元素移动到最右边。
+
+最终我们得到：
+
+```
+[4, 5, 6, 7, 0, 1, 2]
+```
+
+这就是所谓的 **Rotated Sorted Array**。
+
+我们不知道它被 Rotate 了多少次，也有可能完全没有被 Rotate。
+
+另外，题目保证所有元素都是 **Distinct Values**，也就是说不会出现重复的数字。
+
+我们需要做什么？
+
+给定一个 `nums` 和一个 `target`，找到 `target` 在当前 Array 中的 Index。
+
+如果找不到，就返回 `-1`。
+
+Example 1
+
+```
+nums = [4,5,6,7,0,1,2]
+target = 0
+Index:  0   1   2   3   4   5   6
+Value:  4   5   6   7   0   1   2
+                        ↑
+                      target
+```
+
+Output:
+
+```
+4
+```
+
+因为 `0` 位于 Index 4。
+
+Example 2
+
+```
+nums = [4,5,6,7,0,1,2]
+target = 3
+```
+
+Output:
+
+```
+-1
+```
+
+因为 `3` 不存在于这个 Array 中。
+
+题目真正的难点
+
+题目最后有一句非常重要的话：
+
+> You must write an algorithm with O(log n) runtime complexity.
+
+### 36.2 Idea
+
+这道题和你之前做过的 **LeetCode 153 — Find Minimum in Rotated Sorted Array** 非常相似。
+
+两道题都是在考察你是否真正理解了 Binary Search 的本质，以及如何在一个并非完全 Sorted 的 Array 中使用 Binary Search。
+
+我们从最基本的原理开始，一步一步推导出解决方案。
+
+Linear Search
+
+如果没有这个限制，这道题其实非常简单。
+
+```
+public int search(int[] nums, int target) {
+    for (int i = 0; i < nums.length; i++) {
+        if (nums[i] == target) {
+            return i;
+        }
+    }
+
+    return -1;
+}
+```
+
+这就是 Linear Search。
+
+- Time Complexity：`O(n)`
+- Space Complexity：`O(1)`
+
+但是题目要求 `O(log n)`。
+
+看到这个要求，再结合 Array 原本是 Sorted 的这个条件，我们自然会想到 **Binary Search**。
+
+问题是，这个 Array 已经被 Rotate 了，我们还能使用 Binary Search 吗？
+
+First Principle：为什么 Binary Search 可以工作？
+
+在解决这道题之前，我们先回顾普通的 Binary Search。
+
+假设有以下 Array。
+
+```
+[1, 2, 3, 4, 5, 6, 7]
+```
+
+我们要寻找：
+
+```
+target = 6;
+```
+
+首先找到中间的元素。
+
+```
+ 1   2   3   4   5   6   7
+ ↑           ↑           ↑
+left        mid        right
+```
+
+我们发现：
+
+```
+nums[mid] = 4;
+target = 6;
+```
+
+由于：
+
+```
+6 > 4
+```
+
+我们可以直接排除左边。
+
+```
+[1, 2, 3, 4]  [5, 6, 7]
+      ❌           ✅
+```
+
+**但是，为什么我们敢直接排除左边的所有元素？**
+
+因为 Array 是 Sorted 的。
+
+我们可以确定：
+
+```
+nums[0] <= nums[1] <= ... <= nums[mid]
+```
+
+既然 `nums[mid]` 都比 `target` 小，那么它左边的所有元素也一定比 `target` 小。
+
+因此我们可以安全地执行：
+
+```
+left = mid + 1;
+```
+
+这就是 Binary Search 最重要的思想。
+
+> 每一次 Iteration，都利用已知的信息，安全地排除一半不可能包含答案的 Search Space。
+
+找到中间的元素只是手段，**如何证明某一半不可能包含答案，才是 Binary Search 的核心。**
+
+为什么普通的 Binary Search 在这里行不通？
+
+现在我们换成 Rotated Sorted Array。
+
+```
+nums = [4,5,6,7,0,1,2];
+target = 0;
+ 4   5   6   7   0   1   2
+ ↑           ↑           ↑
+left        mid        right
+```
+
+按照普通 Binary Search 的逻辑：
+
+```
+if (nums[mid] > target) {
+    right = mid - 1;
+}
+```
+
+因为：
+
+```
+7 > 0
+```
+
+所以我们会保留左边。
+
+```
+[4, 5, 6]  [7, 0, 1, 2]
+    ✅           ❌
+```
+
+但是 `target = 0` 明明就在右边！
+
+我们错误地排除了答案。
+
+原因在于，经过 Rotation 后，整个 Array 已经不再满足全局的 Ascending Order。
+
+即使：
+
+```
+target < nums[mid]
+```
+
+我们也无法直接确定 `target` 一定在左边。
+
+那么，我们还能利用什么信息呢？
+
+核心发现：至少有一半一定是 Sorted 的
+
+这是整道题最重要的突破口。
+
+我们重新观察这个 Array。
+
+```
+[4, 5, 6, 7, 0, 1, 2]
+```
+
+虽然整个 Array 并不是完全 Sorted 的，但是仔细观察：
+
+```
+[4, 5, 6, 7]  [0, 1, 2]
+```
+
+它其实是由两个 Sorted 的部分组成的。
+
+如果我们将它的数值变化画出来：
+
+```
+Value
+
+  7 |             ●
+  6 |         ●
+  5 |     ●
+  4 | ●
+  3 |
+  2 |                         ●
+  1 |                     ●
+  0 |                 ●
+    +----------------------------
+      0   1   2   3   4   5   6   Index
+```
+
+你会发现只有一个地方发生了下降：
+
+```
+7 → 0
+```
+
+这是 Rotation 造成的。
+
+我们可以把这个位置称为 Rotation Boundary。
+
+由于原本的 Array 是 Sorted 的，无论 Rotate 多少次，整个 Array 最多只会有一个这样的下降位置。
+
+这意味着，当我们使用 `mid` 将 Array 分成左右两部分时，下降位置不可能同时出现在两边的内部。
+
+**因此，至少有一半一定是 Sorted 的。**
+
+我们来看几个例子。
+
+Case 1：Left Half 是 Sorted 的
+
+```
+ 4   5   6   7   0   1   2
+ ↑           ↑           ↑
+left        mid        right
+```
+
+| Half                 | Elements    | Sorted? |
+| -------------------- | ----------- | ------- |
+| Left `[left, mid]`   | `[4,5,6,7]` | ✅       |
+| Right `[mid, right]` | `[7,0,1,2]` | ❌       |
+
+Case 2：Right Half 是 Sorted 的
+
+```
+ 6   7   0   1   2   4   5
+ ↑           ↑           ↑
+left        mid        right
+```
+
+| Half                 | Elements    | Sorted? |
+| -------------------- | ----------- | ------- |
+| Left `[left, mid]`   | `[6,7,0,1]` | ❌       |
+| Right `[mid, right]` | `[1,2,4,5]` | ✅       |
+
+Case 3：两边都是 Sorted 的
+
+假设 Array 完全没有被 Rotate。
+
+```
+ 0   1   2   4   5   6   7
+ ↑           ↑           ↑
+left        mid        right
+```
+
+| Half                 | Elements    | Sorted? |
+| -------------------- | ----------- | ------- |
+| Left `[left, mid]`   | `[0,1,2,4]` | ✅       |
+| Right `[mid, right]` | `[4,5,6,7]` | ✅       |
+
+注意，这里分析左右两边是否 Sorted 时，两边都包含 `mid`。
+
+如何判断哪一半是 Sorted 的？
+
+既然我们知道至少有一半是 Sorted 的，那么下一步就是找出哪一半。
+
+其实只需要比较两个元素。
+
+```
+nums[left] <= nums[mid]
+```
+
+如果 nums[left] <= nums[mid]
+
+例如：
+
+```
+ 4   5   6   7   0   1   2
+ ↑           ↑           ↑
+left        mid        right
+nums[left] = 4;
+nums[mid] = 7;
+```
+
+由于：
+
+```
+4 <= 7
+```
+
+我们可以确定 Left Half 是 Sorted 的。
+
+```
+[4, 5, 6, 7]
+```
+
+为什么只比较开头和结尾就可以确定中间也是 Sorted 的？
+
+因为题目保证这个 Array 来自一个具有 Distinct Values 的 Sorted Array。
+
+如果 Left Half 跨过了 Rotation Boundary，那么左端的数字一定会比右端的数字大。
+
+例如：
+
+```
+[6, 7, 0, 1]
+ ↑        ↑
+left     mid
+6 > 1
+```
+
+因此，利用题目的特殊结构，我们只需要比较两个端点就可以判断。
+
+对于普通的 Unsorted Array，这种判断是不成立的。
+
+如果 nums[left] > nums[mid]
+
+例如：
+
+```
+ 6   7   0   1   2   4   5
+ ↑           ↑           ↑
+left        mid        right
+nums[left] = 6;
+nums[mid] = 1;
+```
+
+由于：
+
+```
+6 > 1
+```
+
+说明 Left Half 包含了 Rotation Boundary。
+
+既然整个 Array 最多只有一个 Rotation Boundary，那么 Right Half 一定是 Sorted 的。
+
+所以我们可以写出第一部分逻辑。
+
+```
+if (nums[left] <= nums[mid]) {
+    // Left half is sorted
+} else {
+    // Right half is sorted
+}
+```
+
+现在我们已经成功解决了第一个问题。
+
+接下来要解决第二个问题。
+
+**知道哪一半是 Sorted 的，对寻找 target 有什么帮助？**
+
+如何决定应该保留哪一半？
+
+一旦我们找到 Sorted Half，就可以利用它的最小值和最大值，判断 `target` 是否落在它的数值范围内。
+
+这就是整个 Algorithm 的核心逻辑。
+
+Case 1：Left Half 是 Sorted 的
+
+假设：
+
+```
+ 4   5   6   7   0   1   2
+ ↑           ↑           ↑
+left        mid        right
+```
+
+我们已经知道：
+
+```
+Left Half = [4, 5, 6, 7]
+```
+
+因此它的数值范围是：
+
+```
+4 <= value <= 7
+```
+
+Situation A：target = 5
+
+```
+ 4   5   6   7   0   1   2
+ ↑   ★       ↑           ↑
+left        mid        right
+```
+
+我们发现：
+
+```
+4 <= 5 && 5 < 7
+```
+
+`target` 落在 Left Half 的范围内。
+
+如果它存在，就一定在左边。
+
+因此保留左边。
+
+```
+[4, 5, 6]  [7, 0, 1, 2]
+    ✅           ❌
+right = mid - 1;
+```
+
+Situation B：target = 0
+
+```
+ 4   5   6   7   0   1   2
+ ↑           ↑   ★       ↑
+left        mid        right
+```
+
+我们发现：
+
+```
+4 <= 0 && 0 < 7
+```
+
+结果为 `false`。
+
+既然左边全部都是介于 `4` 到 `7` 的数字，那么 `0` 不可能出现在左边。
+
+因此我们可以安全地排除左边。
+
+```
+[4, 5, 6, 7]  [0, 1, 2]
+      ❌           ✅
+left = mid + 1;
+```
+
+转换成代码
+
+```
+if (nums[left] <= nums[mid]) {
+
+    // Left half is sorted
+    if (nums[left] <= target && target < nums[mid]) {
+        right = mid - 1;
+    } else {
+        left = mid + 1;
+    }
+
+}
+```
+
+注意，即使 `target` 落在某个 Sorted Half 的数值范围内，也不代表它一定存在。我们只是确定，如果它存在，就应该继续在这一半寻找。
+
+Case 2：Right Half 是 Sorted 的
+
+假设：
+
+```
+ 6   7   0   1   2   4   5
+ ↑           ↑           ↑
+left        mid        right
+```
+
+由于：
+
+```
+nums[left] > nums[mid]
+```
+
+我们知道 Right Half 是 Sorted 的。
+
+```
+Right Half = [1, 2, 4, 5]
+```
+
+Situation A：target = 4
+
+```
+ 6   7   0   1   2   4   5
+ ↑           ↑       ★   ↑
+left        mid        right
+```
+
+我们发现：
+
+```
+1 < 4 && 4 <= 5
+```
+
+结果为 `true`。
+
+因此保留右边。
+
+```
+left = mid + 1;
+```
+
+Situation B：target = 7
+
+```
+ 6   7   0   1   2   4   5
+ ↑   ★       ↑           ↑
+left        mid        right
+```
+
+我们发现：
+
+```
+1 < 7 && 7 <= 5
+```
+
+结果为 `false`。
+
+因此排除右边，保留左边。
+
+```
+right = mid - 1;
+```
+
+转换成代码
+
+```
+else {
+
+    // Right half is sorted
+    if (nums[mid] < target && target <= nums[right]) {
+        left = mid + 1;
+    } else {
+        right = mid - 1;
+    }
+
+}
+```
+
+完整的 Algorithm 思路
+
+每一次 Iteration，我们只需要回答三个问题。
+
+1. `mid` 是不是我们要找的 `target`？
+2. 哪一半是 Sorted 的？
+3. `target` 是否落在 Sorted Half 的数值范围内？
+
+```mermaid
+flowchart TD
+    A["Calculate mid"] --> B{"nums[mid] == target?"}
+
+    B -->|Yes| C["Return mid"]
+    B -->|No| D{"nums[left] <= nums[mid]?"}
+
+    D -->|Yes| E["Left Half is Sorted"]
+    D -->|No| F["Right Half is Sorted"]
+
+    E --> G{"Target within Left Half?"}
+    F --> H{"Target within Right Half?"}
+
+    G -->|Yes| I["right = mid - 1"]
+    G -->|No| J["left = mid + 1"]
+
+    H -->|Yes| J
+    H -->|No| I
+
+    I --> K{"left <= right?"}
+    J --> K
+
+    K -->|Yes| A
+    K -->|No| L["Return -1"]
+```
+
+你可以将整个思路记成一句话：
+
+> 找出 Sorted Half，判断 target 是否在它的范围内，然后排除另一半或排除它本身。
+
+### 36.3 Solution
+
+Java — Binary Search
+
+```
+class Solution {
+    public int search(int[] nums, int target) {
+
+        int left = 0;
+        int right = nums.length - 1;
+
+        while (left <= right) {
+
+            int mid = left + (right - left) / 2;
+
+            // Found the target
+            if (nums[mid] == target) {
+                return mid;
+            }
+
+            // Left half is sorted
+            if (nums[left] <= nums[mid]) {
+
+                if (nums[left] <= target && target < nums[mid]) {
+                    right = mid - 1;
+                } else {
+                    left = mid + 1;
+                }
+
+            }
+            // Right half is sorted
+            else {
+
+                if (nums[mid] < target && target <= nums[right]) {
+                    left = mid + 1;
+                } else {
+                    right = mid - 1;
+                }
+
+            }
+        }
+
+        return -1;
+    }
+}
+```
+
+Dry Run：完整执行过程
+
+我们使用题目的 Example 1。
+
+```
+nums = [4,5,6,7,0,1,2];
+target = 0;
+```
+
+Iteration 1
+
+```
+Index:  0   1   2   3   4   5   6
+Value:  4   5   6   7   0   1   2
+        ↑           ↑           ↑
+       left        mid        right
+left = 0;
+right = 6;
+mid = 3;
+```
+
+Step 1：检查是否找到 target
+
+```
+nums[mid] == target
+7 == 0  // false
+```
+
+Step 2：判断哪一半是 Sorted 的
+
+```
+nums[left] <= nums[mid]
+4 <= 7  // true
+```
+
+Left Half 是 Sorted 的。
+
+Step 3：判断 target 是否在 Left Half 的范围内
+
+```
+nums[left] <= target && target < nums[mid]
+
+4 <= 0 && 0 < 7  // false
+```
+
+因此排除 Left Half。
+
+```
+left = mid + 1;
+left = 4;
+[4, 5, 6, 7]  [0, 1, 2]
+      ❌           ✅
+```
+
+Iteration 2
+
+```
+Index:  0   1   2   3   4   5   6
+Value:  4   5   6   7   0   1   2
+                        ↑   ↑   ↑
+                       left mid right
+left = 4;
+right = 6;
+mid = 5;
+```
+
+Step 1：检查是否找到 target
+
+```
+1 == 0  // false
+```
+
+Step 2：判断哪一半是 Sorted 的
+
+```
+0 <= 1  // true
+```
+
+Left Half 是 Sorted 的。
+
+Step 3：判断 target 是否在 Left Half 的范围内
+
+```
+0 <= 0 && 0 < 1  // true
+```
+
+因此保留 Left Half，并排除已经检查过的 `mid`。
+
+```
+right = mid - 1;
+right = 4;
+[4, 5, 6, 7]  [0]  [1, 2]
+      ❌        ✅     ❌
+```
+
+Iteration 3
+
+```
+Index:  0   1   2   3   4   5   6
+Value:  4   5   6   7   0   1   2
+                        ↑
+                  left = mid = right
+left = 4;
+right = 4;
+mid = 4;
+```
+
+检查：
+
+```
+nums[mid] == target
+0 == 0  // true
+```
+
+成功找到答案。
+
+```
+return 4;
+```
+
+Dry Run Summary
+
+| Iteration | left | mid  | right | nums[mid] | Action      |
+| --------- | ---- | ---- | ----- | --------- | ----------- |
+| 1         | 0    | 3    | 6     | 7         | `left = 4`  |
+| 2         | 4    | 5    | 6     | 1         | `right = 4` |
+| 3         | 4    | 4    | 4     | 0         | `return 4`  |
+
+几个非常重要的细节
+
+这些是初学 Binary Search 时最容易写错的地方。
+
+为什么使用 `left <= right`，而不是 `left < right`？
+
+你之前在做 Koko Eating Bananas 和 Find Minimum in Rotated Sorted Array 时也遇到过类似的问题。
+
+这道题使用：
+
+```
+while (left <= right)
+```
+
+因为我们正在寻找一个可能不存在的 `target`，而且是在 Loop 内检查答案。
+
+当：
+
+```
+left == right
+```
+
+意味着 Search Space 还剩下一个元素。
+
+例如刚刚的 Iteration 3：
+
+```
+[0]
+ ↑
+left = mid = right
+```
+
+这个元素还没有被检查。
+
+如果我们使用：
+
+```
+while (left < right)
+```
+
+Loop 就会提前结束，直接执行：
+
+```
+return -1;
+```
+
+导致错过正确答案。
+
+只有当：
+
+```
+left > right
+```
+
+才代表整个 Search Space 已经为空。
+
+和之前题目的区别
+
+|                     | LeetCode 33        | LeetCode 153       |
+| ------------------- | ------------------ | ------------------ |
+| Objective           | 寻找指定 target    | 寻找 Minimum       |
+| 常用 Loop Condition | `left <= right`    | `left < right`     |
+| 找到答案            | Loop 内直接 return | Loop 结束后 return |
+| `left == right`     | 还需要检查         | 已经确定答案       |
+| 答案是否保证存在    | 否                 | 是                 |
+
+这两种写法都取决于你如何定义和维护 Search Space。
+
+为什么是 `nums[left] <= nums[mid]`？
+
+为什么不能写成：
+
+```
+nums[left] < nums[mid]
+```
+
+考虑一个只有两个元素的 Array。
+
+```
+nums = [3,1];
+target = 1;
+  3          1
+  ↑          ↑
+left       right
+ mid
+```
+
+因为 Java Integer Division 会舍弃小数部分：
+
+```
+mid = 0 + (1 - 0) / 2;
+mid = 0;
+```
+
+所以：
+
+```
+left == mid
+```
+
+如果使用 `<`：
+
+```
+nums[left] < nums[mid]
+
+3 < 3  // false
+```
+
+Algorithm 就会错误地认为 Right Half `[3,1]` 是 Sorted 的。
+
+接下来判断：
+
+```
+3 < 1 && 1 <= 1  // false
+```
+
+然后执行：
+
+```
+right = mid - 1;
+right = -1;
+```
+
+最终返回 `-1`，错过正确答案。
+
+但是如果使用 `<=`：
+
+```
+3 <= 3  // true
+```
+
+就能正确识别 Left Half `[3]` 是 Sorted 的。
+
+**一个只有一个元素的 Array，本身就是 Sorted 的。**
+
+为什么有些地方使用 `<`，有些地方使用 `<=`？
+
+观察下面两个条件。
+
+```
+nums[left] <= target && target < nums[mid]
+nums[mid] < target && target <= nums[right]
+```
+
+为什么 `left` 和 `right` 包含等号，但是 `mid` 不包含？
+
+因为在前面我们已经检查过：
+
+```
+if (nums[mid] == target) {
+    return mid;
+}
+```
+
+当代码继续往下执行时，我们已经可以确定：
+
+```
+nums[mid] != target
+```
+
+所以 `mid` 不再是 Candidate。
+
+但是 `left` 和 `right` 仍然有可能是答案。
+
+| Position | 有可能是答案吗？ | Comparison |
+| -------- | ---------------- | ---------- |
+| `left`   | ✅                | `<=`       |
+| `mid`    | ❌ 已检查         | `<`        |
+| `right`  | ✅                | `<=`       |
+
+这也解释了为什么我们更新 Pointer 时使用：
+
+```
+left = mid + 1;
+```
+
+或者：
+
+```
+right = mid - 1;
+```
+
+因为 `mid` 已经确定不是答案，可以直接排除。
+
+Time & Space Complexity
+
+Time Complexity — O(log n)
+
+每一次 Iteration 都会排除大约一半的 Search Space。
+
+假设有 16 个元素：
+
+```
+16 elements
+     ↓
+ 8 elements
+     ↓
+ 4 elements
+     ↓
+ 2 elements
+     ↓
+ 1 element
+     ↓
+ 0 elements
+```
+
+每一轮只需要进行固定次数的 Comparison。
+
+因此：
+
+\[ T(n)=T(n/2)+O(1) \]
+
+最终：
+
+\[ \boxed{O(\log n)} \]
+
+即使有 1,000,000 个元素，最多也只需要大约 20 次 Iteration。
+
+Space Complexity — O(1)
+
+我们只使用了三个额外的变量：
+
+```
+int left;
+int right;
+int mid;
+```
+
+没有创建额外的 Array，也没有使用 Recursion。
+
+因此：
+
+\[ \boxed{O(1)} \]
+
+和 LeetCode 153 有什么关系？
+
+其实你也可以利用之前学过的 LeetCode 153 来解决这道题。
+
+还有另一种思路。
+
+Approach 2：先寻找 Minimum，再使用普通 Binary Search
+
+例如：
+
+```
+[4, 5, 6, 7, 0, 1, 2]
+```
+
+**Step 1：** 使用 LeetCode 153 的方法找到 Minimum 的 Index。
+
+```
+[4, 5, 6, 7, 0, 1, 2]
+             ↑
+          Minimum
+```
+
+**Step 2：** 将 Array 在逻辑上分成两个 Sorted Array。
+
+```
+[4, 5, 6, 7]    [0, 1, 2]
+```
+
+**Step 3：** 根据 `target` 的数值范围，选择其中一个 Sorted Array，执行普通 Binary Search。
+
+Time Complexity 仍然是：
+
+\[ O(\log n)+O(\log n)=O(\log n) \]
+
+|                    | Approach 1             | Approach 2                   |
+| ------------------ | ---------------------- | ---------------------------- |
+| 方法               | Modified Binary Search | Find Minimum + Binary Search |
+| Binary Search 次数 | 1                      | 最多 2                       |
+| Time Complexity    | O(log n)               | O(log n)                     |
+| Space Complexity   | O(1)                   | O(1)                         |
+| 理解难度           | 较高                   | 较低                         |
+
+我比较推荐你掌握 Approach 1，因为它能够训练你根据题目的特殊条件，自己推导 Binary Search 的排除逻辑。
+
+总结：真正需要记住的东西
+
+普通 Binary Search 和这道题的区别可以归纳为：
+
+| 普通 Binary Search               | Rotated Sorted Array     |
+| -------------------------------- | ------------------------ |
+| 整个 Array 是 Sorted 的          | 至少一半是 Sorted 的     |
+| 直接比较 `target` 和 `nums[mid]` | 先判断哪一半是 Sorted 的 |
+| 根据大小关系排除一半             | 根据数值范围排除一半     |
+
+下次再遇到 Binary Search 的题目时，建议你先问自己这三个问题：
+
+1. **Search Space 是什么？**
+2. **我可以利用什么已知条件？**
+3. **如何证明某一半不可能包含答案？**
+
+对于这道题：
+
+- Search Space 是 `[left, right]`。
+- 已知条件是至少有一半是 Sorted 的。
+- 利用 Sorted Half 的数值范围，就可以安全地排除一半。
+
+**当你能够自己推导出为什么可以排除某一半时，你就真正理解 Binary Search 了。**
