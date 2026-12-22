@@ -42,6 +42,7 @@ typora-copy-images-to: "./assets"
 34. [Koko Eating Bananas](#34-koko-eating-bananas)
 35. [Find Minimum in Rotated Sorted Array](#35-find-minimum-in-rotated-sorted-array)
 36. [Search in Rotated Sorted Array](#36-search-in-rotated-sorted-array)
+37. [Time Based Key-Value Store](#37-time-based-key-value-store)
 
 ---
 
@@ -12471,3 +12472,1752 @@ Time Complexity 仍然是：
 - 利用 Sorted Half 的数值范围，就可以安全地排除一半。
 
 **当你能够自己推导出为什么可以排除某一半时，你就真正理解 Binary Search 了。**
+
+---
+
+## 37. Time Based Key-Value Store
+
+### 37.1 Question
+
+**LeetCode 981**
+
+**Difficulty:** Medium
+**Topics:** HashMap、ArrayList、Binary Search、Design
+
+从普通的 HashMap 开始
+
+假设你正在开发一个电商平台，你需要储存商品的价格。
+
+你可能会使用 Java 的 `HashMap`。
+
+```
+Map<String, String> map = new HashMap<>();
+
+map.put("iPhone", "RM5000");
+map.put("MacBook", "RM8000");
+```
+
+此时内部的数据是这样的。
+
+| Key     | Value  |
+| ------- | ------ |
+| iPhone  | RM5000 |
+| MacBook | RM8000 |
+
+现在，你想知道 iPhone 的价格。
+
+```
+map.get("iPhone");
+```
+
+返回：
+
+```
+"RM5000"
+```
+
+非常简单。
+
+但是，假设过了几天，iPhone 降价了。
+
+```
+map.put("iPhone", "RM4500");
+```
+
+此时数据变成：
+
+| Key     | Value  |
+| ------- | ------ |
+| iPhone  | RM4500 |
+| MacBook | RM8000 |
+
+这里出现了一个问题。
+
+**之前的 RM5000 去哪里了？**
+
+它已经被覆盖了（Overwrite）。
+
+假设现在老板问你：
+
+> iPhone 三天前的价格是多少？
+
+你已经无法回答这个问题了，因为普通的 `HashMap<String, String>` 没有保留历史记录。
+
+这就是这道 LeetCode 题目想要解决的问题。
+
+引入 Timestamp
+
+我们希望每次储存数据时，同时记录它是什么时候被设置的。
+
+例如：
+
+```
+set("iPhone", "RM5000", 1);
+set("iPhone", "RM4500", 4);
+set("iPhone", "RM4000", 8);
+set("iPhone", "RM3500", 12);
+```
+
+这里的 `timestamp` 可以暂时理解成第几天。
+
+| Timestamp | Key    | Value  |
+| --------- | ------ | ------ |
+| 1         | iPhone | RM5000 |
+| 4         | iPhone | RM4500 |
+| 8         | iPhone | RM4000 |
+| 12        | iPhone | RM3500 |
+
+现在我们就拥有完整的价格历史记录了。
+
+假设我们进行以下查询。
+
+```
+get("iPhone", 4);
+```
+
+答案是：
+
+```
+"RM4500"
+```
+
+因为第 4 天的时候，价格被设置为 RM4500。
+
+但是，如果我们查询：
+
+```
+get("iPhone", 6);
+```
+
+应该返回什么？
+
+第 6 天并没有设置任何价格。
+
+可是，第 4 天的时候价格已经被设置为 RM4500，直到第 8 天才再次发生变化。
+
+所以第 6 天的价格依然是：
+
+```
+"RM4500"
+```
+
+这就是整道题最重要的概念。
+
+从时间线理解
+
+| Day   | 当天是否调用 `set()` | 当天有效的价格 |
+| ----- | -------------------- | -------------- |
+| 1     | ✅ RM5000             | RM5000         |
+| 2     |                      | RM5000         |
+| 3     |                      | RM5000         |
+| 4     | ✅ RM4500             | RM4500         |
+| 5     |                      | RM4500         |
+| **6** |                      | **RM4500**     |
+| 7     |                      | RM4500         |
+| 8     | ✅ RM4000             | RM4000         |
+| 9     |                      | RM4000         |
+| 10    |                      | RM4000         |
+| 11    |                      | RM4000         |
+| 12    | ✅ RM3500             | RM3500         |
+| 13    |                      | RM3500         |
+
+每一次调用 `set()`，这个 Value 就会持续有效，直到下一次更新。
+
+我们只需要储存发生变化的时间点。
+
+题目要求我们实现什么？
+
+这道题属于 **Design Problem**。
+
+平时的 LeetCode 通常要求你实现一个 Method。
+
+例如：
+
+```
+public int search(int[] nums, int target) {
+
+}
+```
+
+但是这道题要求你设计一个完整的 Class。
+
+```
+class TimeMap {
+
+    public TimeMap() {
+
+    }
+
+    public void set(String key, String value, int timestamp) {
+
+    }
+
+    public String get(String key, int timestamp) {
+
+    }
+}
+```
+
+我们需要实现三个部分。
+
+Constructor
+
+```
+public TimeMap()
+```
+
+初始化我们的 Data Structure。
+
+例如：
+
+```
+TimeMap timeMap = new TimeMap();
+```
+
+set()
+
+```
+public void set(String key, String value, int timestamp)
+```
+
+储存一个 Key 在某个时间点所对应的 Value。
+
+例如：
+
+```
+timeMap.set("foo", "bar", 1);
+timeMap.set("foo", "bar2", 4);
+```
+
+内部应该保留：
+
+| Key  | Timestamp | Value |
+| ---- | --------- | ----- |
+| foo  | 1         | bar   |
+| foo  | 4         | bar2  |
+
+注意，同一个 Key 可以拥有多个历史 Value。
+
+get()
+
+```
+public String get(String key, int timestamp)
+```
+
+题目中最难理解的应该是这段英文：
+
+> Returns a value such that set was called previously, with timestamp_prev <= timestamp. If there are multiple such values, it returns the value associated with the largest timestamp_prev.
+
+我们拆开来看。
+
+- `timestamp_prev` — 之前调用 `set()` 时储存的 Timestamp。
+- `timestamp` — 当前调用 `get()` 时想查询的 Timestamp。
+
+假设我们拥有以下数据。
+
+```
+set("foo", "A", 1);
+set("foo", "B", 4);
+set("foo", "C", 8);
+set("foo", "D", 12);
+```
+
+现在查询：
+
+```
+get("foo", 10);
+```
+
+第一步：找出所有小于或等于 10 的 Timestamp
+
+| Timestamp | Value | timestamp <= 10 |
+| --------- | ----- | --------------- |
+| 1         | A     | ✅               |
+| 4         | B     | ✅               |
+| 8         | C     | ✅               |
+| 12        | D     | ❌               |
+
+第二步：从符合条件的 Timestamp 中找到最大的
+
+符合条件的有：
+
+```
+[1, 4, 8]
+```
+
+其中最大的是：
+
+```
+8
+```
+
+所以返回：
+
+```
+"C"
+```
+
+我们可以将整个 `get()` 的要求总结成一句话。
+
+> **找到小于或等于 Target 的最大 Timestamp，并返回对应的 Value。**
+
+用数学表达就是：
+
+\[ \max\{t\mid t\leq target\} \]
+
+这类查询也被称为 **Floor Query**。
+
+如果没有符合条件的数据呢？
+
+假设：
+
+```
+set("foo", "A", 3);
+set("foo", "B", 6);
+```
+
+现在查询：
+
+```
+get("foo", 1);
+```
+
+第 1 天的时候，任何 Value 都还没有被设置。
+
+所以返回：
+
+```
+""
+```
+
+如果 Key 根本不存在：
+
+```
+get("abc", 10);
+```
+
+同样返回：
+
+```
+""
+```
+
+注意这里是 Empty String `""`，不是 `null`。
+
+理解题目给出的 Example
+
+题目的 Input 看起来可能有点奇怪。
+
+```
+["TimeMap", "set", "get", "get", "set", "get", "get"]
+
+[[], ["foo","bar",1], ["foo",1], ["foo",3],
+ ["foo","bar2",4], ["foo",4], ["foo",5]]
+```
+
+其实第一行代表 Method Name，第二行代表对应的 Arguments。
+
+LeetCode 会在背后执行类似这样的代码。
+
+```
+TimeMap timeMap = new TimeMap();
+
+timeMap.set("foo", "bar", 1);
+
+timeMap.get("foo", 1);   // "bar"
+
+timeMap.get("foo", 3);   // "bar"
+
+timeMap.set("foo", "bar2", 4);
+
+timeMap.get("foo", 4);   // "bar2"
+
+timeMap.get("foo", 5);   // "bar2"
+```
+
+所以 Output 是：
+
+```
+[null, null, "bar", "bar", null, "bar2", "bar2"]
+```
+
+| Operation             | Output | 原因                       |
+| --------------------- | ------ | -------------------------- |
+| `TimeMap()`           | null   | 初始化 Object              |
+| `set("foo","bar",1)`  | null   | `void` Method              |
+| `get("foo",1)`        | bar    | 刚好存在 Timestamp 1       |
+| `get("foo",3)`        | bar    | 最近一次更新是 Timestamp 1 |
+| `set("foo","bar2",4)` | null   | `void` Method              |
+| `get("foo",4)`        | bar2   | 刚好存在 Timestamp 4       |
+| `get("foo",5)`        | bar2   | 最近一次更新是 Timestamp 4 |
+
+这里的 `null` 是 LeetCode 用来表示该操作没有返回结果的占位符。
+
+### 37.2 Idea
+
+这道题非常适合你现在的学习阶段，因为它结合了两个你已经学过的知识点。
+
+- **HashMap** — 如何快速找到我们想要的数据？
+- **Binary Search** — 如何在一组有序的数据中快速找到符合条件的数据？
+
+而且这道题和实际的 Backend Development 也有一定的联系。
+
+我们先不要急着看代码，从最基本的问题开始思考。
+
+如何从 First Principle 想出解决方案？
+
+现在我们已经理解题目了。
+
+接下来思考一个问题。
+
+**我们应该如何组织数据，才能方便地实现 `set()` 和 `get()`？**
+
+第一个想法：HashMap
+
+因为题目涉及 Key 和 Value，我们很自然会想到：
+
+```
+Map<String, String> map = new HashMap<>();
+```
+
+优点是我们可以用平均 O(1) 的时间找到对应的 Key。
+
+但是前面已经提到，这种设计会覆盖之前的 Value。
+
+```
+map.put("foo", "bar");
+map.put("foo", "bar2");
+```
+
+最终只剩下：
+
+```
+foo → bar2
+```
+
+因此，我们需要让一个 Key 可以对应多个 Value。
+
+第二个想法：HashMap + ArrayList
+
+既然一个 Key 需要储存多个 Value，那我们可以使用 `List`。
+
+```
+Map<String, List<String>> map = new HashMap<>();
+```
+
+现在可以储存：
+
+| Key   | List                    |
+| ----- | ----------------------- |
+| foo   | ["bar", "bar2", "bar3"] |
+| hello | ["world", "world2"]     |
+
+这样就不会覆盖之前的数据了。
+
+但是又出现了一个问题。
+
+**我们怎么知道每一个 Value 是什么时候被设置的？**
+
+我们还需要把 Timestamp 一起储存起来。
+
+第三个想法：HashMap + ArrayList + Pair
+
+我们需要一个 Object，同时储存两个数据。
+
+- Timestamp
+- Value
+
+因此可以自己创建一个 `Pair` Class。
+
+```
+class Pair {
+
+    int timestamp;
+    String value;
+
+    Pair(int timestamp, String value) {
+        this.timestamp = timestamp;
+        this.value = value;
+    }
+}
+```
+
+现在就可以这样创建数据。
+
+```
+Pair p1 = new Pair(1, "bar");
+Pair p2 = new Pair(4, "bar2");
+```
+
+然后将 Data Structure 改成：
+
+```
+Map<String, List<Pair>> map = new HashMap<>();
+```
+
+这就是我们最终需要的 Data Structure。
+
+假设执行：
+
+```
+set("foo", "bar", 1);
+set("hello", "world", 2);
+set("foo", "bar2", 4);
+set("hello", "world2", 6);
+set("foo", "bar3", 8);
+```
+
+内部结构如下。
+
+```mermaid
+flowchart TD
+    A["HashMap"]
+
+    A --> B["Key: foo"]
+    A --> C["Key: hello"]
+
+    B --> D["ArrayList of Pair"]
+    C --> E["ArrayList of Pair"]
+
+    D --> F["Index 0: (1, bar)"]
+    D --> G["Index 1: (4, bar2)"]
+    D --> H["Index 2: (8, bar3)"]
+
+    E --> I["Index 0: (2, world)"]
+    E --> J["Index 1: (6, world2)"]
+```
+
+也可以简单理解成：
+
+| HashMap Key | ArrayList<Pair>                  |
+| ----------- | -------------------------------- |
+| foo         | [(1, bar), (4, bar2), (8, bar3)] |
+| hello       | [(2, world), (6, world2)]        |
+
+现在每一个 Data Structure 都有自己的职责。
+
+| Data Structure | Responsibility                   |
+| -------------- | -------------------------------- |
+| HashMap        | 快速找到指定 Key                 |
+| ArrayList      | 储存该 Key 的所有历史记录        |
+| Pair           | 将 Timestamp 和 Value 绑定在一起 |
+
+如何实现 set()？
+
+假设现在调用：
+
+```
+set("foo", "bar", 1);
+```
+
+我们需要做三件事情。
+
+1. 检查 `foo` 是否已经存在于 HashMap。
+2. 如果不存在，就为它创建一个新的 ArrayList。
+3. 将新的 Pair 加入 ArrayList。
+
+代码如下。
+
+```
+public void set(String key, String value, int timestamp) {
+
+    if (!map.containsKey(key)) {
+        map.put(key, new ArrayList<>());
+    }
+
+    List<Pair> list = map.get(key);
+
+    list.add(new Pair(timestamp, value));
+}
+```
+
+第一次调用
+
+```
+set("foo", "bar", 1);
+```
+
+一开始：
+
+```
+map = {}
+```
+
+执行：
+
+```
+if (!map.containsKey(key)) {
+    map.put(key, new ArrayList<>());
+}
+```
+
+结果：
+
+```
+foo → []
+```
+
+接着：
+
+```
+List<Pair> list = map.get(key);
+```
+
+取得 `foo` 对应的 ArrayList。
+
+最后：
+
+```
+list.add(new Pair(timestamp, value));
+```
+
+结果：
+
+```
+foo → [(1, bar)]
+```
+
+第二次调用
+
+```
+set("foo", "bar2", 4);
+```
+
+由于 `foo` 已经存在，所以不需要创建新的 ArrayList。
+
+直接添加新的 Pair。
+
+```
+foo → [(1, bar), (4, bar2)]
+```
+
+为什么不需要重新 map.put()？
+
+你可能会注意到，我们只是执行：
+
+```
+List<Pair> list = map.get(key);
+
+list.add(new Pair(timestamp, value));
+```
+
+为什么不需要再执行：
+
+```
+map.put(key, list);
+```
+
+因为在 Java 中，`map` 里面储存的是指向 ArrayList Object 的 Reference。
+
+当我们执行：
+
+```
+List<Pair> list = map.get(key);
+```
+
+`list` 和 HashMap 中对应的 Value 指向同一个 ArrayList Object。
+
+```mermaid
+flowchart LR
+    A["HashMap 中 foo 的 Value"] --> C["同一个 ArrayList Object"]
+    B["Local Variable: list"] --> C
+    C --> D["(1, bar)"]
+    C --> E["(4, bar2)"]
+```
+
+所以通过 `list.add()` 修改 ArrayList 后，从 HashMap 取得的也会是已经修改过的 ArrayList。
+
+使用 computeIfAbsent() 简化代码
+
+你之前学过的 `computeIfAbsent()` 在这里刚好可以派上用场。
+
+原本：
+
+```
+if (!map.containsKey(key)) {
+    map.put(key, new ArrayList<>());
+}
+
+List<Pair> list = map.get(key);
+
+list.add(new Pair(timestamp, value));
+```
+
+可以简化为：
+
+```
+map.computeIfAbsent(key, k -> new ArrayList<>())
+   .add(new Pair(timestamp, value));
+```
+
+`computeIfAbsent` 可以拆成三个部分理解。
+
+- `compute` — 计算或创建一个 Value。
+- `if` — 如果。
+- `Absent` — 不存在。
+
+它的行为是：
+
+| 情况                         | 行为                                |
+| ---------------------------- | ----------------------------------- |
+| Key 已经存在且 Value 非 null | 返回原本的 ArrayList                |
+| Key 不存在                   | 创建 ArrayList，放入 HashMap 并返回 |
+
+然后我们直接对返回的 ArrayList 调用 `.add()`。
+
+如何实现 get()？—— Brute Force
+
+现在来到这道题真正的核心。
+
+假设内部的数据如下。
+
+```
+foo → [(1,A), (4,B), (8,C), (12,D), (15,E)]
+```
+
+现在调用：
+
+```
+get("foo", 10);
+```
+
+第一步非常简单。
+
+```
+List<Pair> list = map.get("foo");
+```
+
+得到：
+
+| Index | Timestamp | Value |
+| ----- | --------- | ----- |
+| 0     | 1         | A     |
+| 1     | 4         | B     |
+| 2     | 8         | C     |
+| 3     | 12        | D     |
+| 4     | 15        | E     |
+
+接下来，我们需要找到：
+
+> 小于或等于 10 的最大 Timestamp。
+
+最直接的方法就是逐个检查。
+
+```
+public String get(String key, int timestamp) {
+
+    if (!map.containsKey(key)) {
+        return "";
+    }
+
+    List<Pair> list = map.get(key);
+
+    String result = "";
+
+    for (Pair pair : list) {
+
+        if (pair.timestamp <= timestamp) {
+            result = pair.value;
+        } else {
+            break;
+        }
+    }
+
+    return result;
+}
+```
+
+这里利用了题目保证的 Timestamp 顺序，下一节会详细解释。
+
+Dry Run
+
+```
+get("foo", 10);
+```
+
+| Iteration | Timestamp | 判断       | result |
+| --------- | --------- | ---------- | ------ |
+| Initial   | —         | —          | `""`   |
+| 1         | 1         | 1 <= 10 ✅  | A      |
+| 2         | 4         | 4 <= 10 ✅  | B      |
+| 3         | 8         | 8 <= 10 ✅  | C      |
+| 4         | 12        | 12 <= 10 ❌ | break  |
+
+最终返回：
+
+```
+"C"
+```
+
+这个方法完全正确。
+
+但是，如果一个 Key 拥有 100,000 条历史记录呢？
+
+最坏情况下，我们需要检查全部 100,000 条数据才能得到答案。
+
+Time Complexity
+
+- `set()` — 平均 Amortized O(1)
+- `get()` — O(n)
+
+我们能不能进一步优化？
+
+为什么可以使用 Binary Search？
+
+这里有一个非常重要的 Constraint。虽然你的截图没有截到下面的 Constraints，但原题保证：
+
+> All the timestamps of set are strictly increasing.
+
+所有 `set()` 的 Timestamp 都是 Strictly Increasing 的。
+
+例如，以下调用是允许的。
+
+```
+set("foo", "A", 1);
+set("foo", "B", 4);
+set("foo", "C", 8);
+set("foo", "D", 12);
+```
+
+但是以下情况不会发生。
+
+```
+set("foo", "A", 8);
+set("foo", "B", 3);
+```
+
+因为 3 小于 8。
+
+这意味着什么？
+
+**每一次调用 `set()`，我们只需要将新的 Pair 添加到 ArrayList 的末尾，整个 ArrayList 就会自然保持 Sorted 状态。**
+
+完全不需要自己调用：
+
+```
+Collections.sort(list);
+```
+
+当我们看到以下两个条件时：
+
+- 数据已经 Sorted。
+- 需要快速找到某个符合条件的元素。
+
+就应该想到 **Binary Search**。
+
+这道题的 Binary Search 有什么不同？
+
+你之前已经做过几道 Binary Search 的题目。
+
+例如：
+
+- 1. Binary Search
+- 1. Koko Eating Bananas
+- 1. Find Minimum in Rotated Sorted Array
+- 1. Search in Rotated Sorted Array
+
+这道题的 Binary Search 又属于另一种变化。
+
+普通 Binary Search
+
+假设：
+
+```
+nums = [1, 4, 8, 12, 15]
+target = 10;
+```
+
+普通 Binary Search 的目标是找到：
+
+```
+nums[mid] == target
+```
+
+由于 10 不存在，所以返回 `-1`。
+
+这道题的 Binary Search
+
+同样的数据：
+
+```
+nums = [1, 4, 8, 12, 15]
+target = 10;
+```
+
+我们希望找到：
+
+```
+nums[mid] <= target
+```
+
+而且必须是满足条件的最大值。
+
+| Index      | 0    | 1    | 2     | 3    | 4    |
+| ---------- | ---- | ---- | ----- | ---- | ---- |
+| Timestamp  | 1    | 4    | **8** | 12   | 15   |
+| <= 10      | ✅    | ✅    | ✅     | ❌    | ❌    |
+| 是否为答案 |      |      | ⭐     |      |      |
+
+换一个角度来看，这个 Array 可以被分成两个区域。
+
+| Index     | 0    | 1    | 2        | 3     | 4     |
+| --------- | ---- | ---- | -------- | ----- | ----- |
+| Condition | True | True | **True** | False | False |
+
+**我们的目标就是找到最后一个 True。**
+
+这也是 Binary Search 更本质的用途之一——寻找 Boundary。
+
+如何设计 Binary Search 的逻辑？
+
+假设：
+
+```
+timestamps = [1, 4, 8, 12, 15]
+target = 10;
+```
+
+我们首先初始化三个 Variable。
+
+```
+int left = 0;
+int right = list.size() - 1;
+
+String result = "";
+```
+
+其中：
+
+| Variable | 作用               |
+| -------- | ------------------ |
+| left     | 搜索范围的左边界   |
+| right    | 搜索范围的右边界   |
+| result   | 目前找到的最佳答案 |
+
+这里的 `result` 非常重要。
+
+因为当我们找到一个符合条件的 Timestamp 时，我们还不知道它是不是最大的。
+
+所以需要暂时记录下来。
+
+Case 1：mid 的 Timestamp 小于或等于 Target
+
+假设：
+
+```
+timestamps = [1, 4, 8, 12, 15]
+target = 10;
+```
+
+计算：
+
+```
+int mid = left + (right - left) / 2;
+```
+
+得到：
+
+```
+mid = 2;
+```
+
+| Index     | 0    | 1    | 2     | 3    | 4     |
+| --------- | ---- | ---- | ----- | ---- | ----- |
+| Timestamp | 1    | 4    | **8** | 12   | 15    |
+| Pointer   | left |      | mid   |      | right |
+
+现在：
+
+```
+8 <= 10
+```
+
+说明 8 是一个合法的答案。
+
+所以先记录它。
+
+```
+result = list.get(mid).value;
+```
+
+但是，我们能不能直接 Return？
+
+不能，因为右边可能还有更大的合法 Timestamp。
+
+例如，如果数据实际上是：
+
+```
+[1, 4, 8, 9, 15]
+```
+
+那么 9 才是更好的答案。
+
+所以我们需要继续向右搜索。
+
+```
+left = mid + 1;
+```
+
+完整逻辑：
+
+```
+if (list.get(mid).timestamp <= timestamp) {
+
+    result = list.get(mid).value;
+
+    left = mid + 1;
+}
+```
+
+为什么可以舍弃左半边？
+
+因为 Array 已经 Sorted。
+
+如果 8 是合法答案，那么左边的 1 和 4 虽然也是合法答案，但是它们都比 8 小。
+
+它们永远不可能比目前的 8 更好。
+
+所以我们可以放心舍弃它们。
+
+Case 2：mid 的 Timestamp 大于 Target
+
+假设我们现在检查到：
+
+```
+timestamps[mid] = 12;
+target = 10;
+```
+
+由于：
+
+```
+12 > 10
+```
+
+12 不符合条件。
+
+而且因为 Array 已经 Sorted，12 右边的所有元素也一定大于 10。
+
+因此整个右半边都可以舍弃。
+
+```
+right = mid - 1;
+```
+
+这里不需要更新 `result`，因为我们没有找到更好的合法答案。
+
+总结两个 Case
+
+| Condition                   | 意义           | 更新 result | 搜索方向          |
+| --------------------------- | -------------- | ----------- | ----------------- |
+| `midTimestamp <= timestamp` | 找到合法答案   | ✅           | `left = mid + 1`  |
+| `midTimestamp > timestamp`  | Timestamp 太大 | ❌           | `right = mid - 1` |
+
+完整流程：
+
+```mermaid
+flowchart TD
+    A["开始 get(key, timestamp)"] --> B{"Key 存在吗？"}
+
+    B -->|No| C["返回 Empty String"]
+    B -->|Yes| D["取得 ArrayList"]
+
+    D --> E["初始化 left、right、result"]
+
+    E --> F{"left <= right?"}
+
+    F -->|No| G["返回 result"]
+    F -->|Yes| H["计算 mid"]
+
+    H --> I{"midTimestamp <= timestamp?"}
+
+    I -->|Yes| J["记录目前最佳答案 result"]
+    J --> K["left = mid + 1"]
+
+    I -->|No| L["right = mid - 1"]
+
+    K --> F
+    L --> F
+```
+
+### 37.3 Solution
+
+Java — HashMap + ArrayList + Binary Search
+
+这里我使用比较容易理解的写法，方便你阅读整个逻辑。
+
+```
+class TimeMap {
+
+    private static class Pair {
+
+        int timestamp;
+        String value;
+
+        Pair(int timestamp, String value) {
+            this.timestamp = timestamp;
+            this.value = value;
+        }
+    }
+
+    private Map<String, List<Pair>> map;
+
+    public TimeMap() {
+        map = new HashMap<>();
+    }
+
+    public void set(String key, String value, int timestamp) {
+
+        if (!map.containsKey(key)) {
+            map.put(key, new ArrayList<>());
+        }
+
+        List<Pair> list = map.get(key);
+
+        list.add(new Pair(timestamp, value));
+    }
+
+    public String get(String key, int timestamp) {
+
+        if (!map.containsKey(key)) {
+            return "";
+        }
+
+        List<Pair> list = map.get(key);
+
+        int left = 0;
+        int right = list.size() - 1;
+
+        String result = "";
+
+        while (left <= right) {
+
+            int mid = left + (right - left) / 2;
+
+            Pair pair = list.get(mid);
+
+            if (pair.timestamp <= timestamp) {
+
+                result = pair.value;
+
+                left = mid + 1;
+
+            } else {
+
+                right = mid - 1;
+            }
+        }
+
+        return result;
+    }
+}
+```
+
+完整 Dry Run
+
+我们使用一个稍微复杂一点的例子，这样你可以更清楚地看到 `result` 是如何不断更新的。
+
+```
+TimeMap timeMap = new TimeMap();
+
+timeMap.set("foo", "A", 1);
+timeMap.set("foo", "B", 3);
+timeMap.set("foo", "C", 5);
+timeMap.set("foo", "D", 7);
+timeMap.set("foo", "E", 9);
+timeMap.set("foo", "F", 11);
+timeMap.set("foo", "G", 13);
+
+timeMap.get("foo", 10);
+```
+
+内部数据：
+
+| Index     | 0    | 1    | 2    | 3    | 4    | 5    | 6    |
+| --------- | ---- | ---- | ---- | ---- | ---- | ---- | ---- |
+| Timestamp | 1    | 3    | 5    | 7    | 9    | 11   | 13   |
+| Value     | A    | B    | C    | D    | E    | F    | G    |
+
+目标是找到小于或等于 10 的最大 Timestamp。
+
+Iteration 1
+
+```
+left = 0;
+right = 6;
+mid = 3;
+result = "";
+```
+
+| Index     | 0    | 1    | 2    | 3     | 4    | 5    | 6    |
+| --------- | ---- | ---- | ---- | ----- | ---- | ---- | ---- |
+| Timestamp | 1    | 3    | 5    | **7** | 9    | 11   | 13   |
+| Value     | A    | B    | C    | **D** | E    | F    | G    |
+| Pointer   | L    |      |      | M     |      |      | R    |
+
+判断：
+
+```
+7 <= 10  // true
+```
+
+找到合法答案，先记录下来。
+
+```
+result = "D";
+
+left = mid + 1;  // 4
+```
+
+接下来继续向右寻找更好的答案。
+
+Iteration 2
+
+```
+left = 4;
+right = 6;
+mid = 5;
+result = "D";
+```
+
+| Index     | 0     | 1     | 2     | 3     | 4    | 5      | 6    |
+| --------- | ----- | ----- | ----- | ----- | ---- | ------ | ---- |
+| Timestamp | ~~1~~ | ~~3~~ | ~~5~~ | ~~7~~ | 9    | **11** | 13   |
+| Value     |       |       |       |       | E    | **F**  | G    |
+| Pointer   |       |       |       |       | L    | M      | R    |
+
+判断：
+
+```
+11 <= 10  // false
+```
+
+11 太大了。
+
+所以：
+
+```
+right = mid - 1;  // 4
+```
+
+之前记录的答案保持不变。
+
+```
+result = "D";
+```
+
+Iteration 3
+
+```
+left = 4;
+right = 4;
+mid = 4;
+result = "D";
+```
+
+| Index     | 0     | 1     | 2     | 3     | 4     | 5      | 6      |
+| --------- | ----- | ----- | ----- | ----- | ----- | ------ | ------ |
+| Timestamp | ~~1~~ | ~~3~~ | ~~5~~ | ~~7~~ | **9** | ~~11~~ | ~~13~~ |
+| Value     |       |       |       |       | **E** |        |        |
+| Pointer   |       |       |       |       | L M R |        |        |
+
+判断：
+
+```
+9 <= 10  // true
+```
+
+找到了一个比之前的 7 更好的答案。
+
+更新：
+
+```
+result = "E";
+
+left = mid + 1;  // 5
+```
+
+Loop Ends
+
+现在：
+
+```
+left = 5;
+right = 4;
+```
+
+判断：
+
+```
+while (left <= right)
+```
+
+即：
+
+```
+5 <= 4  // false
+```
+
+结束 Loop。
+
+```
+return result;
+```
+
+最终返回：
+
+```
+"E"
+```
+
+整个过程总结
+
+| Iteration | left | right | mid  | Timestamp | result | Action |
+| --------- | ---- | ----- | ---- | --------- | ------ | ------ |
+| 1         | 0    | 6     | 3    | 7         | D      | 向右   |
+| 2         | 4    | 6     | 5    | 11        | D      | 向左   |
+| 3         | 4    | 4     | 4    | 9         | E      | 向右   |
+| End       | 5    | 4     | —    | —         | E      | Return |
+
+只需要检查三个元素就能够找到答案。
+
+为什么这里使用 left <= right，而不是 left < right？
+
+你之前在做 **875. Koko Eating Bananas** 的时候也遇到过类似的疑问。
+
+这里刚好可以帮助你进一步理解这两种 Binary Search 写法的区别。
+
+在这道题中，我们使用的是：
+
+```
+while (left <= right)
+```
+
+配合：
+
+```
+left = mid + 1;
+```
+
+以及：
+
+```
+right = mid - 1;
+```
+
+因为我们的搜索范围是一个 Closed Interval：
+
+\[ [left,right] \]
+
+`left` 和 `right` 都是尚未检查的候选位置。
+
+当：
+
+```
+left == right
+```
+
+意味着还有最后一个元素没有检查。
+
+例如刚才的 Iteration 3：
+
+```
+left = 4;
+right = 4;
+result = "D";
+```
+
+| Index     | 4           |
+| --------- | ----------- |
+| Timestamp | 9           |
+| Value     | E           |
+| Pointer   | left、right |
+
+如果我们使用：
+
+```
+while (left < right)
+```
+
+Loop 就会提前结束。
+
+最终返回：
+
+```
+"D"  // Wrong
+```
+
+我们就会错过最后的 9。
+
+所以在当前这套写法中，必须使用：
+
+```
+while (left <= right)
+```
+
+和 Koko Eating Bananas 比较
+
+|                         | Koko Eating Bananas | Time Based Key-Value Store |
+| ----------------------- | ------------------- | -------------------------- |
+| 目标                    | 找到最小合法值      | 找到最大合法 Timestamp     |
+| Loop                    | `left < right`      | `left <= right`            |
+| 找到合法值              | `right = mid`       | `left = mid + 1`           |
+| 是否保留 mid 在搜索范围 | 保留合法的 mid      | 将合法的 mid 记录在 result |
+| 最终答案                | `left`              | `result`                   |
+| 结束条件                | `left == right`     | `left > right`             |
+
+这是两道题所采用的具体实现方式。两道题其实都可以用其他 Binary Search 模板实现。
+
+**不要单独死记 `left < right` 或 `left <= right`，要理解你的答案储存在哪里，以及搜索范围中还有哪些元素需要检查。**
+
+为什么这里不需要单独处理 ==？
+
+普通 Binary Search 通常有三个 Case。
+
+```
+if (nums[mid] == target) {
+    return mid;
+} else if (nums[mid] < target) {
+    left = mid + 1;
+} else {
+    right = mid - 1;
+}
+```
+
+但是这道题只有两个 Case。
+
+```
+if (pair.timestamp <= timestamp) {
+    result = pair.value;
+    left = mid + 1;
+} else {
+    right = mid - 1;
+}
+```
+
+为什么？
+
+因为我们寻找的是：
+
+```
+最大的 timestamp <= target
+```
+
+当刚好相等时，它自然也属于合法答案。
+
+当然，由于题目保证 Timestamp Strictly Increasing，我们也可以在相等时直接 Return。
+
+```
+if (pair.timestamp == timestamp) {
+    return pair.value;
+} else if (pair.timestamp < timestamp) {
+    result = pair.value;
+    left = mid + 1;
+} else {
+    right = mid - 1;
+}
+```
+
+两种写法都正确。
+
+我更推荐你先理解前面的两个 Case，因为它可以帮助你掌握寻找最后一个 True 的通用 Binary Search 思维。
+
+Edge Cases
+
+Case 1：Key 不存在
+
+```
+TimeMap timeMap = new TimeMap();
+
+timeMap.get("foo", 5);
+```
+
+返回：
+
+```
+""
+```
+
+由以下代码处理：
+
+```
+if (!map.containsKey(key)) {
+    return "";
+}
+```
+
+Case 2：查询时间早于所有历史记录
+
+```
+set("foo", "A", 5);
+set("foo", "B", 10);
+
+get("foo", 2);
+```
+
+| Timestamp | 5    | 10   |
+| --------- | ---- | ---- |
+| <= 2      | ❌    | ❌    |
+
+没有任何合法答案，因此 `result` 从头到尾都不会被更新。
+
+```
+String result = "";
+```
+
+最终自然返回 `""`。
+
+Case 3：查询时间晚于所有历史记录
+
+```
+set("foo", "A", 5);
+set("foo", "B", 10);
+
+get("foo", 100);
+```
+
+返回：
+
+```
+"B"
+```
+
+Case 4：只有一条历史记录
+
+```
+set("foo", "A", 5);
+
+get("foo", 5);
+```
+
+此时：
+
+```
+left = 0;
+right = 0;
+```
+
+由于使用 `left <= right`，依然会正确检查这唯一的元素。
+
+返回：
+
+```
+"A"
+```
+
+Time & Space Complexity
+
+假设：
+
+- `n` = 某一个 Key 拥有的历史记录数量。
+- `N` = 所有 Key 的历史记录总数量。
+
+set()
+
+```
+map.get(key);
+```
+
+HashMap Lookup 平均 O(1)。
+
+```
+list.add(new Pair(timestamp, value));
+```
+
+ArrayList 在末尾添加元素，Amortized O(1)。
+
+因此：
+
+\[ \boxed{O(1)\text{ average amortized}} \]
+
+get()
+
+首先通过 HashMap 找到对应的 ArrayList，平均 O(1)。
+
+然后进行 Binary Search。
+
+每一次 Iteration 都会将搜索范围缩小约一半。
+
+\[ n\rightarrow\frac{n}{2}\rightarrow\frac{n}{4} \rightarrow\frac{n}{8}\rightarrow\cdots \]
+
+因此对非空历史记录，通常记作：
+
+\[ \boxed{O(\log n)} \]
+
+Space Complexity
+
+我们必须保留所有历史记录，所以：
+
+\[ \boxed{O(N)} \]
+
+单次 Binary Search 只需要几个额外的 Variable，Auxiliary Space 为 O(1)。
+
+Brute Force vs Binary Search
+
+| Operation   | Brute Force | Binary Search |
+| ----------- | ----------- | ------------- |
+| set()       | O(1)        | O(1)          |
+| get()       | O(n)        | O(log n)      |
+| Total Space | O(N)        | O(N)          |
+
+以上假设 HashMap 平均操作和 ArrayList Amortized Append 为 O(1)。
+
+实际检查元素数量的差距：
+
+| 历史记录数量 | Linear Search 最坏情况 | Binary Search 最坏情况 |
+| ------------ | ---------------------- | ---------------------- |
+| 10           | 10                     | 4                      |
+| 100          | 100                    | 7                      |
+| 1,000        | 1,000                  | 10                     |
+| 10,000       | 10,000                 | 14                     |
+| 100,000      | 100,000                | 17                     |
+| 1,000,000    | 1,000,000              | 20                     |
+
+Java 还有一个更简单的做法——TreeMap
+
+作为一个正在学习 Java Backend Development 的人，我觉得你也应该知道这个方法。
+
+Java 已经提供了一个 Data Structure，专门支持类似的查询。
+
+它叫做 **TreeMap**。
+
+TreeMap 底层使用 Red-Black Tree，能够自动维持 Key 的排序。
+
+而且它有一个非常适合这道题的 Method。
+
+```
+floorEntry(key)
+```
+
+它会找到小于或等于指定 Key 的最大 Key 所对应的 Entry。
+
+听起来是不是非常熟悉？
+
+这刚好就是题目的要求。
+
+例如：
+
+```
+TreeMap<Integer, String> history = new TreeMap<>();
+
+history.put(1, "A");
+history.put(4, "B");
+history.put(8, "C");
+history.put(12, "D");
+```
+
+执行：
+
+```
+history.floorEntry(10);
+```
+
+得到：
+
+```
+8=C
+```
+
+TreeMap Solution
+
+```
+class TimeMap {
+
+    private Map<String, TreeMap<Integer, String>> map;
+
+    public TimeMap() {
+        map = new HashMap<>();
+    }
+
+    public void set(String key, String value, int timestamp) {
+
+        map.computeIfAbsent(key, k -> new TreeMap<>())
+           .put(timestamp, value);
+    }
+
+    public String get(String key, int timestamp) {
+
+        if (!map.containsKey(key)) {
+            return "";
+        }
+
+        TreeMap<Integer, String> history = map.get(key);
+
+        Map.Entry<Integer, String> entry =
+            history.floorEntry(timestamp);
+
+        return entry == null ? "" : entry.getValue();
+    }
+}
+```
+
+两种 Solution 比较
+
+|                                         | HashMap + ArrayList  | HashMap + TreeMap |
+| --------------------------------------- | -------------------- | ----------------- |
+| set()                                   | O(1) Amortized       | O(log n)          |
+| get()                                   | O(log n)             | O(log n)          |
+| Space                                   | O(N)                 | O(N)              |
+| 需要自己实现 Binary Search              | Yes                  | No                |
+| 支持乱序插入并保持正确查询              | No，当前实现依赖顺序 | Yes               |
+| 是否利用 Strictly Increasing Constraint | Yes                  | 不需要            |
+
+如果是在 LeetCode Interview，我会优先选择 **HashMap + ArrayList + Binary Search**，因为它充分利用了题目给出的 Constraint。
+
+如果是在实际 Backend Development 中，数据可能会乱序到达，那么 `TreeMap` 就值得考虑。
+
+总结——这道题真正想教会你什么？
+
+我认为这道题最值得学习的是如何从 Requirement 一步一步推导出合适的 Data Structure 和 Algorithm。
+
+```mermaid
+flowchart TD
+    A["需要通过 Key 快速查找数据"]
+    A --> B["HashMap"]
+
+    B --> C["一个 Key 需要多个历史 Value"]
+    C --> D["HashMap + ArrayList"]
+
+    D --> E["每一个 Value 需要对应 Timestamp"]
+    E --> F["HashMap + ArrayList + Pair"]
+
+    F --> G["Timestamp 保证 Strictly Increasing"]
+    G --> H["ArrayList 自然保持 Sorted"]
+
+    H --> I["需要找到最大 Timestamp <= Target"]
+    I --> J["Binary Search"]
+
+    J --> K["set: O(1), get: O(log n)"]
+```
+
+另外，你现在可以开始建立自己的 Binary Search 知识体系了。
+
+| LeetCode                                  | Binary Search 的目标           |
+| ----------------------------------------- | ------------------------------ |
+| 704. Binary Search                        | 找到等于 Target 的元素         |
+| 875. Koko Eating Bananas                  | 找到第一个符合条件的值         |
+| 153. Find Minimum in Rotated Sorted Array | 找到 Rotation 后的最小值       |
+| 33. Search in Rotated Sorted Array        | 利用有序的半边缩小搜索范围     |
+| **981. Time Based Key-Value Store**       | **找到最后一个符合条件的元素** |
+
+尤其是 Koko 和这道题，你可以放在一起理解。
+
+**Koko Eating Bananas：**
+
+| Speed        | 1    | 2    | 3    | 4    | 5    | 6    |
+| ------------ | ---- | ---- | ---- | ---- | ---- | ---- |
+| 能否按时吃完 | ❌    | ❌    | ❌    | ✅    | ✅    | ✅    |
+| 目标         |      |      |      | ⭐    |      |      |
+
+寻找 **First True**。
+
+**Time Based Key-Value Store：**
+
+| Timestamp  | 1    | 4    | 8    | 12   | 15   | 18   |
+| ---------- | ---- | ---- | ---- | ---- | ---- | ---- |
+| 是否 <= 10 | ✅    | ✅    | ✅    | ❌    | ❌    | ❌    |
+| 目标       |      |      | ⭐    |      |      |      |
+
+寻找 **Last True**。
+
+一旦你理解了这两种 Boundary Search，以后遇到很多 Binary Search 题目，就不需要依赖背诵代码模板了。
