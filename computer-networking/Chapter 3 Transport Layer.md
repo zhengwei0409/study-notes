@@ -894,8 +894,6 @@ Network Layer 负责把信送到正确的房子，Transport Layer 负责把信�
 
 ### 3.1.2 Overview of the Transport Layer in the Internet
 
-> 《Computer Networking: A Top-Down Approach》9th Edition，Page 162–163
-
 在上一节 **3.1.1 Relationship Between Transport and Network Layers**，我们已经理解了两个 Layer 之间的关系。
 
 - **Network Layer** 负责 Host-to-Host Communication。
@@ -1868,3 +1866,1583 @@ flowchart TD
 
 **如果说 Chapter 2 教会你如何使用 Socket，那么 Chapter 3 就是在打开 Socket 背后的黑盒，让你理解当程序调用 `send()` 和 `recv()` 时，Operating System 中的 Transport Layer 究竟为你做了多少工作。**
 
+## 3.2 Multiplexing and Demultiplexing
+
+在上一节 **3.1 Introduction and Transport-Layer Services**，我们学习了两个非常重要的概念：
+
+| Layer           | Responsibility                   |
+| --------------- | -------------------------------- |
+| Network Layer   | Host-to-Host Communication       |
+| Transport Layer | Process-to-Process Communication |
+
+但是，我们还没有真正解释一个问题：
+
+**Transport Layer 究竟是如何把 Host-to-Host Communication 扩展成 Process-to-Process Communication 的？**
+
+答案就是这一节的两个核心概念：
+
+- **Multiplexing**
+- **Demultiplexing**
+
+这也是 TCP 和 UDP 都必须提供的基本服务。
+
+------
+
+### 3.2.1 为什么我们需要 Multiplexing 和 Demultiplexing？
+
+**1.1 从一个现实场景开始**
+
+假设你现在正在使用 MacBook，同时运行以下 Applications：
+
+- Chrome 正在浏览 YouTube
+- Spotify 正在播放音乐
+- WhatsApp 正在接收消息
+- IntelliJ IDEA 正在下载 Maven dependencies
+
+这些 Applications 都在使用 Internet。
+
+```mermaid
+
+flowchart TD
+    A[Chrome] --> E[Transport Layer]
+    B[Spotify] --> E
+    C[WhatsApp] --> E
+    D[IntelliJ IDEA] --> E
+
+    E --> F[Network Layer]
+    F --> G[Link Layer]
+    G --> H[Physical Layer]
+    H --> I[Internet]
+
+```
+
+假设你的 MacBook 的 IP address 是 `192.168.1.10`。
+
+现在 YouTube、Spotify、WhatsApp 等 Server 都向你的 MacBook 发送数据。
+
+问题来了。
+
+当 Network Layer 收到一个 IP datagram 时，它知道：
+
+> 这个数据是发送给 192.168.1.10 的，也就是这台 MacBook。
+
+但是它怎么知道：
+
+- 这个数据应该交给 Chrome？
+- 还是 Spotify？
+- 还是 WhatsApp？
+- 还是 IntelliJ IDEA？
+
+毕竟它们都运行在同一个 Host 上，使用相同的 IP address。
+
+```mermaid
+
+flowchart TD
+    A[Incoming IP Datagram] --> B[Network Layer]
+    B --> C{Transport Layer}
+
+    C -->|?| D[Chrome]
+    C -->|?| E[Spotify]
+    C -->|?| F[WhatsApp]
+    C -->|?| G[IntelliJ IDEA]
+
+```
+
+这就是我们需要解决的问题。
+
+**IP address 能够帮助我们找到目标 Host，但是仅靠 IP address 无法确定数据应该交给哪个 Process。**
+
+因此，我们还需要额外的识别机制。
+
+------
+
+### 3.2.2 什么是 Multiplexing 和 Demultiplexing？
+
+我们先回到 Section 3.1.1 的 Household Analogy。
+
+**2.1 回顾 Ann 和 Bill 的故事**
+
+假设有两个家庭，每个家庭都有 12 个孩子。
+
+两个家庭的孩子经常互相写信。
+
+- Ann 负责自己家庭的信件。
+- Bill 负责另一个家庭的信件。
+- Postal Service 负责两个家庭之间的信件运输。
+
+| Household Analogy  | Computer Networking    |
+| ------------------ | ---------------------- |
+| House              | Host                   |
+| Children           | Processes              |
+| House address      | IP address             |
+| Letters            | Application messages   |
+| Ann / Bill         | Transport Layer        |
+| Postal Service     | Network Layer          |
+| 信封上的收件人信息 | 用于识别 Socket 的信息 |
+
+现在我们分别观察寄信和收信的过程。
+
+**2.2 Multiplexing — Sender Side**
+
+每天早上，Ann 会向自己的兄弟姐妹收集他们想要寄出去的信。
+
+假设：
+
+- Alice 写了一封信。
+- Bob 写了一封信。
+- David 写了一封信。
+
+Ann 会：
+
+1. 收集不同孩子的信件。
+2. 确保每封信都有正确的寄件人和收件人信息。
+3. 将这些信件交给 Postal Service。
+
+```mermaid
+
+flowchart TD
+    A[Alice] -->|Letter A| D[Ann]
+    B[Bob] -->|Letter B| D
+    C[David] -->|Letter C| D
+
+    D -->|Collected Letters| E[Postal Service]
+
+```
+
+这个过程就是 **Multiplexing**。
+
+在 Computer Networking 中，Transport Layer 做着类似的工作。
+
+它会：
+
+1. 从不同的 Sockets 收集 Application data。
+2. 为每份数据添加 Header。
+3. 形成 Transport-Layer Segment。
+4. 将 Segment 交给 Network Layer。
+
+```mermaid
+
+flowchart TD
+    subgraph Application Layer
+        A[Process A]
+        B[Process B]
+        C[Process C]
+    end
+
+    A --> D[Socket A]
+    B --> E[Socket B]
+    C --> F[Socket C]
+
+    subgraph Transport Layer
+        D --> G[Multiplexing]
+        E --> G
+        F --> G
+        G --> H[Add Transport Headers]
+    end
+
+    H --> I[Network Layer]
+
+```
+
+*为什么叫 Multiplexing？*
+
+Multiplexing 在 Communication Systems 中，指多个独立的数据来源共享某种传输资源。
+
+这里，多个 Application Processes 可以共同使用底层的 Network Layer 服务。
+
+需要注意，**Multiplexing 并不意味着把不同 Applications 的数据全部合并成一个 Segment。**
+
+例如：
+
+| Application | Transport Layer 产生的数据 |
+| ----------- | -------------------------- |
+| Chrome      | Segment A                  |
+| Spotify     | Segment B                  |
+| WhatsApp    | Segment C                  |
+
+每个 Segment 都有自己的 Header，能够独立地被传输。
+
+------
+
+**2.3 Demultiplexing — Receiver Side**
+
+现在来到 Bill 的家庭。
+
+Postal Service 将一批信件送到 Bill 的家。
+
+Bill 需要：
+
+1. 查看每封信的收件人。
+2. 判断这封信属于哪个孩子。
+3. 将信件交给正确的孩子。
+
+```mermaid
+
+flowchart TD
+    A[Postal Service] -->|Incoming Letters| B[Bill]
+
+    B -->|Letter A| C[Alice]
+    B -->|Letter B| D[Bob]
+    B -->|Letter C| E[David]
+
+```
+
+这个过程就是 **Demultiplexing**。
+
+在 Computer Networking 中，当 Transport Layer 从 Network Layer 收到 Segment 时，它需要：
+
+1. 检查 Segment Header 和相关的 IP address 信息。
+2. 找到对应的 Socket。
+3. 将数据交给正确的 Socket。
+4. 让对应的 Process 通过 Socket 读取数据。
+
+```mermaid
+
+flowchart TD
+    A[Network Layer] --> B[Incoming Segments]
+
+    subgraph Transport Layer
+        B --> C[Demultiplexing]
+        C --> D[Socket A]
+        C --> E[Socket B]
+        C --> F[Socket C]
+    end
+
+    subgraph Application Layer
+        D --> G[Process A]
+        E --> H[Process B]
+        F --> I[Process C]
+    end
+
+```
+
+`De-` 在这里表示反向操作。
+
+所以 Demultiplexing 可以理解为 Multiplexing 的反向过程。
+
+------
+
+**2.4 两者的区别**
+
+|          | Multiplexing          | Demultiplexing        |
+| -------- | --------------------- | --------------------- |
+| 发生位置 | Sender Side           | Receiver Side         |
+| 数据方向 | Application → Network | Network → Application |
+| 主要工作 | 收集数据，添加 Header | 检查 Header，分发数据 |
+| 处理对象 | Multiple Sockets      | Incoming Segments     |
+| 类比     | 收集信件              | 分发信件              |
+
+现实中，每台 Host 通常既是 Sender，也是 Receiver，因此会同时执行这两种工作。
+
+------
+
+### 3.2.3 Transport Layer 如何识别不同的 Process？
+
+现在我们已经知道 Transport Layer 要负责分发数据。
+
+但是它具体如何知道应该分发给谁？
+
+在回答这个问题之前，我们需要重新理解 Chapter 2 学过的 Socket。
+
+**3.1 回顾 Socket**
+
+还记得 Section 2.6 Socket Programming 吗？
+
+当时我们使用 Python 创建 Socket：
+
+```
+clientSocket = socket(AF_INET, SOCK_DGRAM)
+```
+
+或者使用 Java：
+
+```
+DatagramSocket socket = new DatagramSocket();
+```
+
+我们之前将 Socket 比喻成一扇门。
+
+```mermaid
+
+flowchart TD
+    subgraph Application Layer
+        A[Application Process]
+    end
+
+    A <-->|Read / Write| B[Socket]
+
+    subgraph Operating System
+        B <--> C[Transport Layer]
+        C <--> D[Network Layer]
+    end
+
+    D <--> E[Internet]
+
+```
+
+Process 通过 Socket：
+
+- 发送数据给 Transport Layer。
+- 从 Transport Layer 接收数据。
+
+所以更加准确地说：
+
+**Transport Layer 实际上是将数据交给 Socket，然后 Process 再通过 Socket 读取数据。**
+
+这也是为什么书中特别强调 Socket。
+
+因为一个 Process 可以拥有多个 Sockets。
+
+例如，一个 Chrome Process 可以同时拥有多个 TCP connections。
+
+```mermaid
+
+flowchart TD
+    A[Chrome Process]
+
+    A --> B[Socket 1]
+    A --> C[Socket 2]
+    A --> D[Socket 3]
+
+    B --> E[YouTube Server]
+    C --> F[Google Server]
+    D --> G[GitHub Server]
+
+```
+
+因此，我们真正需要解决的问题是：
+
+> Transport Layer 如何识别每一个 Socket？
+
+这就引出了 **Port Number**。
+
+------
+
+### 3.2.4 Port Number
+
+**4.1 为什么需要 Port Number？**
+
+假设 IP address 是一栋 Apartment 的地址。
+
+那么 Port Number 就类似于 Apartment 里面的房间号码。
+
+| Computer Networking | 现实世界       |
+| ------------------- | -------------- |
+| IP address          | Apartment 地址 |
+| Port Number         | 房间号码       |
+| Socket              | 房间的门       |
+| Process             | 房间里面的人   |
+
+例如：
+
+| Application   | IP Address   | Local Port Number |
+| ------------- | ------------ | ----------------- |
+| Chrome        | 192.168.1.10 | 51001             |
+| Spotify       | 192.168.1.10 | 51002             |
+| WhatsApp      | 192.168.1.10 | 51003             |
+| IntelliJ IDEA | 192.168.1.10 | 51004             |
+
+以上 Port Number 为示例。
+
+当数据到达：
+
+```
+192.168.1.10:51002
+```
+
+Transport Layer 就可以利用这些信息找到 Spotify 对应的 Socket。
+
+当然，后面我们会看到，TCP 的识别机制更加复杂。
+
+------
+
+**4.2 Port Number 储存在哪里？**
+
+还记得之前学习的 Encapsulation 吗？
+
+当 Application Layer 将 Message 交给 Transport Layer 时，Transport Layer 会添加自己的 Header。
+
+书中的 **Figure 3.3** 展示了以下结构。
+
+![CleanShot 2026-12-23 at 10.21.44 AM](./assets/CleanShot%202026-12-23%20at%2010.21.44%20AM.png)
+
+| 前 16 bits          | 后 16 bits              |
+| ------------------- | ----------------------- |
+| Source Port Number  | Destination Port Number |
+| Other Header Fields | Other Header Fields     |
+| Application Data    | Application Data        |
+
+其中最重要的两个 Fields 是：
+
+- **Source Port Number**：发送方使用的 Port。
+- **Destination Port Number**：接收方使用的 Port。
+
+而 IP address 则储存在 Network Layer 的 IP Header 中。
+
+```mermaid
+
+flowchart TD
+    subgraph IP Datagram
+        A["IP Header<br/>Source IP<br/>Destination IP"]
+
+        subgraph Transport Layer Segment
+            B["TCP / UDP Header<br/>Source Port<br/>Destination Port"]
+            C[Application Data]
+        end
+    end
+
+```
+
+因此，Transport Layer 在进行 Demultiplexing 时，可以同时利用不同 Layer 提供的信息。
+
+| Information             | 所在位置         |
+| ----------------------- | ---------------- |
+| Source IP address       | IP Header        |
+| Destination IP address  | IP Header        |
+| Source Port Number      | TCP / UDP Header |
+| Destination Port Number | TCP / UDP Header |
+
+------
+
+**4.3 为什么 Port Number 最大是 65535？**
+
+因为 Port Number 使用 **16 bits** 来表示。
+
+每一个 bit 有两种可能性：
+
+```
+0 或 1
+```
+
+所以总共有：
+
+\[ 2^{16}=65,536 \]
+
+由于从 0 开始编号，因此范围为：
+
+\[ 0 \sim 65535 \]
+
+Port Number 通常分成以下三个范围。
+
+| Range       | Name                    | 用途                            |
+| ----------- | ----------------------- | ------------------------------- |
+| 0–1023      | Well-Known Ports        | 常见的 Application Protocols    |
+| 1024–49151  | Registered Ports        | 注册的 Services 和 Applications |
+| 49152–65535 | Dynamic / Private Ports | 常用于临时分配                  |
+
+常见的 Port Number：
+
+| Protocol / Service          | Default Port |
+| --------------------------- | ------------ |
+| FTP Control                 | 21           |
+| SSH                         | 22           |
+| SMTP                        | 25           |
+| DNS                         | 53           |
+| HTTP                        | 80           |
+| HTTPS                       | 443          |
+| MySQL                       | 3306         |
+| Spring Boot Embedded Tomcat | 8080         |
+
+Port 0 有特殊用途，通常不会作为普通 Service 的固定 Port 使用。
+
+------
+
+**4.4 谁负责分配 Port Number？**
+
+这里需要区分 Client 和 Server。
+
+*Server Side*
+
+Server 通常需要使用一个事先确定的 Port Number。
+
+因为 Client 必须知道应该连接哪里。
+
+例如你之前学习 Spring Boot 时：
+
+```
+server.port=8080
+```
+
+然后通过 Browser 访问：
+
+```
+http://localhost:8080/users
+```
+
+这里的 `8080` 就是 Server 使用的 Port Number。
+
+在底层，Tomcat 会要求 Operating System 将它的 Listening Socket 绑定到指定的 Port。
+
+这个操作称为 **bind()**。
+
+例如 Chapter 2 的 Python 代码：
+
+```
+serverSocket.bind(('', 12000))
+```
+
+意思就是将这个 Socket 绑定到本地的 Port `12000`。
+
+*Client Side*
+
+Client 通常不需要自己指定 Port Number。
+
+例如：
+
+```
+Socket socket = new Socket("example.com", 80);
+```
+
+你只指定了：
+
+- Server 的 Hostname。
+- Server 的 Port Number。
+
+你并没有指定自己的 Port Number。
+
+Operating System 会自动选择一个可用的 Local Port。
+
+例如：
+
+```
+192.168.1.10:52341
+```
+
+这种临时分配的 Port 又称为 **Ephemeral Port**。
+
+实际自动分配的范围由 Operating System 决定。
+
+|           | Client             | Server                         |
+| --------- | ------------------ | ------------------------------ |
+| Port 分配 | 通常由 OS 自动分配 | 通常由 Developer 指定          |
+| Port 特性 | 临时               | 相对固定                       |
+| 示例      | 52341              | 80、443、8080                  |
+| 原因      | 方便建立新的通信   | 让 Client 知道如何找到 Service |
+
+------
+
+### 3.2.5 Connectionless Multiplexing and Demultiplexing with UDP
+
+现在我们终于可以进入 UDP 的实际工作机制。
+
+**5.1 回顾 UDP**
+
+UDP 的全名是：
+
+**User Datagram Protocol**
+
+它是一个 Connectionless Transport Protocol。
+
+在发送数据之前，不需要建立 Connection。
+
+假设有两个 Hosts：
+
+|            | Host A       | Host B       |
+| ---------- | ------------ | ------------ |
+| IP address | 192.168.1.10 | 192.168.1.20 |
+| UDP Port   | 19157        | 46428        |
+
+这里使用书中 Figure 3.4 的 Port Number。
+
+![CleanShot 2026-12-23 at 11.05.57 AM](./assets/CleanShot%202026-12-23%20at%2011.05.57%20AM.png)
+
+Host A 想要发送一条 Message 给 Host B。
+
+```
+Hello
+```
+
+*Step 1：Application 将数据交给 Socket*
+
+```
+clientSocket.sendto(
+    b"Hello",
+    ("192.168.1.20", 46428)
+)
+```
+
+Application 告诉 UDP：
+
+- 我要发送什么数据。
+- 我要发送给哪个 IP address。
+- 我要发送给哪个 Port。
+
+*Step 2：UDP 添加 Header*
+
+UDP 会构建一个 UDP Segment。
+
+| Field            | Value |
+| ---------------- | ----- |
+| Source Port      | 19157 |
+| Destination Port | 46428 |
+| Length           | ...   |
+| Checksum         | ...   |
+| Data             | Hello |
+
+这个过程属于 Multiplexing 的一部分。
+
+*Step 3：IP 添加自己的 Header*
+
+| Field          | Value        |
+| -------------- | ------------ |
+| Source IP      | 192.168.1.10 |
+| Destination IP | 192.168.1.20 |
+| Protocol       | UDP          |
+| Payload        | UDP Segment  |
+
+随后数据经过 Network 发送到 Host B。
+
+*Step 4：Host B 执行 Demultiplexing*
+
+Host B 收到 IP Datagram。
+
+Network Layer 发现里面使用的是 UDP，于是将 UDP Segment 交给 UDP。
+
+UDP 检查 Destination Port：
+
+```
+46428
+```
+
+然后找到对应的 UDP Socket，将数据放入该 Socket 的 Receive Buffer，等待 Application 读取。
+
+```mermaid
+
+flowchart TD
+    subgraph Host A
+        A[Application] --> B[UDP Socket 19157]
+        B --> C["UDP Segment<br/>Src Port: 19157<br/>Dst Port: 46428"]
+        C --> D[IP]
+    end
+
+    D --> E[Internet]
+
+    subgraph Host B
+        E --> F[IP]
+        F --> G[UDP Demultiplexing]
+        G -->|Destination Port 46428| H[UDP Socket 46428]
+        H --> I[Application]
+    end
+
+```
+
+------
+
+### 3.2.6 如果有 Destination Port，为什么还需要 Source Port？
+
+这是书中特别提出的一个问题。
+
+既然 Host B 只需要查看 Destination Port，就可以找到正确的 UDP Socket。
+
+那么为什么还需要 Source Port？
+
+答案很简单。
+
+**Host B 需要知道如何回复 Host A。**
+
+假设你收到一封信，信里面写着：
+
+> Hello，收到后请回复我。
+
+但是信封上没有寄件人的地址。
+
+你应该回复到哪里？
+
+Source Port 和 Source IP address 共同提供了 Return Address。
+
+**6.1 Figure 3.4 — Port Number 的交换**
+
+当 A 发送数据给 B：
+
+| Field            | Value |
+| ---------------- | ----- |
+| Source IP        | A     |
+| Source Port      | 19157 |
+| Destination IP   | B     |
+| Destination Port | 46428 |
+
+当 B 使用同一个 Socket 回复 A：
+
+| Field            | Value |
+| ---------------- | ----- |
+| Source IP        | B     |
+| Source Port      | 46428 |
+| Destination IP   | A     |
+| Destination Port | 19157 |
+
+```mermaid
+
+sequenceDiagram
+    participant A as Host A - Port 19157
+    participant B as Host B - Port 46428
+
+    A->>B: Hello (Src 19157, Dst 46428)
+    B->>A: Hi (Src 46428, Dst 19157)
+
+```
+
+这就是为什么在 Chapter 2 的 UDP Server Programming 中，我们会写：
+
+```
+message, clientAddress = serverSocket.recvfrom(2048)
+```
+
+`clientAddress` 里面包含了 Client 的：
+
+```
+("192.168.1.10", 19157)
+```
+
+然后 Server 可以直接使用：
+
+```
+serverSocket.sendto(
+    modifiedMessage,
+    clientAddress
+)
+```
+
+现在你应该能够理解，`clientAddress` 是从哪里来的了。
+
+- IP address 来自 IP Header。
+- Port Number 来自 UDP Header。
+
+Operating System 将这些信息提取出来，再通过 Socket API 提供给 Application。
+
+之前看起来很神奇的代码，实际上就是这些底层机制在工作。
+
+------
+
+### 3.2.7 UDP Socket 如何被识别？—— 2-Tuple
+
+这是本节第一个非常重要的知识点。
+
+书中介绍的普通、未连接的 UDP Socket，可以通过 **2-Tuple** 来识别。
+
+\[ (\text{Destination IP},\ \text{Destination Port}) \]
+
+Tuple 可以理解为一组有顺序的值。
+
+2-Tuple 就代表使用两个值组成一个识别组合。
+
+**7.1 假设有三个 Clients**
+
+现在有三个不同的 Clients，同时发送 UDP Messages 给同一个 Server。
+
+| Client | Source IP | Source Port | Destination IP | Destination Port |
+| ------ | --------- | ----------- | -------------- | ---------------- |
+| A      | 10.0.0.1  | 5001        | 10.0.0.100     | 12000            |
+| B      | 10.0.0.2  | 6001        | 10.0.0.100     | 12000            |
+| C      | 10.0.0.3  | 7001        | 10.0.0.100     | 12000            |
+
+虽然它们的 Source IP 和 Source Port 都不同。
+
+但是它们的 Destination 相同：
+
+```
+(10.0.0.100, 12000)
+```
+
+因此，这三个 UDP Segments 都会被交给 **同一个 UDP Socket**。
+
+```mermaid
+
+flowchart TD
+    A["Client A<br/>10.0.0.1:5001"]
+    B["Client B<br/>10.0.0.2:6001"]
+    C["Client C<br/>10.0.0.3:7001"]
+
+    subgraph Server
+        D[UDP Demultiplexing]
+        E["UDP Socket<br/>10.0.0.100:12000"]
+        F[Server Process]
+
+        D --> E
+        E --> F
+    end
+
+    A --> D
+    B --> D
+    C --> D
+
+```
+
+这也解释了为什么 Chapter 2 的 UDP Server 只需要创建一个 Socket，就可以服务多个 Clients。
+
+```
+serverSocket = socket(AF_INET, SOCK_DGRAM)
+
+serverSocket.bind(('', 12000))
+
+while True:
+
+    message, clientAddress = serverSocket.recvfrom(2048)
+
+    modifiedMessage = message.upper()
+
+    serverSocket.sendto(
+        modifiedMessage,
+        clientAddress
+    )
+```
+
+整个过程中：
+
+- 没有 `listen()`。
+- 没有 `accept()`。
+- 没有为每个 Client 创建新的 Socket。
+
+所有 Clients 都可以通过同一个 UDP Socket 与 Server 通信。
+
+*那么 Server 如何区分不同的 Client？*
+
+通过每次 `recvfrom()` 返回的 `clientAddress`。
+
+例如：
+
+| 收到的数据   | clientAddress    |
+| ------------ | ---------------- |
+| Hello        | (10.0.0.1, 5001) |
+| Good Morning | (10.0.0.2, 6001) |
+| How are you? | (10.0.0.3, 7001) |
+
+UDP 仍然保留每个 Datagram 的来源信息。
+
+只是普通 UDP Demultiplexing 不需要使用这些来源信息来区分目标 Socket。
+
+> 补充：实际 Operating System 还支持 Connected UDP Socket、Port Reuse 等机制，这些情况下 Socket Matching 可能涉及更多条件。本节先掌握教材的基本模型。
+
+------
+
+### 3.2.8 Connection-Oriented Multiplexing and Demultiplexing with TCP
+
+接下来进入 TCP。
+
+TCP 的情况比 UDP 更有意思。
+
+**8.1 UDP 的机制用在 TCP 上会遇到什么问题？**
+
+假设你开发了一个 Spring Boot Website。
+
+```
+server.port=8080
+```
+
+现在有三个 Users 同时访问你的 Website。
+
+```mermaid
+
+flowchart TD
+    A[User A] --> D[Server Port 8080]
+    B[User B] --> D
+    C[User C] --> D
+
+```
+
+这三个 Users 都使用相同的：
+
+- Destination IP address。
+- Destination Port Number。
+
+如果 TCP 也只使用 UDP 的 2-Tuple，那么所有数据都会进入同一个 Socket。
+
+但是 TCP 是 Connection-Oriented Protocol。
+
+每一条 TCP Connection 都需要独立维护自己的状态，例如：
+
+- Sequence Numbers
+- Acknowledgment Numbers
+- Send Buffer
+- Receive Buffer
+- Retransmission State
+- Flow Control State
+- Congestion Control State
+
+假设 User A 的数据丢失了，TCP 需要重新发送 User A 的数据。
+
+这不应该影响到 User B 的 Sequence Number。
+
+因此，TCP 必须能够区分每一条独立的 Connection。
+
+这就需要更多的识别信息。
+
+------
+
+### 3.2.9 TCP Socket 如何被识别？—— 4-Tuple
+
+对于已经建立的 TCP Connection，TCP 使用 **4-Tuple** 来识别对应的 Connection Socket。
+
+\[ \begin{aligned} (&\text{Source IP Address},\\ &\text{Source Port Number},\\ &\text{Destination IP Address},\\ &\text{Destination Port Number}) \end{aligned} \]
+
+与普通 UDP 相比，TCP 还需要考虑 Source IP 和 Source Port。
+
+| Information      | UDP     | TCP Established Connection |
+| ---------------- | ------- | -------------------------- |
+| Source IP        | ❌       | ✅                          |
+| Source Port      | ❌       | ✅                          |
+| Destination IP   | ✅       | ✅                          |
+| Destination Port | ✅       | ✅                          |
+| Identification   | 2-Tuple | 4-Tuple                    |
+
+这里的 ❌ 表示在教材的普通 UDP Socket Matching 模型中，无需使用该信息。UDP Segment 依然包含 Source Port。
+
+------
+
+**9.1 书中的 Figure 3.5**
+
+![CleanShot 2026-12-23 at 12.54.05 PM](./assets/CleanShot%202026-12-23%20at%2012.54.05%20PM.png)
+
+假设我们有三个 Hosts：
+
+- Host A
+- Host B（Web Server）
+- Host C
+
+Host A 向 Host B 建立一条 TCP Connection。
+
+Host C 向 Host B 建立两条 TCP Connections。
+
+三个 Connections 都访问同一个 Web Server 的 Port `80`。
+
+| Connection   | Source IP | Source Port | Destination IP | Destination Port |
+| ------------ | --------- | ----------- | -------------- | ---------------- |
+| Connection 1 | A         | 26145       | B              | 80               |
+| Connection 2 | C         | 26145       | B              | 80               |
+| Connection 3 | C         | 7532        | B              | 80               |
+
+```mermaid
+
+flowchart TD
+    subgraph Host A
+        A[Socket 26145]
+    end
+
+    subgraph Host C
+        B[Socket 26145]
+        C[Socket 7532]
+    end
+
+    subgraph Host B - Web Server
+        D[TCP Demultiplexing]
+
+        D --> E["Socket 1<br/>A:26145 - B:80"]
+        D --> F["Socket 2<br/>C:26145 - B:80"]
+        D --> G["Socket 3<br/>C:7532 - B:80"]
+
+        E --> H[Web Server Process]
+        F --> H
+        G --> H
+    end
+
+    A --> D
+    B --> D
+    C --> D
+
+```
+
+这里有两个非常值得注意的地方。
+
+*问题一：为什么 Host A 和 Host C 可以使用相同的 Source Port？*
+
+观察：
+
+```
+(A, 26145, B, 80)
+(C, 26145, B, 80)
+```
+
+虽然 Source Port 相同，但是 Source IP 不同。
+
+因此，TCP 可以区分它们。
+
+而且每台 Host 都独立管理自己的 Port Numbers，不需要与其他 Hosts 协商。
+
+*问题二：为什么 Host C 可以向同一个 Server 建立两条 Connections？*
+
+观察：
+
+```
+(C, 26145, B, 80)
+(C,  7532, B, 80)
+```
+
+虽然 Source IP 和 Destination 都相同，但是 Source Port 不同。
+
+因此，TCP 仍然能够区分它们。
+
+**只要 4-Tuple 中至少有一个值不同，就可以识别为不同的 TCP Connections。**
+
+------
+
+### 3.2.10 为什么 TCP Server 可以只使用一个 Port 服务成千上万个 Clients？
+
+这是这一节最有实际价值的知识之一。
+
+你可能曾经有过这样的疑问：
+
+> 我的 Spring Boot Application 只使用 Port 8080，为什么可以同时让几千个人访问？
+
+或者：
+
+> 一个 Port 不是只能被一个 Application 使用吗？
+
+要理解这个问题，我们需要重新回顾 Chapter 2.6.2 的 TCP Socket Programming。
+
+**10.1 TCP Server 有两种不同角色的 Socket**
+
+| Socket                              | Responsibility           |
+| ----------------------------------- | ------------------------ |
+| Listening Socket / Welcoming Socket | 等待新的 Connection      |
+| Connection Socket                   | 与特定的 Client 交换数据 |
+
+观察 Chapter 2 的 Python TCP Server：
+
+```
+serverSocket = socket(AF_INET, SOCK_STREAM)
+
+serverSocket.bind(('', 12000))
+
+serverSocket.listen(1)
+
+while True:
+
+    connectionSocket, addr = serverSocket.accept()
+
+    sentence = connectionSocket.recv(1024)
+
+    capitalizedSentence = sentence.upper()
+
+    connectionSocket.send(capitalizedSentence)
+
+    connectionSocket.close()
+```
+
+这里出现了两个不同的 Socket：
+
+```
+serverSocket
+```
+
+以及：
+
+```
+connectionSocket
+```
+
+它们有着完全不同的职责。
+
+------
+
+**10.2 Step 1：创建 Listening Socket**
+
+```
+serverSocket.bind(('', 12000))
+
+serverSocket.listen(1)
+```
+
+Server 告诉 Operating System：
+
+> 我准备在 Port 12000 接收新的 TCP Connections。
+
+此时只有一个 Listening Socket。
+
+```mermaid
+
+flowchart TD
+    A[TCP Server Process] --> B["Listening Socket<br/>Port 12000"]
+    B --> C[Waiting for Connections]
+
+```
+
+**10.3 Step 2：Client A 建立 Connection**
+
+Client A 发送 TCP Connection Request。
+
+TCP 完成建立 Connection 所需的 Handshake 后，Operating System 可以将新的 Connection Socket 提供给 Application。
+
+```
+connectionSocket, addr = serverSocket.accept()
+```
+
+现在 Server 拥有两个 Sockets。
+
+```mermaid
+
+flowchart TD
+    A[Server Process]
+
+    A --> B["Listening Socket<br/>Port 12000"]
+    A --> C["Connection Socket A<br/>Port 12000"]
+
+    B --> D[Wait for New Connections]
+    C <--> E[Client A]
+
+```
+
+注意，原来的 Listening Socket 仍然存在。
+
+**10.4 Step 3：更多 Clients 建立 Connection**
+
+如果 Server 使用能够并发处理 Connections 的实现，每接受一条新的 Connection，就会得到一个新的 Connection Socket。
+
+```mermaid
+
+flowchart TD
+    A[Server Process]
+
+    A --> B["Listening Socket<br/>Port 12000"]
+    A --> C["Connection Socket A<br/>Port 12000"]
+    A --> D["Connection Socket B<br/>Port 12000"]
+    A --> E["Connection Socket C<br/>Port 12000"]
+
+    B --> F[New Connections]
+    C <--> G[Client A]
+    D <--> H[Client B]
+    E <--> I[Client C]
+
+```
+
+虽然它们都使用相同的 Server Port `12000`，但是每个 Connection Socket 都有不同的 4-Tuple。
+
+| Socket              | Local Port | Remote IP | Remote Port |
+| ------------------- | ---------- | --------- | ----------- |
+| Listening Socket    | 12000      | 未指定    | 未指定      |
+| Connection Socket A | 12000      | 10.0.0.1  | 5001        |
+| Connection Socket B | 12000      | 10.0.0.2  | 6001        |
+| Connection Socket C | 12000      | 10.0.0.3  | 7001        |
+
+这就是一个 Server Port 可以同时支持大量 TCP Connections 的原因。
+
+上面的 Python 示例本身是依次处理 Client 的。要同时处理多个 Clients，还需要使用 Thread、Event Loop 或其他并发机制。
+
+------
+
+**10.5 Operating System 如何判断应该交给哪个 Socket？**
+
+当一个 TCP Segment 到达 Server 时，可以使用以下简化流程理解。
+
+```mermaid
+
+flowchart TD
+    A[Incoming TCP Segment] --> B[Extract 4-Tuple]
+
+    B --> C{Existing Connection?}
+
+    C -->|Yes| D[Matching Connection Socket]
+    D --> E[Process TCP Data]
+
+    C -->|No| F{Valid New Connection Request?}
+
+    F -->|Yes| G{Matching Listening Socket?}
+
+    G -->|Yes| H[Establish TCP Connection]
+    H --> I[New Connection Socket]
+
+    F -->|No| J[Handle Unmatched Segment]
+    G -->|No| J
+
+```
+
+这些 Socket Matching 工作通常由 Operating System 的 TCP implementation 完成。
+
+作为 Application Developer，你不需要自己编写代码来检查每一个 TCP Segment 的 4-Tuple。
+
+------
+
+### 3.2.11 Web Servers and TCP
+
+这是 Section 3.2 最后的部分，也是与你学习 Java Backend Development 非常相关的部分。
+
+**11.1 一个 Connection 就需要一个 Process 吗？**
+
+书中的 Figure 3.5 展示了一种 Server Architecture。
+
+每当一个 Client 建立 Connection，Server 就创建一个新的 Process 来处理它。
+
+```mermaid
+
+flowchart TD
+    A[Web Server]
+
+    A --> B[Process 1]
+    A --> C[Process 2]
+    A --> D[Process 3]
+
+    B --> E[Connection Socket 1]
+    C --> F[Connection Socket 2]
+    D --> G[Connection Socket 3]
+
+    E <--> H[Client A]
+    F <--> I[Client B]
+    G <--> J[Client C]
+
+```
+
+这种方式称为 **Process-per-Connection**。
+
+但是创建和维护大量 Processes 会消耗较多 System Resources。
+
+所以 Server 也可以使用一个 Process 管理多个 Threads 和 Sockets。
+
+```mermaid
+
+flowchart TD
+    subgraph Web Server Process
+        A[Main Thread]
+
+        A --> B[Worker Thread 1]
+        A --> C[Worker Thread 2]
+        A --> D[Worker Thread 3]
+
+        B --> E[Connection Socket 1]
+        C --> F[Connection Socket 2]
+        D --> G[Connection Socket 3]
+    end
+
+    E <--> H[Client A]
+    F <--> I[Client B]
+    G <--> J[Client C]
+
+```
+
+这是一种 Thread-per-Connection 模型。
+
+实际的现代 Server 也经常使用：
+
+- Thread Pool
+- Non-blocking I/O
+- Event Loop
+- Virtual Threads
+
+因此，你需要记住：
+
+**Process、Thread 和 Socket 之间没有必然的一对一关系。**
+
+一个 Process 可以管理多个 Sockets，一个 Thread 也可以通过 Non-blocking I/O 管理多个 Connections。
+
+------
+
+**11.2 与 Spring Boot 和 Tomcat 的关系**
+
+还记得你之前学习的 Spring Boot 吗？
+
+```
+@RestController
+public class UserController {
+
+    @GetMapping("/users")
+    public String getUsers() {
+        return "Hello";
+    }
+}
+```
+
+当 Client 访问：
+
+```
+http://localhost:8080/users
+```
+
+你只需要编写 Controller。
+
+但是在底层，发生了很多事情。
+
+```mermaid
+
+flowchart TD
+    A[Browser] --> B[IP Datagram]
+
+    subgraph Operating System
+        B --> C[Network Layer]
+        C --> D[TCP Demultiplexing]
+        D --> E[Connection Socket]
+    end
+
+    subgraph Java Application
+        E --> F[Embedded Tomcat]
+        F --> G[Parse HTTP Request]
+        G --> H[DispatcherServlet]
+        H --> I[UserController]
+        I --> J["getUsers()"]
+    end
+
+```
+
+这里有三个层次的识别机制：
+
+| Information               | 谁负责处理      | 解决什么问题               |
+| ------------------------- | --------------- | -------------------------- |
+| IP address                | Network Layer   | 哪一台 Host？              |
+| Port Number / TCP 4-Tuple | Transport Layer | 哪一个 Socket？            |
+| HTTP Method + URL Path    | Spring MVC      | 哪一个 Controller Method？ |
+
+例如：
+
+```
+http://192.168.1.20:8080/users
+```
+
+| 部分           | 用途                            |
+| -------------- | ------------------------------- |
+| `http`         | Application Protocol            |
+| `192.168.1.20` | 找到目标 Host                   |
+| `8080`         | 找到对应的 Server Service       |
+| `/users`       | 找到对应的 Application Resource |
+
+这也解释了你之前提到的一个感受，为什么刚开始学习 Programming 时，很多东西看起来像一个 Black Box。
+
+因为当你编写 Spring Boot Application 时：
+
+- Spring MVC 帮你处理 Request Mapping。
+- Tomcat 帮你处理 HTTP 和 Socket I/O。
+- Operating System 帮你处理 TCP、Multiplexing 和 Demultiplexing。
+- Network Layer 帮你处理 IP Datagram Delivery。
+
+你现在正在逐层理解这些 Framework 和 Operating System 背后究竟做了什么。
+
+------
+
+### 3.2.12 Persistent HTTP 和 Non-Persistent HTTP 的关系
+
+书中最后还特别回顾了 Chapter 2 的 HTTP。
+
+**12.1 Non-Persistent HTTP**
+
+每一次 HTTP Request / Response 都使用一条新的 TCP Connection。
+
+```mermaid
+
+sequenceDiagram
+    participant C as Client
+    participant S as Server
+
+    C->>S: Establish TCP Connection 1
+    C->>S: GET index.html
+    S->>C: HTML
+    Note over C,S: Close Connection 1
+
+    C->>S: Establish TCP Connection 2
+    C->>S: GET style.css
+    S->>C: CSS
+    Note over C,S: Close Connection 2
+
+    C->>S: Establish TCP Connection 3
+    C->>S: GET image.png
+    S->>C: Image
+    Note over C,S: Close Connection 3
+
+```
+
+这意味着 Server 需要频繁地：
+
+- 建立 TCP Connection。
+- 创建 Connection Socket。
+- 维护 TCP Connection State。
+- 关闭 Connection Socket。
+
+这些操作都会产生额外的 Overhead。
+
+------
+
+**12.2 Persistent HTTP**
+
+多个 HTTP Requests 可以共享同一条 TCP Connection。
+
+```mermaid
+
+sequenceDiagram
+    participant C as Client
+    participant S as Server
+
+    C->>S: Establish TCP Connection
+
+    C->>S: GET index.html
+    S->>C: HTML
+
+    C->>S: GET style.css
+    S->>C: CSS
+
+    C->>S: GET image.png
+    S->>C: Image
+
+    Note over C,S: Close Connection
+
+```
+
+整个过程中可以重复使用同一个 Connection Socket。
+
+|                                    | Non-Persistent HTTP | Persistent HTTP |
+| ---------------------------------- | ------------------- | --------------- |
+| HTTP Requests                      | 3                   | 3               |
+| TCP Connections（此例）            | 3                   | 1               |
+| Server Connection Sockets 创建次数 | 3                   | 1               |
+| Handshake 次数                     | 3                   | 1               |
+| Connection Management Overhead     | 较高                | 较低            |
+
+现在你也能够从 Transport Layer 的角度理解，为什么 Persistent HTTP 可以提高 Performance。
+
+------
+
+### 3.2.13 UDP vs TCP Demultiplexing 总结
+
+这是整个 Section 3.2 最重要的比较。
+
+| Feature                       | UDP                   | TCP                               |
+| ----------------------------- | --------------------- | --------------------------------- |
+| Communication Type            | Connectionless        | Connection-Oriented               |
+| Socket Identification         | 2-Tuple               | 4-Tuple（Established Connection） |
+| Destination IP                | ✅                     | ✅                                 |
+| Destination Port              | ✅                     | ✅                                 |
+| Source IP 用于区分 Socket     | ❌                     | ✅                                 |
+| Source Port 用于区分 Socket   | ❌                     | ✅                                 |
+| Connection Establishment      | 不需要                | 需要                              |
+| Listening Socket              | 不需要                | Server 需要                       |
+| `accept()`                    | 不需要                | Server 通常使用                   |
+| 多个 Clients 访问相同 Service | 可以共享同一个 Socket | 每条 Connection 有自己的 Socket   |
+| Connection State              | 无                    | 有                                |
+
+*直观比较*
+
+```mermaid
+
+flowchart TD
+    subgraph UDP
+        A[Client A] --> D[UDP Socket]
+        B[Client B] --> D
+        C[Client C] --> D
+        D --> E[Server Process]
+    end
+
+    subgraph TCP
+        F[Client A] --> I[Connection Socket A]
+        G[Client B] --> J[Connection Socket B]
+        H[Client C] --> K[Connection Socket C]
+
+        I --> L[Server Process]
+        J --> L
+        K --> L
+    end
+
+```
+
+> **TCP Server 通常需要为每一条 Connection 创建一个独立的 Connection Socket，而 UDP Server 可以使用同一个 Socket 与多个 Clients 通信。**
+>
+> 记住，Socket 的数量取决于 Application 的设计和通信需求
+
+------
+
+### 3.2.14 检查你是否真正理解
+
+**Question 1**
+
+假设一个 UDP Server 运行在 Port `12000`。
+
+现在有 100 个不同的 Clients 向它发送数据。
+
+Server 最少需要多少个 UDP Sockets？
+
+**Answer：1 个。**
+
+因为这些 UDP Datagrams 拥有相同的 Destination IP 和 Destination Port，可以被交给同一个 UDP Socket。
+
+------
+
+**Question 2**
+
+假设一个 TCP Server 运行在 Port `8080`。
+
+现在有 100 个 Clients，每个 Client 都与 Server 建立了一条 TCP Connection，并且这些 Connections 全部保持开启。
+
+Server 总共有多少个 Sockets？
+
+**Answer：101 个。**
+
+在标准的单一 Listening Socket 模型下：
+
+- 1 个 Listening Socket。
+- 100 个 Connection Sockets。
+
+而且它们全部都可以使用相同的 Local Port `8080`。
+
+------
+
+**Question 3**
+
+以下两条 TCP Connections 是否会发生冲突？
+
+```
+(192.168.1.10, 5000, 192.168.1.100, 80)
+
+(192.168.1.20, 5000, 192.168.1.100, 80)
+```
+
+**Answer：不会。**
+
+因为 Source IP address 不同，所以 4-Tuple 不同。
+
+------
+
+**Question 4**
+
+假设你的 Spring Boot Application 已经运行在 TCP Port `8080`，你还能在同一台电脑上运行一个使用 UDP Port `8080` 的 Application 吗？
+
+**Answer：可以。**
+
+因为 TCP 和 UDP 拥有独立的 Port Number 空间。
+
+Network Layer 可以根据 IP Header 中的 Protocol 信息，将收到的数据交给 TCP 或 UDP，再由各自的 Transport Protocol 执行 Demultiplexing。
+
+------
+
+### 3.2.15 整个 Section 3.2 的知识结构
+
+```mermaid
+
+flowchart TD
+    A[Transport Layer] --> B[Process-to-Process Communication]
+
+    B --> C[Multiplexing]
+    B --> D[Demultiplexing]
+
+    C --> E[Collect Data from Sockets]
+    E --> F[Add Transport Header]
+    F --> G[Pass Segments to Network Layer]
+
+    D --> H[Identify Destination Socket]
+
+    H --> I[UDP]
+    H --> J[TCP]
+
+    I --> K[2-Tuple]
+    K --> L["Destination IP<br/>Destination Port"]
+
+    J --> M[4-Tuple]
+    M --> N["Source IP<br/>Source Port<br/>Destination IP<br/>Destination Port"]
+
+    L --> O[Shared UDP Socket]
+    N --> P[Individual Connection Sockets]
+
+```
+
+### 3.2.16 最后总结
+
+如果你只记住这一节的五个核心概念，那么应该是：
+
+1. **Multiplexing**：Sender 的 Transport Layer 从不同的 Sockets 收集数据，添加 Header，交给 Network Layer。
+2. **Demultiplexing**：Receiver 的 Transport Layer 根据 Header 等信息，将数据分发给正确的 Socket。
+3. **Port Number**：一个 16-bit 的数字，用于帮助 Transport Layer 识别通信端点。
+4. **UDP 2-Tuple**：使用 Destination IP 和 Destination Port 来识别普通的 UDP Socket。
+5. **TCP 4-Tuple**：使用 Source IP、Source Port、Destination IP 和 Destination Port 来识别已经建立的 TCP Connection Socket。
+
+回到 Chapter 3 最开始的问题：
+
+> 如果 Network Layer 已经能够将数据发送到另一台 Computer，为什么我们还需要 Transport Layer？
+
+因为一台 Computer 可以同时运行许多 Processes，每个 Process 又可以拥有多个 Sockets。
+
+**Network Layer 负责把数据送到正确的 Host，而 Transport Layer 通过 Multiplexing 和 Demultiplexing，让不同 Processes 能够共享 Network，并让数据抵达正确的 Socket。**
+
+这就是 Transport Layer 最基本的价值。
+
+即使是下一节 **3.3 Connectionless Transport: UDP** 中那个非常简单、没有 Reliable Data Transfer、没有 Congestion Control 的 UDP，也必须提供这项基本服务。
