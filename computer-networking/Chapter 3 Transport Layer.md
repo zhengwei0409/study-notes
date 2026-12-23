@@ -3446,3 +3446,1534 @@ flowchart TD
 这就是 Transport Layer 最基本的价值。
 
 即使是下一节 **3.3 Connectionless Transport: UDP** 中那个非常简单、没有 Reliable Data Transfer、没有 Congestion Control 的 UDP，也必须提供这项基本服务。
+
+## 3.3 Connectionless Transport: UDP
+
+还记得我们上一节 3.2 Multiplexing and Demultiplexing 学了什么吗？
+
+我们已经知道了 Transport Layer 如何利用 Port Number 和 Socket，将数据交给正确的 Process。
+
+现在，我们终于要正式进入 Internet 中两个非常重要的 Transport Layer Protocols。
+
+- **UDP — User Datagram Protocol**
+- **TCP — Transmission Control Protocol**
+
+作者选择先介绍 UDP，因为它非常简单，甚至可以说是一个 Transport Layer Protocol 能够做到的最简单的样子。
+
+这一节主要想回答 5 个问题。
+
+1. 为什么我们需要 UDP？直接使用 IP 不可以吗？
+2. 为什么 UDP 被称为 Connectionless？
+3. 既然 TCP 更可靠，为什么还需要 UDP？
+4. UDP 没有 Congestion Control 会有什么问题？
+5. 使用 UDP 能不能实现 Reliable Data Transfer？
+
+------
+
+**1. 如果让你设计一个最简单的 Transport Layer Protocol**
+
+作者一开始并没有直接介绍 UDP 的定义，而是让我们思考一个设计问题。
+
+> 假设现在让你设计一个功能最少、最简单的 Transport Layer Protocol，你会怎么设计？
+
+我们从第一性原理开始思考。
+
+**1.1 什么都不做可以吗？**
+
+假设现在有两台电脑，Host A 和 Host B。
+
+我们已经有 IP 负责将数据从一台 Host 发送到另一台 Host。
+
+那么 Transport Layer 可不可以什么都不做？
+
+- Sender 直接把 Application 的 Message 交给 Network Layer。
+- Receiver 直接把 Network Layer 收到的 Message 交给 Application。
+
+```mermaid
+
+flowchart TD
+    A["Application Process"] --> B["Transport Layer"]
+    B -->|"什么都不做"| C["Network Layer - IP"]
+    C --> D["Internet"]
+    D --> E["Network Layer - IP"]
+    E --> F["Transport Layer"]
+    F -->|"什么都不做"| G["Application Process"]
+
+```
+
+课本将这种假想的 Protocol 称为 **Vacuous Transport Protocol**。
+
+Vacuous 在这里有「空的、没有实际功能的」意思。
+
+乍看之下，好像没有问题。
+
+但是，如果 Host B 同时运行多个 Application 呢？
+
+```mermaid
+
+flowchart TD
+    A["Incoming IP Datagram"] --> B["Network Layer"]
+    B --> C{"应该交给谁？"}
+    C -.-> D["DNS Application"]
+    C -.-> E["Video Call Application"]
+    C -.-> F["Game Application"]
+
+```
+
+IP 知道数据应该到达哪一台 Host，但是它没有负责根据 Port Number 判断数据应该交给哪一个 Application Process。
+
+这就是我们在 3.1.1 学过的区别。
+
+| Layer           | Communication      |
+| --------------- | ------------------ |
+| Network Layer   | Host-to-Host       |
+| Transport Layer | Process-to-Process |
+
+所以，即使我们想设计一个最简单的 Transport Layer Protocol，它至少也需要提供上一节学过的功能。
+
+- Multiplexing
+- Demultiplexing
+
+这就是 UDP 的设计出发点。
+
+------
+
+**2. UDP 究竟做了什么？**
+
+UDP 定义在 **RFC 768**，发布于 1980 年。
+
+它的设计非常简单。
+
+在 IP 已经提供的服务之上，UDP 主要增加了两个功能。
+
+| 功能                          | 作用                                               |
+| ----------------------------- | -------------------------------------------------- |
+| Multiplexing / Demultiplexing | 让数据能够交给正确的 Socket                        |
+| Error Detection               | 利用 Checksum 检查数据是否可能在传输过程中发生错误 |
+
+除此之外，UDP 几乎没有提供其他额外的传输保障。
+
+所以作者说，当 Application Developer 选择 UDP 时，Application 几乎就是在直接与 IP 沟通。
+
+**2.1 UDP 的发送过程**
+
+假设你的电脑想发送一个 Message。
+
+```
+Hello
+```
+
+Application Layer 将这个 Message 交给 UDP。
+
+UDP 会在 Message 前面加上一个 Header，其中包含 Source Port Number、Destination Port Number 等信息。
+
+然后 UDP 将形成的 Segment 交给 IP。
+
+IP 再将这个 Segment 封装成 IP Datagram。
+
+```mermaid
+
+flowchart TD
+    A["Application Layer"] --> B["Message: Hello"]
+    B --> C["Transport Layer - UDP"]
+    C --> D["UDP Header + Hello"]
+    D --> E["Network Layer - IP"]
+    E --> F["IP Header + UDP Header + Hello"]
+    F --> G["Link Layer"]
+    G --> H["Physical Layer"]
+
+```
+
+这就是之前 Chapter 1 学过的 **Encapsulation**。
+
+| Layer             | Data Unit | 内容                           |
+| ----------------- | --------- | ------------------------------ |
+| Application Layer | Message   | Hello                          |
+| Transport Layer   | Segment   | UDP Header + Hello             |
+| Network Layer     | Datagram  | IP Header + UDP Header + Hello |
+
+**2.2 UDP 的接收过程**
+
+当数据到达 Destination Host 后，就会进行相反的操作，即 Decapsulation。
+
+```mermaid
+
+flowchart TD
+    A["Incoming IP Datagram"] --> B["IP 移除 IP Header"]
+    B --> C["UDP Segment"]
+    C --> D["UDP 检查 Checksum"]
+    D --> E["读取 Destination Port Number"]
+    E --> F["找到对应的 Socket"]
+    F --> G["Application Process 收到 Hello"]
+
+```
+
+这里假设数据通过了 Checksum 检查，并且存在对应的 Socket。
+
+你会发现，整个过程其实就是将之前学过的 Encapsulation 和 Demultiplexing 结合起来。
+
+**2.3 UDP 保证数据一定会到达吗？**
+
+不保证。
+
+因为 IP 提供的是 **Best-Effort Delivery Service**，而 UDP 并没有在这个基础上增加 Reliable Data Transfer。
+
+这意味着以下情况都有可能发生。
+
+| 情况                  | 发送  | 接收    |
+| --------------------- | ----- | ------- |
+| Normal Delivery       | A B C | A B C   |
+| Packet Loss           | A B C | A C     |
+| Out-of-Order Delivery | A B C | B A C   |
+| Duplicate Delivery    | A B C | A B B C |
+
+UDP 本身不会自动帮你解决这些问题。
+
+即使 UDP 具有 Checksum，也只是能够检测许多数据错误。检测到损坏的 Segment 时，通常会将它丢弃，UDP 不会自动要求 Sender 重新发送。
+
+**Error Detection 和 Reliable Data Transfer 是两个不同的概念。**
+
+------
+
+**3. 为什么 UDP 被称为 Connectionless？**
+
+Connectionless 是这一节标题中非常重要的一个词。
+
+要理解它，我们先看看 TCP。
+
+**3.1 TCP — Connection-Oriented**
+
+假设 Client 想发送一个 Message 给 Server。
+
+在一般的 TCP 通信过程中，双方需要先进行 Three-Way Handshake，建立 Connection，然后才开始传输 Application Data。
+
+```mermaid
+
+sequenceDiagram
+    participant C as Client
+    participant S as Server
+
+    C->>S: SYN
+    S->>C: SYN + ACK
+    C->>S: ACK
+
+    Note over C,S: Connection Established
+
+    C->>S: Application Data
+    S->>C: ACK
+
+```
+
+现在不需要深入理解 SYN 和 ACK，之后的 3.5 会详细解释。
+
+你只需要知道，TCP 在正式传输数据之前，双方需要先建立 Connection。
+
+**3.2 UDP — Connectionless**
+
+UDP 就简单很多了。
+
+```mermaid
+
+sequenceDiagram
+    participant C as Client
+    participant S as Server
+
+    C->>S: Application Data
+    C->>S: Application Data
+    C->>S: Application Data
+
+```
+
+没有 Three-Way Handshake。
+
+没有预先建立 Connection。
+
+只要知道 Destination IP Address 和 Destination Port Number，就可以直接发送数据。
+
+这就是为什么 UDP 被称为 **Connectionless**。
+
+生活中可以这样理解。
+
+| TCP                | UDP                |
+| ------------------ | ------------------ |
+| 打电话             | 寄明信片           |
+| 先拨打电话         | 写好收件地址       |
+| 等待对方接听       | 直接寄出去         |
+| 建立通话后开始交流 | 不需要事先联系对方 |
+
+当然，这个比喻主要用来理解 Connection Establishment。
+
+**3.3 Connectionless 是不是代表 Server 不需要 Socket？**
+
+不是。
+
+还记得你在 2.6.1 Socket Programming with UDP 学过的 Python 代码吗？
+
+**UDP Server**
+
+```
+serverSocket = socket(AF_INET, SOCK_DGRAM)
+
+serverSocket.bind(('', 12000))
+
+while True:
+    message, clientAddress = serverSocket.recvfrom(2048)
+```
+
+**UDP Client**
+
+```
+clientSocket = socket(AF_INET, SOCK_DGRAM)
+
+clientSocket.sendto(message, (serverName, 12000))
+```
+
+你会发现 UDP Client 不需要先执行：
+
+```
+clientSocket.connect(...)
+```
+
+UDP Server 也不需要执行：
+
+```
+serverSocket.listen(...)
+serverSocket.accept()
+```
+
+就可以进行通信。
+
+而且，同一个 UDP Server Socket 可以接收来自多个 Client 的数据。
+
+```mermaid
+
+flowchart TD
+    A["Client A - Port 50001"] --> D["UDP Socket - Port 12000"]
+    B["Client B - Port 50002"] --> D
+    C["Client C - Port 50003"] --> D
+    D --> E["Server Process"]
+
+```
+
+这也连接到你上一节问的问题。
+
+一个 UDP Application 可以创建多个 Socket，但它不需要为了每一个 Client 都创建一个新的 Connection Socket。
+
+另外，UDP Socket 也可以调用 `connect()` 来指定默认的通信对象，但这不会产生 TCP 那样的 Three-Way Handshake。
+
+------
+
+**4. 现实例子 — DNS 为什么使用 UDP？**
+
+作者接下来使用 DNS 作为例子。
+
+假设你在 Browser 输入：
+
+```
+www.google.com
+```
+
+你的电脑需要知道对应的 IP Address。
+
+假设本地没有 Cache，并且使用传统的 DNS over UDP，那么电脑会向 DNS Server 发送 DNS Query。
+
+**4.1 正常情况**
+
+假设：
+
+- Client IP Address 为 `192.168.1.10`
+- Client Port Number 为 `53000`
+- DNS Server IP Address 为 `8.8.8.8`
+- DNS Server Port Number 为 `53`
+
+```mermaid
+
+sequenceDiagram
+    participant A as DNS Client
+    participant B as Client UDP
+    participant C as DNS Server UDP
+    participant D as DNS Server Application
+
+    A->>B: Query www.google.com
+    B->>C: UDP Segment 53000 → 53
+    C->>D: DNS Query
+    D->>C: DNS Response
+    C->>B: UDP Segment 53 → 53000
+    B->>A: IP Address
+
+```
+
+整个过程不需要先建立 UDP Connection。
+
+Client 直接提问，Server 直接回答。
+
+注意这里的 DNS Response 是 DNS Protocol 定义的 Application Message，并不是 UDP 自动提供的 ACK。
+
+**4.2 如果 DNS Query 丢失了怎么办？**
+
+```mermaid
+
+sequenceDiagram
+    participant C as DNS Client
+    participant S as DNS Server
+
+    C-xS: DNS Query Lost
+
+    Note over C: 等待 Response
+    Note over C: Timeout
+
+    C->>S: Resend DNS Query
+    S->>C: DNS Response
+
+```
+
+如果 DNS Client 等待了一段时间，仍然没有收到 Response，它可以选择：
+
+1. 重新发送 DNS Query。
+2. 尝试向其他 DNS Server 查询。
+3. 告诉调用它的 Application，查询失败。
+
+这里有一个非常重要的细节。
+
+**是谁负责决定重新发送？**
+
+是 DNS Client，也就是 Application Layer。
+
+UDP 本身并不知道 DNS Client 是否收到了想要的答案，也不会主动重新发送。
+
+这体现了 UDP 的一个重要设计特点。
+
+> UDP 将更多通信行为的决定权交给 Application Developer。
+
+------
+
+**5. 既然 TCP 更可靠，为什么还需要 UDP？**
+
+这是整个 Introduction 最核心的问题。
+
+假设你现在是一名 Software Engineer，有两个 Protocol 可以选择。
+
+| Feature                | TCP  | UDP  |
+| ---------------------- | ---- | ---- |
+| Reliable Data Transfer | ✅    | ❌    |
+| In-Order Delivery      | ✅    | ❌    |
+| Retransmission         | ✅    | ❌    |
+| Flow Control           | ✅    | ❌    |
+| Congestion Control     | ✅    | ❌    |
+| Error Detection        | ✅    | ✅    |
+
+从这个表格来看，TCP 好像什么都比较好。
+
+为什么还会有人选择 UDP？
+
+因为每一个额外的功能，都可能带来额外的成本。
+
+课本列出了四个主要原因。
+
+**5.1 Finer Application-Level Control Over What Data Is Sent, and When**
+
+**Application 可以更精细地控制发送什么数据，以及什么时候发送。**
+
+假设你正在开发一个 Real-Time Video Conferencing Application。
+
+Camera 每秒产生 30 个 Frame。
+
+也就是说，大约每 33 ms 就有一个新的 Frame。
+
+假设为了方便理解，每个 Frame 对应一个发送单位。
+
+| 时间   | Camera 产生的数据 |
+| ------ | ----------------- |
+| 0 ms   | Frame 1           |
+| 33 ms  | Frame 2           |
+| 66 ms  | Frame 3           |
+| 99 ms  | Frame 4           |
+| 132 ms | Frame 5           |
+
+现在 Frame 2 在传输过程中丢失了。
+
+*如果使用 TCP*
+
+```mermaid
+
+sequenceDiagram
+    participant S as Sender
+    participant R as Receiver
+
+    S->>R: Frame 1
+    S-xR: Frame 2 Lost
+    S->>R: Frame 3
+    S->>R: Frame 4
+    S->>R: Frame 5
+
+    Note over R: 等待缺失的数据
+
+    S->>R: Retransmit Frame 2
+
+    Note over R: Application 才能依序读取后续数据
+
+```
+
+虽然 Frame 3、4、5 对应的数据可能已经到达 Receiver，但是由于 TCP 提供 In-Order Byte Stream，Application 必须等待前面缺失的 Bytes 被补回来，才能读取后面的 Bytes。
+
+这就是 **Head-of-Line Blocking** 的一个例子。
+
+对于 File Transfer，这很好。
+
+因为下载一个 ZIP File 时，你不希望中间的数据缺失。
+
+但是对于 Video Call，情况就不一样了。
+
+你可能更愿意跳过已经过时的画面，继续播放最新的画面。
+
+*如果使用 UDP*
+
+```mermaid
+
+sequenceDiagram
+    participant S as Sender
+    participant R as Receiver
+
+    S->>R: Frame 1
+    S-xR: Frame 2 Lost
+    S->>R: Frame 3
+    S->>R: Frame 4
+    S->>R: Frame 5
+
+    Note over R: Application 可以决定跳过 Frame 2
+
+```
+
+Application 可以自行决定：
+
+- 忽略已经过时的数据。
+- 只重新发送重要的数据。
+- 降低 Video Resolution。
+- 降低 Bitrate。
+- 优先处理最新的 Frame。
+
+当然，现实中的 Video Frame 可能被拆成多个 Packet，而且 Frame 之间可能存在 Encoding Dependency，这里是为了理解原理而简化。
+
+*联系你之前做的 YOLO Video Processing Project*
+
+你之前解决 Camera Preview 延迟时，使用了一个 One-Frame Queue。
+
+当新的 Frame 到来时，如果旧的 Frame 还没有处理，就用新的 Frame 替换它。
+
+为什么？
+
+因为对于 Real-Time Camera Preview 来说，看到最新的画面比处理完每一张历史画面更重要。
+
+这里的设计思路非常相似。
+
+UDP 允许 Application 根据自己的需求决定如何处理过时或丢失的数据。
+
+另外，TCP 的 Congestion Control 也可能限制发送速率，而 UDP 本身没有这项机制。不过，这不代表 Application 可以无限制发送，后面会解释。
+
+------
+
+**5.2 No Connection Establishment**
+
+**UDP 不需要建立 Connection，因此可以省去 Connection Establishment Delay。**
+
+假设 Client 和 Server 之间的 RTT 是 100 ms。
+
+RTT 即 Round-Trip Time，代表数据从 Client 到 Server 再返回 Client 所需要的时间。
+
+现在我们只想进行一次简单的 DNS Query。
+
+*使用 TCP*
+
+假设需要新建 TCP Connection，并且忽略其他处理时间。
+
+```mermaid
+
+sequenceDiagram
+    participant C as Client
+    participant S as Server
+
+    C->>S: SYN
+    S->>C: SYN + ACK
+    Note over C,S: 1 RTT = 100 ms
+    C->>S: ACK + DNS Query
+    S->>C: DNS Response
+    Note over C,S: Another 1 RTT = 100 ms
+
+```
+
+总共大约需要：
+
+\[ 1\ RTT+1\ RTT=200\ ms \]
+
+*使用 UDP*
+
+```mermaid
+
+sequenceDiagram
+    participant C as Client
+    participant S as Server
+
+    C->>S: DNS Query
+    S->>C: DNS Response
+    Note over C,S: 1 RTT = 100 ms
+```
+
+总共大约需要：
+
+\[ 1\ RTT=100\ ms \]
+
+| 操作                     | TCP    | UDP    |
+| ------------------------ | ------ | ------ |
+| Connection Establishment | 100 ms | 0 ms   |
+| Query + Response         | 100 ms | 100 ms |
+| Total                    | 200 ms | 100 ms |
+
+对于只有一次简单 Request 和 Response 的 Application，这个差别很明显。
+
+这也是传统 DNS 通常使用 UDP 的主要原因之一。
+
+不过，如果 TCP Connection 已经建立并可以重复使用，就不需要每一次 Query 都支付这笔额外时间。因此不能简单地认为 UDP 永远比 TCP 快一倍。
+
+------
+
+**5.3 No Connection State**
+
+**UDP 不需要像 TCP 一样为每一个 Connection 维护大量状态信息。**
+
+这里我们需要先理解什么是 State。
+
+State 可以理解为系统为了记住当前通信情况而保存的信息。
+
+假设一个 TCP Server 正在和 Client A 通信。
+
+它需要记住很多事情。
+
+- 目前已经发送了多少 Bytes？
+- 哪些数据还没有收到 ACK？
+- 下一次应该发送哪个 Sequence Number？
+- Receiver 还有多少 Buffer Space？
+- 当前允许发送多少数据？
+- 哪些数据可能需要 Retransmission？
+
+因此，TCP 需要维护以下信息。
+
+| Connection State              | 用途                           |
+| ----------------------------- | ------------------------------ |
+| Send Buffer                   | 保存等待发送或尚未被确认的数据 |
+| Receive Buffer                | 保存已经接收的数据             |
+| Sequence Number               | 追踪发送的数据位置             |
+| Acknowledgment Number         | 追踪已经确认的数据             |
+| Congestion Control Parameters | 控制发送速率                   |
+
+而且，每一个 TCP Connection 都需要维护自己的 State。
+
+```mermaid
+
+flowchart TD
+    S["TCP Server Process"] --> A["Connection Socket A"]
+    S --> B["Connection Socket B"]
+    S --> C["Connection Socket C"]
+
+    A --> D["State for Client A"]
+    B --> E["State for Client B"]
+    C --> F["State for Client C"]
+
+```
+
+如果同时有 100,000 个 TCP Connection，Server 就需要维护大量 Connection State。
+
+而 UDP 本身不需要为每个 Client 维护这些信息。
+
+```mermaid
+
+flowchart TD
+    A["Client A"] --> D["UDP Server Socket"]
+    B["Client B"] --> D
+    C["Client C"] --> D
+    D --> E["Server Process"]
+
+```
+
+所以对于像 DNS Server 这种需要处理大量独立、短小 Request 的 Application，UDP 可以减少维护 Connection 所需要的资源。
+
+不过，**No Connection State 不代表 UDP 完全不使用 Memory。**
+
+UDP Socket 仍然需要 Buffer 和其他 Operating System Resources。Application 也可以根据自己的需要维护 Client State。
+
+例如，一个使用 UDP 的 Online Game Server 仍然需要记住每个玩家的位置、血量和游戏状态。
+
+这些属于 Application State。
+
+------
+
+**5.4 Small Packet Header Overhead**
+
+**UDP 的 Header 更小。**
+
+| Protocol | Header Size   |
+| -------- | ------------- |
+| UDP      | 8 Bytes       |
+| TCP      | 最少 20 Bytes |
+
+TCP Header 之所以比较大，是因为它需要携带更多信息来支持 Reliable Data Transfer、Flow Control 等功能。
+
+假设现在 Application 只想发送 20 Bytes 的数据。
+
+| 内容                   | TCP      | UDP      |
+| ---------------------- | -------- | -------- |
+| Application Data       | 20 Bytes | 20 Bytes |
+| Transport Layer Header | 20 Bytes | 8 Bytes  |
+| Total Segment Size     | 40 Bytes | 28 Bytes |
+| Header 占比            | 50%      | 28.57%   |
+
+这里只计算 Transport Layer，忽略 IP Header 和其他 Layer 的 Overhead。
+
+如果每秒发送 1,000 个这样的 Segment，使用 UDP 可以减少的 Transport Layer Header 数据量为：
+
+\[ (20-8)\times1000 \]\[ =12,000\ Bytes/s \]
+
+对于需要频繁发送小型 Message 的 Application，这种差别就比较明显。
+
+------
+
+**6. 哪些 Application 使用 TCP 或 UDP？**
+
+课本 Figure 3.6 介绍了不同 Application 使用的 Transport Protocol。
+
+结合课本内容，可以整理成下面的表格。
+
+| Application            | Application Layer Protocol | Transport Protocol     |
+| ---------------------- | -------------------------- | ---------------------- |
+| Email                  | SMTP                       | TCP                    |
+| Remote Terminal Access | Telnet / SSH               | TCP                    |
+| File Transfer          | FTP                        | TCP                    |
+| Web                    | HTTP/1.1                   | TCP                    |
+| Web                    | HTTP/2                     | TCP                    |
+| Web                    | HTTP/3                     | QUIC over UDP          |
+| Domain Name Resolution | DNS                        | UDP / TCP              |
+| Network Management     | SNMP                       | 通常 UDP               |
+| Internet Telephony     | RTP 等                     | 通常 UDP               |
+| Video Conferencing     | WebRTC 等                  | 常用 UDP，也可使用 TCP |
+| Stored Video Streaming | HTTP 等                    | TCP / QUIC over UDP    |
+
+这里有几个值得特别理解的地方。
+
+**6.1 为什么 SNMP 使用 UDP？**
+
+SNMP 全称为 Simple Network Management Protocol。
+
+假设你是一名 Network Administrator，负责管理一家公司的 Router 和 Switch。
+
+你想知道：
+
+- Router 是否正常运行？
+- CPU Usage 是多少？
+- Network Interface 有没有发生错误？
+- 有多少 Packet 被丢弃？
+
+SNMP 可以帮助你获取这些信息。
+
+但是想象一下，如果整个 Network 已经非常 Congested，你才需要检查 Router 出了什么问题。
+
+这时候，如果 Network Management Application 本身还需要建立复杂的 Connection，诊断可能会变得更加困难。
+
+UDP 可以直接发送短小的 Management Message，减少额外的通信步骤。
+
+当然，UDP Message 在 Network Congestion 时仍然可能丢失。
+
+**6.2 为什么 Video Streaming 也可以使用 TCP？**
+
+你可能会想，刚才不是说 Video 比较适合 UDP 吗？
+
+这里需要区分两种情况。
+
+|                             | Real-Time Video Conferencing | Stored Video Streaming |
+| --------------------------- | ---------------------------- | ---------------------- |
+| 例子                        | Google Meet、Zoom            | YouTube、Netflix       |
+| 能否提前 Buffer             | 非常有限                     | 可以                   |
+| 对 Delay 的敏感程度         | 非常高                       | 相对较低               |
+| 是否可以等待 Retransmission | 时间有限                     | 通常可以               |
+| 常见选择                    | UDP                          | TCP 或 QUIC over UDP   |
+
+当你观看 YouTube 时，它可以提前下载接下来几秒的视频。
+
+即使某个 Packet 丢失了，只要在播放到对应画面之前完成 Retransmission，你可能完全没有察觉。
+
+但是 Video Call 不一样。
+
+对方还没有说出下一句话，你根本无法提前下载未来的声音和画面。
+
+这就是为什么同样属于 Multimedia Application，却可能选择不同的 Transport Protocol。
+
+------
+
+**7. UDP 没有 Congestion Control 会发生什么？**
+
+作者接下来特别提醒，使用 UDP 必须非常小心。
+
+因为 UDP 本身没有 Congestion Control。
+
+**7.1 什么是 Congestion？**
+
+假设现在有三个 Sender，它们都需要经过同一个 Router，且 Router 的 Outgoing Link Capacity 只有 100 Mbps。
+
+每个 Sender 都以 50 Mbps 的速率发送数据。
+
+```mermaid
+
+flowchart TD
+    A["Sender A - 50 Mbps"] --> R["Router"]
+    B["Sender B - 50 Mbps"] --> R
+    C["Sender C - 50 Mbps"] --> R
+    R -->|"Capacity 100 Mbps"| D["Destination Network"]
+
+```
+
+总共进入 Router 的数据为：
+
+\[ 50+50+50=150\ Mbps \]
+
+但是 Router 每秒只能发送：
+
+\[ 100\ Mbps \]
+
+多出来的 50 Mbps 怎么办？
+
+最初，Router 会将 Packet 暂时放进 Queue。
+
+但是 Queue 的空间有限。
+
+```mermaid
+
+flowchart TD
+    A["Incoming Rate > Outgoing Capacity"]
+    A --> B["Packet 在 Queue 中累积"]
+    B --> C["Queuing Delay 增加"]
+    C --> D["Buffer 填满"]
+    D --> E["Packet Loss"]
+
+```
+
+这就是 Network Congestion 的基本形成过程。
+
+**7.2 TCP 会怎么做？**
+
+TCP 有 Congestion Control。
+
+当 TCP 检测到 Network 可能出现 Congestion 时，它会根据所使用的算法降低发送速率。
+
+例如：
+
+```
+50 Mbps → 35 Mbps → 25 Mbps
+```
+
+这些数字只是示意，实际算法会在 3.7 学习。
+
+**7.3 UDP 会怎么做？**
+
+UDP 本身不会自动降低发送速率。
+
+如果 Application 一直要求 UDP 以 50 Mbps 发送，它就不会因为自身具备某种 Congestion Control 机制而主动减速。
+
+这会产生两个严重问题。
+
+*问题一：UDP 自己也会受到影响*
+
+如果所有人都不断发送大量数据，Router 会不断丢弃 Packet。
+
+最终，即使 Sender 发送了大量数据，Receiver 实际收到的有效数据也可能非常少。
+
+严重时，Network 可能出现 Congestion Collapse。
+
+*问题二：UDP 可能挤压 TCP 的资源*
+
+假设现在有两个 Application 共享一个 100 Mbps 的 Bottleneck Link。
+
+- Application A 使用 TCP。
+- Application B 使用 UDP，并且没有自行实现 Congestion Control。
+
+以下是一个简化的示意。
+
+| 阶段                  | TCP Sending Rate | UDP Sending Rate |
+| --------------------- | ---------------- | ---------------- |
+| 开始                  | 50 Mbps          | 50 Mbps          |
+| UDP 增加发送量        | 50 Mbps          | 80 Mbps          |
+| TCP 检测到 Congestion | 25 Mbps          | 80 Mbps          |
+| TCP 进一步减速        | 15 Mbps          | 80 Mbps          |
+
+TCP 因为检测到 Congestion 而退让，但 UDP Application 仍然持续发送大量数据。
+
+结果就是 TCP 可能越来越难获得足够的 Network Resources。
+
+课本将这种情况称为 **Crowding Out of TCP Sessions**。
+
+因此：
+
+> UDP 没有内置 Congestion Control，不代表使用 UDP 的 Application 就不需要 Congestion Control。
+
+Application Developer 可以在 UDP 之上实现自己的 Congestion Control，例如根据 Network 情况动态调整 Video Bitrate。
+
+------
+
+**8. UDP 可以实现 Reliable Data Transfer 吗？**
+
+**可以。**
+
+这是作者在进入 3.3.1 之前，最后强调的一个重要概念。
+
+UDP 本身没有提供 Reliable Data Transfer，但是我们可以在 UDP 之上实现它。
+
+假设你现在是一名 Application Developer。
+
+你想使用 UDP，同时又希望数据能够可靠地到达 Receiver。
+
+你可以自己设计以下机制。
+
+| Mechanism            | 作用                         |
+| -------------------- | ---------------------------- |
+| Sequence Number      | 标记数据的顺序，识别重复数据 |
+| Acknowledgment (ACK) | 通知 Sender 数据已经收到     |
+| Timer                | 判断是否等待太久             |
+| Retransmission       | 重新发送可能丢失的数据       |
+| Duplicate Detection  | 避免重复交付相同的数据       |
+
+例如：
+
+```mermaid
+
+sequenceDiagram
+    participant A as Sender Application
+    participant B as Receiver Application
+
+    A->>B: UDP Data 1
+    B->>A: ACK 1
+
+    A-xB: UDP Data 2 Lost
+
+    Note over A: Timeout
+
+    A->>B: Retransmit Data 2
+    B->>A: ACK 2
+
+    A->>B: UDP Data 3
+    B->>A: ACK 3
+
+```
+
+整个过程中，底层的 UDP 没有发生任何改变。
+
+是我们在 UDP 之上增加了额外的功能。
+
+这也正是接下来 **3.4 Principles of Reliable Data Transfer** 将要详细研究的问题。
+
+**8.1 现实中的例子 — QUIC**
+
+还记得我们在 2.6.3 学过的 QUIC 吗？
+
+QUIC 就是一个非常好的例子。
+
+```mermaid
+
+flowchart TD
+    subgraph Traditional["HTTP/2"]
+        A["HTTP/2"] --> B["TLS"]
+        B --> C["TCP"]
+        C --> D["IP"]
+    end
+
+    subgraph Modern["HTTP/3"]
+        E["HTTP/3"] --> F["QUIC"]
+        F --> G["UDP"]
+        G --> H["IP"]
+    end
+
+```
+
+虽然 QUIC 建立在 UDP 之上，但是 QUIC 自己提供了很多功能。
+
+- Reliable Data Transfer
+- Congestion Control
+- Flow Control
+- Connection Establishment
+- Encryption
+- Multiple Streams
+
+所以，HTTP/3 使用 UDP，并不意味着访问网页时，丢失的文字和图片就不会被重新传输。
+
+这些可靠性机制由 QUIC 提供。
+
+按照课本的分层视角，QUIC 的机制实现在 UDP 之上，通常运行于 User Space。从功能上来说，QUIC 本身也是一个 Transport Protocol。
+
+这也解释了为什么有人愿意使用 UDP，然后又重新实现一些 TCP 已经拥有的功能。
+
+因为这样可以根据新的需求重新设计这些机制，获得更大的灵活性。
+
+------
+
+**9. 总结 — UDP 的设计哲学**
+
+如果将这一节的所有内容串起来，可以得到下面这张图。
+
+```mermaid
+
+flowchart TD
+    A["IP 提供 Host-to-Host Communication"]
+    A --> B["需要 Process-to-Process Communication"]
+    B --> C["增加 Multiplexing / Demultiplexing"]
+    C --> D["增加 Error Detection"]
+    D --> E["UDP"]
+
+    E --> F["No Connection Establishment"]
+    E --> G["No Connection State"]
+    E --> H["Small Header"]
+    E --> I["Finer Application-Level Control"]
+
+    E --> J["缺少额外的传输保障"]
+    J --> K["No Reliable Data Transfer"]
+    J --> L["No Congestion Control"]
+
+    K --> M["由上层按需实现"]
+    L --> M
+    M --> N["Example: QUIC"]
+
+```
+
+最后，用一张表格总结 UDP 和 TCP 的区别。
+
+| Feature                       | UDP                                | TCP                           |
+| ----------------------------- | ---------------------------------- | ----------------------------- |
+| Full Name                     | User Datagram Protocol             | Transmission Control Protocol |
+| Communication Model           | Connectionless                     | Connection-Oriented           |
+| Handshake                     | No                                 | Yes                           |
+| Multiplexing / Demultiplexing | Yes                                | Yes                           |
+| Error Detection               | Yes                                | Yes                           |
+| Reliable Data Transfer        | No                                 | Yes                           |
+| In-Order Delivery             | No                                 | Yes                           |
+| Automatic Retransmission      | No                                 | Yes                           |
+| Flow Control                  | No                                 | Yes                           |
+| Congestion Control            | No                                 | Yes                           |
+| Per-Connection State          | No                                 | Yes                           |
+| Header Size                   | 8 Bytes                            | 20–60 Bytes                   |
+| Data Model                    | Message-Oriented                   | Byte Stream                   |
+| 常见应用                      | DNS、SNMP、Real-Time Communication | HTTP/2、FTP、SMTP、SSH        |
+
+**这一节最值得记住的思想是，UDP 的简单是一种刻意的设计选择。**
+
+它只提供最基本的 Transport Layer 服务，让 Application Developer 根据自己的需求决定是否需要 Reliability、Retransmission、Congestion Control，以及应该如何实现这些机制。
+
+而 TCP 则已经将这些常用的机制内置在 Protocol 中。
+
+接下来的 **3.3.1 UDP Segment Structure**，我们就要打开那个只有 8 Bytes 的 UDP Header，看看它里面究竟存放了什么。
+
+### 3.3.1 UDP Segment Structure
+
+在上一节 3.3，我们了解到 UDP 是一个非常简单的 Transport Layer Protocol。
+
+它没有 Connection Establishment，没有 Retransmission，也没有 Congestion Control。
+
+那么，你有没有想过一个问题？
+
+**当你的 Application 将一段数据交给 UDP 时，UDP 到底对这段数据做了什么？**
+
+这一节，我们就来拆开一个 UDP segment，看看它里面究竟装了什么。
+
+------
+
+**1. 从一次 DNS Query 开始**
+
+假设现在你打开 Chrome，在浏览器输入：
+
+```
+www.google.com
+```
+
+你的电脑需要知道 Google 的 IP address，于是准备向 DNS Server 发送一个 DNS Query（这里假设使用传统的 UDP DNS）。
+
+假设这个 DNS Query 的大小是 32 bytes。
+
+Application Layer 将这 32 bytes 的数据交给 UDP。
+
+但如果 UDP 直接把这 32 bytes 交给 IP，就会出现几个问题。
+
+当 DNS Server 收到这段数据时：
+
+- 它怎么知道应该交给哪个 Process？
+- 它怎么知道应该回复给哪个 Port？
+- 它怎么知道这段数据有多长？
+- 它怎么知道数据在传输过程中有没有损坏？
+
+为了解决这些问题，UDP 在原本的数据前面加上了一小段额外的信息。
+
+这段信息就叫作 **UDP Header**。
+
+```mermaid
+
+flowchart TD
+    A["Application Layer<br/>DNS Query<br/>32 bytes"]
+    B["Transport Layer<br/>添加 UDP Header<br/>8 bytes"]
+    C["UDP Segment<br/>8 + 32 = 40 bytes"]
+    D["Network Layer<br/>添加 IP Header"]
+    E["IP Datagram"]
+
+    A --> B --> C --> D --> E
+
+```
+
+还记得 Chapter 1 学过的 **Encapsulation** 吗？
+
+这就是 Encapsulation 实际发生的过程。
+
+------
+
+**2. UDP Segment 长什么样子？**
+
+现在来看课本第 173 页的 **Figure 3.7 — UDP segment structure**。
+
+![CleanShot 2026-12-23 at 5.13.33 PM](./assets/CleanShot%202026-12-23%20at%205.13.33%20PM-8017236.png)
+
+它的结构非常简单。
+
+| 16 bits                | 16 bits                     |
+| ---------------------- | --------------------------- |
+| **Source Port Number** | **Destination Port Number** |
+| **Length**             | **Checksum**                |
+| Application Data       | Application Data            |
+| ⋮                      | ⋮                           |
+
+前两行是 UDP Header，下面则是一整块长度可变的 Application Data。
+
+UDP Header 只有四个 Fields，每个 Field 占用 2 bytes。
+
+| Field                   | Size        | 解决的问题                |
+| ----------------------- | ----------- | ------------------------- |
+| Source Port Number      | 2 bytes     | 应该回复到哪里？          |
+| Destination Port Number | 2 bytes     | 应该交给谁？              |
+| Length                  | 2 bytes     | 整个 UDP segment 有多长？ |
+| Checksum                | 2 bytes     | 数据有没有损坏？          |
+| **Total Header Size**   | **8 bytes** |                           |
+
+因此，无论你发送的是 DNS Query、游戏角色的位置，还是语音数据，UDP Header 始终只有 **8 bytes**。
+
+接下来，我们继续跟着刚才的 DNS Query，逐个理解这些 Fields。
+
+------
+
+**3. Source Port Number & Destination Port Number**
+
+*为什么需要两个 Port Numbers？*
+
+假设你的电脑正在运行以下 Applications：
+
+- Chrome
+- Discord
+- Spotify
+
+与此同时，DNS Server 也可能运行着多个 Services。
+
+现在，你的电脑准备发送 DNS Query。
+
+假设 Operating System 为这次 DNS 查询使用的 UDP socket 分配了 Port `52341`。
+
+而 DNS Server 正在 Port `53` 上等待 DNS Query。
+
+那么 UDP Header 就会填写：
+
+| Field                   | Value |
+| ----------------------- | ----- |
+| Source Port Number      | 52341 |
+| Destination Port Number | 53    |
+
+```mermaid
+
+sequenceDiagram
+    participant C as Your Computer<br/>Port 52341
+    participant S as DNS Server<br/>Port 53
+
+    C->>S: DNS Query
+    Note over C,S: Source Port = 52341<br/>Destination Port = 53
+
+    S->>C: DNS Response
+    Note over C,S: Source Port = 53<br/>Destination Port = 52341
+
+```
+
+注意，当 DNS Server 回复你的时候，两个 Port Numbers 的角色交换了。
+
+*Destination Port Number*
+
+当 DNS Query 到达 DNS Server 时，Operating System 查看 Destination Port Number。
+
+发现是 `53`。
+
+于是它找到对应的 UDP socket，将数据交给 DNS Process。
+
+这就是上一节 3.2 学过的 **Demultiplexing**。
+
+*Source Port Number*
+
+DNS Server 处理完 Query 后，需要将结果回复给你的电脑。
+
+但你的电脑也有很多 sockets。
+
+它怎么知道应该回复给哪一个？
+
+这时候，原本的 Source Port Number `52341` 就派上用场了。
+
+DNS Server 将它作为 Response 的 Destination Port Number。
+
+配合原本的 Source IP Address，就能够将 Response 发回去。
+
+> 可以把 Destination Port 想象成收件人的房间号码，而 Source Port 就是寄件人的房间号码，方便对方回信。
+
+*为什么 Port Number 是 2 bytes？*
+
+因为：
+
+\[ 2\ bytes = 16\ bits \]
+
+16 bits 可以表示：
+
+\[ 2^{16}=65,536 \]
+
+因此 Port Number 的取值范围是：
+
+\[ 0 \sim 65535 \]
+
+这就是为什么你在 Spring Boot 中可以配置：
+
+```
+server.port=8080
+```
+
+却不能配置：
+
+```
+server.port=70000
+```
+
+因为 16 bits 根本无法表示 70000。TCP 的 Port Number 同样是 16 bits。
+
+------
+
+**4. Length**
+
+现在，DNS Server 已经知道这段数据应该交给谁了。
+
+接下来的问题是：
+
+**这个 UDP segment 到底有多长？**
+
+还记得刚才的例子吗？
+
+- UDP Header = 8 bytes
+- DNS Query = 32 bytes
+
+所以：
+
+\[ UDP\ Length = 8+32=40\ bytes \]
+
+UDP 会将 `40` 写入 Length Field。
+
+| Field                   | Value    |
+| ----------------------- | -------- |
+| Source Port Number      | 52341    |
+| Destination Port Number | 53       |
+| Length                  | 40       |
+| Checksum                | 待计算   |
+| Application Data        | 32 bytes |
+
+这里有一个特别容易混淆的地方。
+
+**Length 包含 UDP Header 和 Application Data，但不包含 IP Header。**
+
+\[ \boxed{UDP\ Length=UDP\ Header+Application\ Data} \]
+
+*既然 Header 永远是 8 bytes，为什么还需要 Length？*
+
+因为 Application Data 的大小并不固定。
+
+想象一下，你正在使用 Discord 和朋友聊天。
+
+有时候发送的是一小段 Audio Data，有时候发送的是其他控制信息。
+
+每个 UDP segment 携带的数据大小都可能不同。
+
+| UDP Segment | Header  | Application Data | Length    |
+| ----------- | ------- | ---------------- | --------- |
+| Segment 1   | 8 bytes | 32 bytes         | 40 bytes  |
+| Segment 2   | 8 bytes | 100 bytes        | 108 bytes |
+| Segment 3   | 8 bytes | 500 bytes        | 508 bytes |
+| Segment 4   | 8 bytes | 0 bytes          | 8 bytes   |
+
+因此 Receiver 可以通过 Length Field 得知整个 UDP segment 的长度。
+
+甚至可以反过来计算 Application Data 的大小。
+
+\[ Application\ Data\ Size=Length-8 \]
+
+举个例子，假设你收到一个 UDP segment，它的 Length Field 是 `208`。
+
+那么真正交给 Application 的数据就是：
+
+\[ 208-8=200\ bytes \]
+
+------
+
+**5. Checksum**
+
+现在我们来到最后一个 Field，也是下一节 3.3.2 的主角。
+
+想象一下，你的电脑发送了以下 Binary Data：
+
+```
+Original Data:
+10110010
+```
+
+但是，在数据传输的过程中，由于某些物理层面的干扰，其中一个 bit 发生了变化。
+
+```
+Received Data:
+10110011
+```
+
+最后一个 bit 从 `0` 变成了 `1`。
+
+这叫作 **Bit Error**。
+
+问题是，Receiver 从来没有看过原本的数据。
+
+**既然 Receiver 不知道原本的数据长什么样子，它怎么知道收到的数据有没有损坏？**
+
+这就是 Checksum 存在的原因。
+
+*Checksum 的基本思想*
+
+假设我要通过朋友传递三个数字给你。
+
+```
+10, 20, 30
+```
+
+为了让你能够检查这些数字有没有发生变化，我额外计算一个总和。
+
+\[ 10+20+30=60 \]
+
+然后一起发送给你。
+
+```
+Data     = 10, 20, 30
+Checksum = 60
+```
+
+但是传递过程中，朋友不小心将 `20` 写成了 `25`。
+
+你收到的是：
+
+```
+Data     = 10, 25, 30
+Checksum = 60
+```
+
+于是你自己重新计算。
+
+\[ 10+25+30=65 \]
+
+你发现：
+
+\[ 65\neq60 \]
+
+虽然你不知道原本的数字是什么，但你知道这份数据出现了问题。
+
+这就是 Checksum 的基本思想。
+
+当然，真正的 UDP Checksum 使用的是 **One's Complement Arithmetic**，具体计算方式会在下一节学习。
+
+*UDP 如何使用 Checksum？*
+
+```mermaid
+
+flowchart TD
+    subgraph Sender
+        A["Application Data"] --> B["计算 Checksum"]
+        B --> C["将结果写入 UDP Header"]
+    end
+
+    C --> D["通过 Network 传输"]
+
+    subgraph Receiver
+        D --> E["验证 Checksum"]
+        E --> F{"验证是否通过？"}
+        F -->|Yes| G["交给对应的 Socket"]
+        F -->|No| H["丢弃损坏的 Segment"]
+    end
+
+```
+
+*等等，UDP 不是 Unreliable 的吗？*
+
+你可能会产生一个疑问。
+
+既然 UDP 能够检查数据有没有损坏，为什么我们还说 UDP 是 Unreliable Protocol？
+
+因为 **Error Detection 和 Error Recovery 是两件不同的事情。**
+
+假设你叫朋友帮你送一封信。
+
+朋友发现这封信已经被雨水弄坏了，于是直接把它丢掉，也没有通知你重新寄一封。
+
+他确实发现了问题，但没有解决问题。
+
+UDP 也是类似的情况。
+
+| Capability                   | UDP  |
+| ---------------------------- | ---- |
+| Error Detection              | ✅    |
+| Automatic Retransmission     | ❌    |
+| Acknowledgment               | ❌    |
+| Guaranteed Delivery          | ❌    |
+| Guaranteed In-order Delivery | ❌    |
+
+而且 Checksum 也无法检测所有可能的错误。
+
+所以即使拥有 Checksum，UDP 依然是 Unreliable Protocol。
+
+> 课本还提到一个细节，UDP Checksum 的计算范围除了 UDP Header 和 Application Data，还包括部分来自 IP Header 的信息。这部分信息称为 Pseudo Header。
+
+------
+
+**6. Application Data**
+
+最后，我们来看看 UDP segment 中真正要传输的内容。
+
+也就是 **Application Data**，又称为 **Payload**。
+
+不同的 Application 会交给 UDP 不同形式的数据。
+
+| Application     | Application Data 可能包含 |
+| --------------- | ------------------------- |
+| DNS             | Query / Response Message  |
+| Online Gaming   | Player Position           |
+| Voice Call      | Encoded Audio Samples     |
+| Video Streaming | Encoded Video Data        |
+| QUIC            | QUIC Packet               |
+
+有趣的是，UDP 完全不需要理解这些数据的含义。
+
+它不需要知道：
+
+- `www.google.com` 是一个 Domain Name。
+- 某些 bytes 代表玩家的位置。
+- 某些 bytes 代表一段声音。
+
+对于 UDP 来说，这些都只是一串 bytes。
+
+至于这些 bytes 应该如何解读，那是 Application Layer 的责任。
+
+这也是为什么同一个 UDP Protocol 能够被如此多不同的 Applications 使用。
+
+------
+
+**7. 把整个过程串起来**
+
+现在，我们终于可以完整地理解最开始的 DNS Query 了。
+
+假设 DNS Query 使用以下信息：
+
+| Field            | Value        |
+| ---------------- | ------------ |
+| Source IP        | 192.168.1.10 |
+| Destination IP   | 8.8.8.8      |
+| Source Port      | 52341        |
+| Destination Port | 53           |
+| DNS Query Size   | 32 bytes     |
+
+经过 Encapsulation 后：
+
+```mermaid
+
+flowchart TD
+    subgraph IP["IP Datagram"]
+        A["IP Header<br/>Source IP: 192.168.1.10<br/>Destination IP: 8.8.8.8"]
+
+        subgraph UDP["UDP Segment — 40 bytes"]
+            B["UDP Header — 8 bytes<br/>Source Port: 52341<br/>Destination Port: 53<br/>Length: 40<br/>Checksum: xxxx"]
+            C["Application Data — 32 bytes<br/>DNS Query: www.google.com"]
+            B --- C
+        end
+
+        A --- B
+    end
+
+```
+
+假设使用没有 Options 的 IPv4 Header，那么整个 IP Datagram 的大小就是：
+
+\[ 20+8+32=60\ bytes \]
+
+现在你应该能够理解各个 Layer 的分工了。
+
+| Layer             | 负责解决的问题        |
+| ----------------- | --------------------- |
+| Application Layer | 我要发送什么内容？    |
+| Transport Layer   | 应该交给哪个 Socket？ |
+| Network Layer     | 应该送到哪一台 Host？ |
+
+------
+
+**8. 为什么 UDP Header 只有 8 bytes？**
+
+回到上一节介绍的 UDP 设计理念。
+
+UDP 希望在 IP 提供的服务之上，只增加少量必要的功能。
+
+所以你会发现，UDP Header 里面没有：
+
+- Sequence Number
+- Acknowledgment Number
+- Receive Window
+
+因为 UDP 本身并不负责保证顺序、确认接收或者 Flow Control。
+
+没有这些机制，自然也就不需要为这些机制预留 Header Fields。
+
+|                          | UDP     | TCP      |
+| ------------------------ | ------- | -------- |
+| Minimum Header Size      | 8 bytes | 20 bytes |
+| Header Size              | Fixed   | Variable |
+| Connection Establishment | No      | Yes      |
+| Reliable Data Transfer   | No      | Yes      |
+
+现在你就可以从 UDP 的内部结构，理解为什么上一节说 UDP 是一个非常轻量的 Protocol。
+
+**一个 Protocol 的 Header 结构，往往反映了这个 Protocol 想要提供什么服务。**
+
+------
+
+**9. Summary**
+
+这一节其实只需要记住四个问题。
+
+假设你收到一个 UDP segment。
+
+| 你想知道什么？        | 查看哪个 Field？        |
+| --------------------- | ----------------------- |
+| 对方使用哪个 Port？   | Source Port Number      |
+| 应该交给哪个 Socket？ | Destination Port Number |
+| 整个 Segment 有多大？ | Length                  |
+| 数据是否可能损坏？    | Checksum                |
+
+每个 Field 都是 2 bytes，加起来就是 8 bytes。
+
+\[ \boxed{UDP\ Segment=8\ bytes\ Header+Application\ Data} \]
+
+------
+
+下一节 **3.3.2 UDP Checksum**，我们将深入研究刚才留下的一个问题。
+
+假设 Sender 和 Receiver 之间相隔几千公里，Receiver 从未见过原始数据。
+
+那么，Sender 究竟是如何利用仅仅 **16 bits 的 Checksum**，让 Receiver 有能力检测一整段数据中发生的错误？
+
+这就是下一节要解决的问题。
