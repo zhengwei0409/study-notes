@@ -892,5 +892,979 @@ Computer Networking 也有类似的设计思想。
 
 Network Layer 负责把信送到正确的房子，Transport Layer 负责把信交给房子里正确的人，并且可以通过额外的机制提供更丰富的通信服务。
 
+### 3.1.2 Overview of the Transport Layer in the Internet
 
+> 《Computer Networking: A Top-Down Approach》9th Edition，Page 162–163
+
+在上一节 **3.1.1 Relationship Between Transport and Network Layers**，我们已经理解了两个 Layer 之间的关系。
+
+- **Network Layer** 负责 Host-to-Host Communication。
+- **Transport Layer** 负责 Process-to-Process Communication。
+
+上一节主要讲的是概念，这一节作者开始带我们看看，在真实的 Internet 中，这些概念是如何实现的。
+
+这一节主要回答四个问题。
+
+1. Internet 提供了哪些 Transport Layer Protocol？
+2. 底层的 IP 能够提供什么服务？
+3. UDP 和 TCP 在 IP 的基础上增加了什么服务？
+4. 为什么 TCP 可以在一个 Unreliable 的 Network Layer 上提供 Reliable Data Transfer？
+
+------
+
+**1. Internet 提供的两个 Transport Layer Protocol**
+
+还记得我们在 Chapter 2 学习 Socket Programming 时，创建 Socket 需要选择使用什么 Protocol 吗？
+
+例如 Python 中。
+
+```
+# UDP
+clientSocket = socket(AF_INET, SOCK_DGRAM)
+
+# TCP
+clientSocket = socket(AF_INET, SOCK_STREAM)
+```
+
+当时我们已经接触了两个 Protocol。
+
+|             | UDP                    | TCP                           |
+| ----------- | ---------------------- | ----------------------------- |
+| Full Name   | User Datagram Protocol | Transmission Control Protocol |
+| Connection  | Connectionless         | Connection-oriented           |
+| Reliability | Unreliable             | Reliable                      |
+| Socket Type | SOCK_DGRAM             | SOCK_STREAM                   |
+
+从整个 Internet Protocol Stack 来看，它们的位置如下。
+
+```mermaid
+
+flowchart TD
+    A["Application Layer<br/>HTTP, SMTP, DNS, etc."]
+
+    A --> B["TCP"]
+    A --> C["UDP"]
+
+    subgraph Transport["Transport Layer"]
+        B
+        C
+    end
+
+    B --> D["Network Layer<br/>IP"]
+    C --> D
+
+    D --> E["Link Layer"]
+    E --> F["Physical Layer"]
+
+```
+
+Application Developer 在设计 Network Application 时，需要决定使用哪一种 Transport Protocol。
+
+当然，你作为 Java Backend Developer，平时开发 Spring Boot Application，通常不需要自己手动创建 Socket，因为 Tomcat 等组件已经帮你处理了这些工作。
+
+但底层依然存在这些 Protocol。
+
+例如使用 HTTP/1.1 的 Spring Boot Application。
+
+```mermaid
+
+flowchart TD
+    A["Spring Boot Application"]
+    B["Embedded Tomcat"]
+    C["HTTP/1.1"]
+    D["TCP Socket"]
+    E["TCP"]
+    F["IP"]
+
+    A --> B --> C --> D --> E --> F
+
+```
+
+另外，你之前在 2.6.3 学过的 QUIC，是建立在 UDP 之上的 Transport Protocol，它自己实现了 Reliability、Congestion Control 等机制。这里作者先集中讨论传统的 TCP 和 UDP。
+
+------
+
+**2. Terminology — 为什么有时叫 Segment，有时叫 Datagram？**
+
+作者在这里特意花了一段解释 Terminology，因为不同资料使用的名称可能会让初学者感到混乱。
+
+还记得 Chapter 1 的 Encapsulation 吗？
+
+```mermaid
+
+flowchart TD
+    A["Application Layer<br/>Message"]
+    B["Transport Layer<br/>Segment"]
+    C["Network Layer<br/>Datagram"]
+    D["Link Layer<br/>Frame"]
+    E["Physical Layer<br/>Bits"]
+
+    A -->|"Add Transport Header"| B
+    B -->|"Add IP Header"| C
+    C -->|"Add Link Header"| D
+    D --> E
+
+```
+
+但如果你去阅读 RFC 或其他 Networking 资料，你可能会看到以下用法。
+
+| Layer / Protocol  | 常见名称 | 本书使用的名称 |
+| ----------------- | -------- | -------------- |
+| Application Layer | Message  | Message        |
+| TCP               | Segment  | Segment        |
+| UDP               | Datagram | Segment        |
+| IP                | Datagram | Datagram       |
+| Link Layer        | Frame    | Frame          |
+
+问题就在于，UDP 和 IP 都可能使用 **Datagram** 这个名称。
+
+为了避免混淆，作者决定在本书中统一使用以下名称。
+
+- **Segment** — TCP 和 UDP 的 Packet。
+- **Datagram** — IP 的 Packet。
+
+所以以后你在其他资料看到 UDP Datagram 时，不需要觉得奇怪，它就是本书所说的 UDP Segment。
+
+------
+
+**3. 在理解 TCP 和 UDP 之前，先理解 IP**
+
+这是这一节非常重要的部分。
+
+因为 TCP 和 UDP 都需要依赖底层的 IP 来传输数据，所以我们必须先知道 IP 能够做什么，以及它不能够做什么。
+
+**3.1 什么是 IP？**
+
+**IP（Internet Protocol）** 是 Internet 的 Network Layer Protocol。
+
+它负责提供两个 Host 之间的 Logical Communication。
+
+假设你的 MacBook 想发送数据给一台 Server。
+
+```mermaid
+
+flowchart LR
+    A["MacBook<br/>Host A"]
+    B["Router 1"]
+    C["Router 2"]
+    D["Router 3"]
+    E["Server<br/>Host B"]
+
+    A --> B --> C --> D --> E
+
+    A -.->|"Logical Communication"| E
+
+```
+
+IP 负责利用 IP Address，让 Datagram 能够经过不同的 Router，尝试到达 Destination Host。
+
+但是，这里有一个非常重要的问题。
+
+**IP 能不能保证数据一定会到达？**
+
+答案是不能。
+
+------
+
+**3.2 Best-Effort Delivery Service**
+
+IP 提供的 Service Model 叫作 **Best-Effort Delivery Service**。
+
+你可以想象有一家非常特别的快递公司。
+
+你把包裹交给它，它告诉你：
+
+> 我会尽力帮你送到目的地，但是我不能保证包裹一定到达，也不能保证送达顺序，更不能保证里面的东西完全没有损坏。
+
+这就是 IP 所提供的服务。
+
+书中强调了三个 IP 无法提供的保证。
+
+*① No Delivery Guarantee*
+
+IP 无法保证每一个 Segment 都能够到达 Destination Host。
+
+例如发送方发送三个 Segment。
+
+```mermaid
+
+sequenceDiagram
+    participant A as Sender
+    participant R as Router
+    participant B as Receiver
+
+    A->>R: Segment 1
+    R->>B: Segment 1
+
+    A->>R: Segment 2
+    Note over R: Buffer Full<br/>Segment 2 Dropped
+
+    A->>R: Segment 3
+    R->>B: Segment 3
+
+```
+
+| Sender    | Receiver  |
+| --------- | --------- |
+| Segment 1 | Segment 1 |
+| Segment 2 | ❌         |
+| Segment 3 | Segment 3 |
+
+还记得 Chapter 1 学过的 Packet Loss 吗？
+
+当 Router 的 Buffer 已经满了，新到达的 Packet 就可能被丢弃。
+
+IP 本身不会负责重新发送这个 Packet。
+
+------
+
+*② No Order Guarantee*
+
+即使所有 Segment 都成功到达，IP 也无法保证它们按照发送顺序到达。
+
+例如不同的 Datagram 可能经过不同的路径，遇到不同程度的 Queuing Delay。
+
+```mermaid
+
+flowchart LR
+    A["Sender"]
+    B["Router A<br/>Heavy Traffic"]
+    C["Router B<br/>Light Traffic"]
+    D["Receiver"]
+
+    A -->|"Segment 1"| B
+    B -->|"100 ms"| D
+
+    A -->|"Segment 2"| C
+    C -->|"20 ms"| D
+
+```
+
+最终可能出现这样的情况。
+
+| Sending Order | Arrival Order |
+| ------------- | ------------- |
+| Segment 1     | Segment 2     |
+| Segment 2     | Segment 3     |
+| Segment 3     | Segment 1     |
+
+IP 不负责将这些 Segment 重新排列。
+
+------
+
+*③ No Data Integrity Guarantee*
+
+IP 也无法保证 Segment 中的数据完全没有发生改变。
+
+例如因为传输过程中出现 Bit Error。
+
+发送的数据：
+
+```
+10110001
+```
+
+接收到的数据：
+
+```
+10110011
+```
+
+其中一个 Bit 发生了变化。
+
+虽然底层的 Link Layer 通常也有自己的 Error Detection 机制，但 IP 并不提供 End-to-End 的 Payload Integrity Guarantee。
+
+补充一点，IPv4 虽然有 Header Checksum，但它只检查 IPv4 Header，并不检查里面整个 Segment 的内容。IPv6 则没有 IP Header Checksum。
+
+------
+
+**3.3 为什么 IP 被称为 Unreliable？**
+
+因为它不提供以上保证。
+
+| Service                  | IP   |
+| ------------------------ | ---- |
+| Host-to-Host Delivery    | ✅    |
+| Guaranteed Delivery      | ❌    |
+| In-Order Delivery        | ❌    |
+| Data Integrity Guarantee | ❌    |
+| Delay Guarantee          | ❌    |
+| Bandwidth Guarantee      | ❌    |
+| Automatic Retransmission | ❌    |
+
+这里一定要正确理解 **Unreliable** 这个词。
+
+Unreliable 描述的是 Protocol 所提供的保证。
+
+即使你的 Network 在实际运行中成功传输了 99.999% 的 Packet，只要 Protocol 没有承诺可靠交付，它依然属于 Unreliable Service。
+
+------
+
+**4. 既然已经有 IP，为什么还需要 UDP 和 TCP？**
+
+假设你现在的 MacBook 同时运行着以下 Application。
+
+- Chrome 正在下载文件。
+- Spotify 正在播放音乐。
+- Zoom 正在进行 Video Call。
+- IntelliJ IDEA 正在下载 Maven Dependency。
+
+这些 Application 都在使用同一台电脑的网络。
+
+现在，一个 Datagram 从 Internet 到达你的 MacBook。
+
+IP 知道这个 Datagram 应该送到你的 MacBook。
+
+**但是，应该交给哪一个 Application？**
+
+这就是 IP 无法单独解决的问题。
+
+IP Address 可以帮助我们找到 Destination Host，但我们还需要额外的信息找到对应的 Socket。
+
+这就是 Transport Layer 最基本的存在意义。
+
+------
+
+**5. UDP 和 TCP 共同提供的两项基本服务**
+
+根据本书，UDP 和 TCP 都在 IP 的基础上提供了两项最基本的服务。
+
+1. **Process-to-Process Data Delivery**
+2. **Error Checking**
+
+**5.1 Process-to-Process Data Delivery**
+
+还记得上一节 Ann 和 Bill 帮兄弟姐妹收发信件的故事吗？
+
+| Household Analogy | Computer Networking  |
+| ----------------- | -------------------- |
+| House             | Host                 |
+| Children          | Processes            |
+| House Address     | IP Address           |
+| Child's Name      | 类似 Port Number     |
+| Ann / Bill        | Transport Layer      |
+| Postal Service    | Network Layer        |
+| Letters           | Application Messages |
+
+邮局负责把信件送到正确的家庭，Bill 则负责将信件分发给正确的兄弟姐妹。
+
+在 Computer Networking 中，也是类似的逻辑。
+
+```mermaid
+
+flowchart TD
+    A["Incoming IP Datagram"]
+
+    A --> B["Network Layer<br/>IP"]
+
+    B --> C["Transport Layer<br/>TCP / UDP"]
+
+    C --> D["Socket A<br/>Port 50001"]
+    C --> E["Socket B<br/>Port 50002"]
+    C --> F["Socket C<br/>Port 50003"]
+
+    D --> G["Chrome"]
+    E --> H["Spotify"]
+    F --> I["Zoom"]
+
+```
+
+上面的 Port Number 只是示例。
+
+Transport Layer 会根据 Segment Header 中的信息，例如 Port Number，将数据交给正确的 Socket，Application Process 再从 Socket 读取数据。
+
+整个机制涉及两个重要概念。
+
+*Multiplexing*
+
+发生在 Sending Side。
+
+Transport Layer 从多个 Socket 收集数据，为数据添加相应的 Header，形成 Segment，然后交给 Network Layer。
+
+*Demultiplexing*
+
+发生在 Receiving Side。
+
+Transport Layer 收到 Segment 后，根据 Header 中的信息，判断应该将数据交给哪个 Socket。
+
+```mermaid
+
+flowchart TD
+    A["Process A"]
+    B["Process B"]
+    C["Process C"]
+
+    A --> D["Multiplexing"]
+    B --> D
+    C --> D
+
+    D --> E["IP Network"]
+
+    E --> F["Demultiplexing"]
+
+    F --> G["Process X"]
+    F --> H["Process Y"]
+    F --> I["Process Z"]
+
+```
+
+|                | Multiplexing           | Demultiplexing          |
+| -------------- | ---------------------- | ----------------------- |
+| Location       | Sender                 | Receiver                |
+| Direction      | Many to One            | One to Many             |
+| Responsibility | 收集不同 Socket 的数据 | 分发数据给对应的 Socket |
+
+下一节 3.2 会详细解释这个机制，包括 TCP 和 UDP 如何使用不同的信息识别 Socket。
+
+------
+
+**5.2 Error Checking**
+
+IP 无法保证数据在传输过程中完全没有损坏。
+
+因此，UDP 和 TCP 都在自己的 Segment Header 中提供了一个用于 Error Detection 的 Field。
+
+它叫作 **Checksum**。
+
+我们先简单理解它的工作原理。
+
+假设发送方想发送以下三个数字。
+
+```
+10, 20, 30
+```
+
+发送方先计算总和。
+
+```
+10 + 20 + 30 = 60
+```
+
+然后将数据和计算结果一起发送。
+
+| Data       | Checksum |
+| ---------- | -------- |
+| 10, 20, 30 | 60       |
+
+假设传输过程中，20 意外变成了 25。
+
+接收方收到以下内容。
+
+| Data       | Checksum |
+| ---------- | -------- |
+| 10, 25, 30 | 60       |
+
+接收方重新计算。
+
+```
+10 + 25 + 30 = 65
+
+65 != 60
+```
+
+于是它就知道数据出现了问题。
+
+```mermaid
+
+flowchart TD
+    A["Sender Data"]
+    B["Calculate Checksum"]
+    C["Send Data + Checksum"]
+    D["Receiver Recalculates Checksum"]
+    E{"Checksum Valid?"}
+    F["Accept Data"]
+    G["Error Detected"]
+
+    A --> B --> C --> D --> E
+    E -->|Yes| F
+    E -->|No| G
+
+```
+
+当然，真正的 Internet Checksum 使用的是 16-bit One's Complement Arithmetic，这里只是用简单加法帮助你理解原理。Section 3.3 会详细解释。
+
+而且 Checksum 也无法检测所有可能的错误。
+
+*一个非常重要的区别*
+
+**Error Detection ≠ Error Recovery**
+
+- Error Detection 可以帮助你发现数据损坏。
+- Error Recovery 可以帮助你恢复正确的数据。
+
+UDP 提供 Error Detection，但没有内建的 Retransmission 机制。
+
+TCP 则能够通过其他机制恢复丢失或损坏的数据。
+
+这也是为什么 UDP 明明有 Checksum，却仍然属于 Unreliable Protocol。
+
+------
+
+**6. UDP — 提供最基本的 Transport Layer Services**
+
+现在我们终于可以真正理解 UDP 的设计了。
+
+UDP 在 IP 的基础上主要增加了刚刚提到的两项服务。
+
+```mermaid
+
+flowchart BT
+    A["IP<br/>Host-to-Host Delivery"]
+    B["Multiplexing and Demultiplexing"]
+    C["Error Checking"]
+    D["UDP"]
+
+    A --> B --> C --> D
+
+```
+
+你可以简单地记成：
+
+**UDP ≈ IP + Process-to-Process Delivery + Error Checking**
+
+UDP 的设计非常简单。
+
+当 Application 将数据交给 UDP 时，UDP 添加自己的 Header，然后将 Segment 交给 IP。
+
+它不会主动负责以下事情。
+
+- 建立 TCP 式的 Connection。
+- 确认对方是否成功收到数据。
+- 自动重新发送丢失的数据。
+- 重新排列乱序到达的数据。
+- 根据 Receiver 的处理能力调整发送速度。
+- 根据 Network Congestion 调整发送速度。
+
+假设使用 UDP 发送三个 Message。
+
+```mermaid
+
+sequenceDiagram
+    participant A as Sender
+    participant B as Receiver
+
+    A->>B: Message 1
+    A--xB: Message 2
+    A->>B: Message 3
+
+    Note over A: No automatic retransmission
+    Note over B: Receives Message 1 and 3
+
+```
+
+即使 Message 2 丢失，UDP 也不会自动重新发送。
+
+如果 Application 需要恢复这个 Message，就需要由 Application 或建立在 UDP 上的其他 Protocol 自己实现。
+
+这也是为什么 QUIC 可以使用 UDP，同时提供 Reliable Data Transfer。
+
+------
+
+**7. TCP — 如何在 Unreliable 的 IP 上实现 Reliability？**
+
+这是本节最值得思考的地方。
+
+我们已经知道 TCP 依赖 IP。
+
+但是 IP 会丢失数据、打乱顺序、损坏数据。
+
+那么 TCP 是怎么提供 Reliable Data Transfer 的？
+
+答案是，**TCP 在通信双方的 End Systems 中实现了一套额外的机制，用来发现和处理传输过程中出现的问题。**
+
+**7.1 Reliable Data Transfer**
+
+我们继续使用寄信的例子。
+
+假设你需要寄一本 100 页的书给朋友，但是快递公司规定，每次只能寄一页，而且可能会丢失信件。
+
+你会怎么设计一个可靠的寄送方式？
+
+很自然地，你可能会想到以下方法。
+
+*① Sequence Numbers*
+
+给每一页编号。
+
+```
+Page 1
+Page 2
+Page 3
+Page 4
+Page 5
+```
+
+假设朋友收到的顺序是：
+
+```
+1, 3, 4, 5
+```
+
+他就能知道 Page 2 丢失了。
+
+如果收到的顺序是：
+
+```
+3, 1, 2, 5, 4
+```
+
+他也可以根据编号重新排列。
+
+这就是 Sequence Number 的基本思想。
+
+实际的 TCP 使用 Byte Number 来标识数据的位置，而不是简单地为每个 Segment 编号。
+
+*② Acknowledgments（ACK）*
+
+你要求朋友每收到一些数据，就回复一封确认信。
+
+例如：
+
+> 我已经完整收到了前 3 页，接下来需要第 4 页。
+
+这样发送方就知道哪些数据已经成功到达。
+
+TCP 的 Cumulative ACK 也采用类似的思想，ACK Number 通常表示接收方接下来期待的 Byte Number。
+
+*③ Timers*
+
+但是，如果信件丢失了，或者确认信本身丢失了怎么办？
+
+你不能永远等待下去。
+
+因此，你设置一个 Timer。
+
+如果等待了一段时间，仍然没有收到相应的 ACK，就考虑重新发送。
+
+*④ Retransmission*
+
+当 TCP 判断某些数据可能丢失时，就会重新发送相关的数据。
+
+把以上机制结合起来。
+
+```mermaid
+
+sequenceDiagram
+    participant A as Sender
+    participant B as Receiver
+
+    A->>B: Bytes 1-100
+    B-->>A: ACK 101
+
+    A--xB: Bytes 101-200
+    A->>B: Bytes 201-300
+
+    B-->>A: ACK 101
+
+    Note over A: Timeout
+
+    A->>B: Retransmit Bytes 101-200
+    B-->>A: ACK 301
+
+    Note over B: Bytes 1-300 received in order
+
+```
+
+在这个例子中，即使 Bytes 101–200 丢失了，TCP 仍然能够通过额外的机制恢复数据，并按照正确顺序交给 Application。
+
+这就是 TCP 如何在 Unreliable Network 上提供 Reliable Data Transfer 的基本思想。
+
+当然，如果 Network 长时间中断，TCP 最终也可能报告 Connection Failure。Reliability 并不意味着任何情况下都一定能成功传输。
+
+------
+
+**7.2 Flow Control**
+
+假设现在有一台非常强大的 Server 和一台处理能力比较慢的 Client。
+
+- Server 每秒能够发送 100 MB。
+- Client Application 每秒只能读取 10 MB。
+
+如果 Server 一直以 100 MB/s 发送，会发生什么？
+
+```mermaid
+
+flowchart TD
+    A["Sender<br/>100 MB/s"]
+    B["Receiver Buffer"]
+    C["Receiving Application<br/>10 MB/s"]
+    D["Buffer Becomes Full"]
+
+    A --> B
+    B --> C
+    B -.-> D
+
+```
+
+Receiver 的 Buffer 会逐渐被填满。
+
+为了避免这种情况，TCP 提供了 **Flow Control**。
+
+Receiver 会告诉 Sender 自己目前还有多少可用的 Buffer Space。
+
+Sender 根据这个信息限制尚未被确认的数据量。
+
+这个机制涉及一个重要概念，叫作 **Receive Window（rwnd）**。
+
+你可以将其理解为 Receiver 告诉 Sender：
+
+> 我这里暂时还有 5 MB 的空间，你先不要一次发太多过来。
+
+Flow Control 的主要目的就是避免 Sender 压垮 Receiver。
+
+------
+
+**7.3 Congestion Control**
+
+现在考虑另一个问题。
+
+假设 Sender 和 Receiver 都非常强大。
+
+- Sender 可以发送 100 Mbps。
+- Receiver 可以接收 100 Mbps。
+- 但是中间某一条 Link 只有 10 Mbps。
+
+```mermaid
+
+flowchart LR
+    A["Sender<br/>100 Mbps"]
+    B["Router A"]
+    C["Router B"]
+    D["Receiver<br/>100 Mbps"]
+
+    A -->|"100 Mbps"| B
+    B -->|"10 Mbps Bottleneck"| C
+    C -->|"100 Mbps"| D
+
+```
+
+即使 Receiver 完全有能力接收数据，中间的 Network 也可能承受不了。
+
+更何况，在真实的 Internet 中，可能有成千上万个 Connection 同时竞争同一条 Link。
+
+如果每个人都疯狂地发送数据，就可能导致：
+
+- Queuing Delay 增加。
+- Router Buffer 被填满。
+- Packet Loss 增加。
+- Retransmission 增加。
+- Network Congestion 进一步恶化。
+
+因此，TCP 提供了 **Congestion Control**。
+
+它会根据 Network 的状态，例如 Packet Loss、RTT 变化或 ECN 等信号，调整发送行为。
+
+这个机制涉及另一个重要概念，叫作 **Congestion Window（cwnd）**。
+
+作者在这里特别强调，Congestion Control 对整个 Internet 都有好处。
+
+因为每一个 TCP Sender 都需要适当地限制自己发送的数据量，从而减少对共享 Network 的压力。
+
+相比之下，UDP 本身没有内建的 Congestion Control。使用 UDP 的 Application 或上层 Protocol 需要自行负责合理地控制发送速度。
+
+------
+
+**8. Flow Control vs Congestion Control**
+
+这两个概念非常容易混淆，建议你现在就建立正确的理解。
+
+|          | Flow Control          | Congestion Control     |
+| -------- | --------------------- | ---------------------- |
+| 保护对象 | Receiver              | Network                |
+| 问题来源 | Receiver 处理速度太慢 | Network 承载能力不足   |
+| 关注什么 | Receiver Buffer Space | Network Congestion     |
+| 相关变量 | rwnd                  | cwnd                   |
+| 核心问题 | 对方接收得过来吗？    | 中间的网络承受得了吗？ |
+
+```mermaid
+
+flowchart LR
+    A["Sender"]
+    B["Network<br/>Routers and Links"]
+    C["Receiver"]
+
+    A --> B --> C
+
+    D["Congestion Control"]
+    E["Flow Control"]
+
+    D -.->|"Protect"| B
+    E -.->|"Protect"| C
+
+```
+
+举个生活中的例子。
+
+假设你经营一家仓库，每天需要用货车运送货物给另一家仓库。
+
+- **Flow Control** 关心对方仓库还有没有空间存放货物。
+- **Congestion Control** 关心高速公路是不是已经严重堵车。
+
+这两个问题是独立存在的，因此 TCP 两个机制都需要。
+
+------
+
+**9. IP vs UDP vs TCP**
+
+现在我们可以将这一节的所有内容整理起来。
+
+| Service                       | IP   | UDP     | TCP     |
+| ----------------------------- | ---- | ------- | ------- |
+| Host-to-Host Delivery         | ✅    | 依赖 IP | 依赖 IP |
+| Process-to-Process Delivery   | ❌    | ✅       | ✅       |
+| Multiplexing / Demultiplexing | ❌¹   | ✅       | ✅       |
+| End-to-End Error Checking     | ❌    | ✅²      | ✅       |
+| Reliable Data Transfer        | ❌    | ❌       | ✅       |
+| In-Order Delivery             | ❌    | ❌       | ✅       |
+| Retransmission                | ❌    | ❌       | ✅       |
+| Connection-oriented           | ❌    | ❌       | ✅       |
+| Flow Control                  | ❌    | ❌       | ✅       |
+| Congestion Control            | ❌    | ❌       | ✅       |
+| Guaranteed Delay              | ❌    | ❌       | ❌       |
+| Guaranteed Bandwidth          | ❌    | ❌       | ❌       |
+
+¹ 这里特指 Transport Layer 的 Socket / Process Multiplexing 和 Demultiplexing。
+
+² UDP Checksum 在 IPv4 中可以省略，在 IPv6 中通常是强制性的。
+
+从 Service 的角度，可以这样理解它们之间的关系。
+
+```mermaid
+
+flowchart TD
+    A["IP<br/>Best-Effort Host-to-Host Delivery"]
+
+    A --> B["Transport Layer Basic Services<br/>Process-to-Process Delivery<br/>Error Checking"]
+
+    B --> C["UDP<br/>Connectionless and Unreliable"]
+
+    B --> D["TCP Additional Services"]
+
+    D --> E["Reliable Data Transfer"]
+    D --> F["Flow Control"]
+    D --> G["Congestion Control"]
+
+    E --> H["TCP<br/>Connection-oriented and Reliable"]
+    F --> H
+    G --> H
+
+```
+
+注意，TCP 和 UDP 是同一层的 Protocol，TCP 并没有建立在 UDP 之上。上图表达的是它们提供的 Service 之间的关系。
+
+------
+
+**10. 为什么不直接让 IP 提供 Reliability？**
+
+学到这里，你可能会产生一个很自然的问题。
+
+既然 TCP 需要花这么多功夫来解决 IP 的问题，为什么当初设计 Internet 的时候，不直接让 IP 提供 Reliable Data Transfer？
+
+这涉及 Internet Architecture 中一个非常重要的设计思想，叫作 **End-to-End Principle**。
+
+我们可以从三个角度理解。
+
+*① 不同 Application 有不同的需求*
+
+假设你正在下载一个 ZIP 文件。
+
+即使只丢失了一小部分数据，也可能导致整个 ZIP 文件无法正常解压。
+
+但是，如果你正在进行实时 Video Call，一帧画面丢失了，等到一秒后才重新发送过来，可能已经没有播放价值。
+
+不同 Application 对 Reliability 和 Delay 有不同的取舍。
+
+*② 保持 Network Core 相对简单*
+
+如果每一个 Router 都需要为每一个 Connection 长期维护传输状态、记录 ACK、管理 Retransmission，Network Core 的复杂度和资源需求就会增加。
+
+让 End Systems 负责这些工作，可以让 Network Core 专注于 Datagram Forwarding。
+
+*③ End Systems 才能最终确认数据是否成功到达*
+
+即使中间每一段 Link 都提供了可靠传输，也无法完全排除其他位置发生错误的可能性。
+
+通信双方仍然需要进行 End-to-End 的检查。
+
+因此，Internet 的设计允许不同的 Transport Protocol 在共同的 IP Service 之上，实现不同的功能。
+
+这也与上一节 3.1.1 的一个重要结论相呼应。
+
+**上层 Protocol 可以通过额外的机制，在底层没有提供某些服务的情况下，实现这些服务。**
+
+例如：
+
+- IP 没有 Reliability，TCP 可以通过 Retransmission 实现 Reliability。
+- IP 没有 Confidentiality，TLS 可以通过 Encryption 提供 Confidentiality。
+
+但是这种能力也有限制。
+
+如果底层 Network 只能提供 10 Mbps 的传输能力，TCP 无法凭空保证 100 Mbps 的 Throughput，也无法保证所有数据都在 10 ms 内到达。
+
+------
+
+**11. 接下来 Chapter 3 会学习什么？**
+
+作者在这一节的最后，其实已经告诉了我们整个 Chapter 3 的学习路线。
+
+他采用的教学方式是先学习通用原理，再学习 TCP 如何具体实现这些原理。
+
+```mermaid
+
+flowchart TD
+    A["3.1 Introduction and Transport-Layer Services"]
+
+    A --> B["3.2 Multiplexing and Demultiplexing"]
+
+    B --> C["3.3 Connectionless Transport - UDP"]
+
+    C --> D["3.4 Principles of Reliable Data Transfer"]
+
+    D --> E["3.5 Connection-Oriented Transport - TCP"]
+
+    E --> F["3.6 Principles of Congestion Control"]
+
+    F --> G["3.7 TCP Congestion Control"]
+
+```
+
+| Section | 要解决的核心问题                                          |
+| ------- | --------------------------------------------------------- |
+| 3.1     | Transport Layer 为什么存在？                              |
+| 3.2     | 如何将收到的数据交给正确的 Socket？                       |
+| 3.3     | 最基本的 Transport Protocol 如何工作？                    |
+| 3.4     | 如何在 Unreliable Channel 上实现 Reliable Data Transfer？ |
+| 3.5     | TCP 如何具体实现 Reliability 和 Flow Control？            |
+| 3.6     | 为什么会发生 Network Congestion？如何解决？               |
+| 3.7     | TCP 如何具体实现 Congestion Control？                     |
+
+所以目前你不需要完全掌握 Sequence Number、ACK、Timer、rwnd、cwnd 的内部算法。后面作者会逐步展开。
+
+------
+
+**12. 总结**
+
+这一节最重要的是建立下面三个认识。
+
+*IP — 负责找到正确的 Host*
+
+提供 Best-Effort Host-to-Host Delivery，但不保证数据一定到达、顺序正确或内容完整。
+
+*UDP — 负责进一步找到正确的 Process*
+
+在 IP 的基础上增加：
+
+- Multiplexing and Demultiplexing
+- Error Checking
+
+*TCP — 进一步提供可靠的传输服务*
+
+除了上述两项基本服务，还提供：
+
+- Connection Management
+- Reliable Data Transfer
+- Flow Control
+- Congestion Control
+
+**如果说 Chapter 2 教会你如何使用 Socket，那么 Chapter 3 就是在打开 Socket 背后的黑盒，让你理解当程序调用 `send()` 和 `recv()` 时，Operating System 中的 Transport Layer 究竟为你做了多少工作。**
 
