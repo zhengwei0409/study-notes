@@ -2136,3 +2136,1598 @@ private CommentRepository repository;
 **Interface 定义 What，Implementation 决定 How，Dependency Injection 将合适的 Implementation 提供给需要它的 Object。**
 
 这就是整个 4.1 最值得记住的思想。
+
+## **4.2 Using dependency injection with abstractions**
+
+在学习这一节之前，我们先回顾一下前面学过的东西。
+
+- **Chapter 3** — 我们学会了如何让 Spring 帮我们管理 object 之间的 dependency。
+- **Section 4.1** — 我们学会了如何利用 interface 来降低不同 class 之间的 coupling。
+- **Section 4.2** — 现在，我们要把这两个知识结合起来。
+
+这一节其实想解决一个非常有趣的问题。
+
+假设你有以下代码：
+
+```
+@Component
+public class CommentService {
+
+    private final CommentRepository commentRepository;
+
+    public CommentService(CommentRepository commentRepository) {
+        this.commentRepository = commentRepository;
+    }
+}
+```
+
+你告诉 Spring，你需要一个 `CommentRepository`。
+
+但是，`CommentRepository` 是一个 interface！
+
+我们在 Java SE 学过，interface 是不能直接 instantiate 的。
+
+```
+// Compilation error
+new CommentRepository();
+```
+
+那么，**Spring 到底要去哪里找一个 object 来 inject 给你？**
+
+这就是这一节的核心。
+
+------
+
+### **4.2.0 回顾一下 4.1 的 Application**
+
+还记得上一节我们开发的 Comment Application 吗？
+
+假设你正在开发一个类似 Facebook 的 application。
+
+当一个用户在别人的 Post 下面留言时，系统需要做两件事情。
+
+1. 将 Comment 储存到 Database。
+2. 发送 Notification 给 Post 的主人。
+
+我们在 4.1 已经设计好了以下架构。
+
+```mermaid
+
+flowchart TD
+    A["CommentService"]
+    B["CommentRepository<br/>&lt;&lt;interface&gt;&gt;"]
+    C["CommentNotificationProxy<br/>&lt;&lt;interface&gt;&gt;"]
+    D["DBCommentRepository"]
+    E["EmailCommentNotificationProxy"]
+
+    A -->|Uses| B
+    A -->|Uses| C
+    D -.->|Implements| B
+    E -.->|Implements| C
+
+```
+
+每个 class 都有自己的责任。
+
+| Class / Interface               | Responsibility                       |
+| ------------------------------- | ------------------------------------ |
+| `Comment`                       | 携带用户的留言内容                   |
+| `CommentService`                | 负责整个发布 Comment 的流程          |
+| `CommentRepository`             | 定义储存 Comment 的 contract         |
+| `DBCommentRepository`           | 具体负责将 Comment 储存到 Database   |
+| `CommentNotificationProxy`      | 定义发送 Notification 的 contract    |
+| `EmailCommentNotificationProxy` | 具体负责通过 Email 发送 Notification |
+
+在 4.1 中，我们还没有使用 Spring。
+
+因此，我们需要自己在 `Main` 里面创建这些 object，并建立它们之间的关系。
+
+```
+public class Main {
+
+    public static void main(String[] args) {
+
+        var commentRepository =
+            new DBCommentRepository();
+
+        var commentNotificationProxy =
+            new EmailCommentNotificationProxy();
+
+        var commentService =
+            new CommentService(
+                commentRepository,
+                commentNotificationProxy
+            );
+
+        var comment = new Comment();
+        comment.setAuthor("Laurentiu");
+        comment.setText("Demo comment");
+
+        commentService.publishComment(comment);
+    }
+}
+```
+
+这段代码完全可以正常运行。
+
+Output：
+
+```
+Storing comment: Demo comment
+Sending notification for comment: Demo comment
+```
+
+但是，仔细观察一下 `Main`。
+
+它除了执行 Application 的功能，还需要负责：
+
+- 创建 `DBCommentRepository`。
+- 创建 `EmailCommentNotificationProxy`。
+- 创建 `CommentService`。
+- 将前面两个 object inject 给 `CommentService`。
+
+现在只有三个需要互相配合的 object，所以看起来没什么问题。
+
+想象一下，当你的 Application 拥有 100 个 class，它们之间存在各种复杂的 dependency。
+
+你就需要自己决定先创建谁、后创建谁、谁需要谁。
+
+这时候，你应该会想起 Chapter 3。
+
+**这些事情不就是 Spring 擅长做的吗？**
+
+于是，我们决定将 4.1 的 Application 改造成一个使用 Spring 的 Application。
+
+------
+
+### **4.2.1 Deciding which objects should be part of the Spring context**
+
+**是不是所有 Object 都应该交给 Spring 管理？**
+
+这是作者在这一节首先提出的问题。
+
+之前在 Chapter 2 和 Chapter 3，我们主要学习的是 syntax。
+
+例如：
+
+```
+@Component
+public class Parrot {
+}
+```
+
+或者：
+
+```
+@Bean
+public Parrot parrot() {
+    return new Parrot();
+}
+```
+
+我们已经知道如何将一个 object 加入 Spring context。
+
+但是我们一直没有认真讨论一个问题。
+
+**什么时候应该将一个 object 加入 Spring context？**
+
+假设现在你刚学会 Spring，你可能会想，既然 Spring 可以帮我创建 object，那么我干脆在所有 class 上面都加上 `@Component`。
+
+```
+@Component
+public class Comment {
+}
+@Component
+public class CommentService {
+}
+@Component
+public class DBCommentRepository {
+}
+@Component
+public class EmailCommentNotificationProxy {
+}
+```
+
+这样是不是最方便？
+
+作者认为，我们应该先问自己一个问题。
+
+> 这个 object 需要 Spring 提供的功能吗？
+
+如果一个 object 根本不需要 Spring 提供的任何功能，那么将它交给 Spring 管理，只会增加不必要的复杂度。
+
+目前我们所使用的 Spring 功能主要是 Dependency Injection（DI）。
+
+因此，在这个例子中，我们可以通过两个问题来判断。
+
+- 这个 object 是否需要 Spring inject 其他 dependency 给它？
+- 这个 object 本身是否需要被 Spring inject 给其他 object？
+
+只要符合其中一个条件，就有理由将它加入 Spring context。
+
+------
+
+**逐个分析我们的 Object**
+
+**① CommentService**
+
+```
+public class CommentService {
+
+    private final CommentRepository commentRepository;
+
+    private final CommentNotificationProxy
+        commentNotificationProxy;
+}
+```
+
+`CommentService` 需要两个 dependency。
+
+它需要有人帮它储存 Comment，也需要有人帮它发送 Notification。
+
+我们希望 Spring 自动提供这两个 dependency。
+
+所以它应该成为一个 Spring bean。
+
+```
+@Component
+public class CommentService {
+    // ...
+}
+```
+
+**② DBCommentRepository**
+
+```
+public class DBCommentRepository
+        implements CommentRepository {
+
+    @Override
+    public void storeComment(Comment comment) {
+
+        System.out.println(
+            "Storing comment: " + comment.getText()
+        );
+    }
+}
+```
+
+虽然它目前没有任何需要被 inject 的 dependency，但是它本身是 `CommentService` 的 dependency。
+
+如果 Spring 要将它 inject 给 `CommentService`，Spring 就需要知道它的存在。
+
+所以它也应该成为一个 Spring bean。
+
+```
+@Component
+public class DBCommentRepository
+        implements CommentRepository {
+    // ...
+}
+```
+
+**③ EmailCommentNotificationProxy**
+
+同样的道理，它也是 `CommentService` 的 dependency。
+
+```
+@Component
+public class EmailCommentNotificationProxy
+        implements CommentNotificationProxy {
+    // ...
+}
+```
+
+它也应该成为一个 Spring bean。
+
+**④ Comment**
+
+现在来到最值得思考的一个 class。
+
+```
+public class Comment {
+
+    private String author;
+
+    private String text;
+
+    // Getters and setters
+}
+```
+
+它应该成为一个 Spring bean 吗？
+
+先想象一下真实的使用场景。
+
+早上 9 点，Alice 留言。
+
+```
+Comment comment1 = new Comment();
+
+comment1.setAuthor("Alice");
+comment1.setText("Good morning!");
+```
+
+早上 10 点，Bob 留言。
+
+```
+Comment comment2 = new Comment();
+
+comment2.setAuthor("Bob");
+comment2.setText("Hello everyone!");
+```
+
+下午 3 点，Charlie 留言。
+
+```
+Comment comment3 = new Comment();
+
+comment3.setAuthor("Charlie");
+comment3.setText("Nice post!");
+```
+
+每当一个用户提交新的留言，我们就需要一个对应的 `Comment` object。
+
+这些 object 只是用来携带不同的数据。
+
+它们不需要 Spring 帮忙 inject dependency，也不需要作为固定的 dependency 被 inject 给其他 bean。
+
+因此，我们完全可以继续使用：
+
+```
+var comment = new Comment();
+```
+
+不需要 `@Component`。
+
+而且，Spring 默认会使用 singleton scope。如果你将这个包含可修改数据的 `Comment` 注册为普通 singleton bean，并让不同用户共用它，就可能发生用户的数据互相覆盖的问题。
+
+关于 singleton scope，下一章会详细介绍。
+
+------
+
+**为什么 Comment 不算是 CommentService 的 Dependency？**
+
+你可能会产生一个疑问。
+
+明明 `CommentService` 也使用了 `Comment` 啊？
+
+```
+public void publishComment(Comment comment) {
+
+    commentRepository.storeComment(comment);
+
+    commentNotificationProxy.sendComment(comment);
+}
+```
+
+为什么 `CommentRepository` 需要交给 Spring 管理，而 `Comment` 却不需要？
+
+这里需要区分两种不同的关系。
+
+想象你正在一家餐厅工作。
+
+厨师每天工作都需要一把菜刀和一个锅。
+
+但是每次接到的订单都不一样。
+
+第一位顾客点 Fried Rice，第二位顾客点 Fried Noodles。
+
+菜刀和锅是厨师执行工作所需要的工具，可以提前准备好。
+
+订单则是每次工作时才传入的数据。
+
+对应到我们的代码：
+
+| 餐厅         | Java Application           |
+| ------------ | -------------------------- |
+| 厨师         | `CommentService`           |
+| 菜刀         | `CommentRepository`        |
+| 锅           | `CommentNotificationProxy` |
+| 每一张订单   | `Comment`                  |
+| 准备工具的人 | Spring                     |
+
+再看一次代码。
+
+```
+public class CommentService {
+
+    // 执行工作需要的工具
+    private final CommentRepository commentRepository;
+
+    private final CommentNotificationProxy
+        commentNotificationProxy;
+
+    public CommentService(
+            CommentRepository commentRepository,
+            CommentNotificationProxy commentNotificationProxy) {
+
+        this.commentRepository = commentRepository;
+        this.commentNotificationProxy = commentNotificationProxy;
+    }
+
+    // 每次工作时传进来的数据
+    public void publishComment(Comment comment) {
+
+        commentRepository.storeComment(comment);
+
+        commentNotificationProxy.sendComment(comment);
+    }
+}
+```
+
+这里的区别就很明显了。
+
+|                        | CommentRepository     | Comment         |
+| ---------------------- | --------------------- | --------------- |
+| 用途                   | 提供功能              | 携带数据        |
+| 什么时候提供           | 创建 Service 时       | 调用 method 时  |
+| 如何提供               | Constructor Injection | Method Argument |
+| 本例需要 Spring 管理吗 | ✅                     | ❌               |
+
+严格来说，从 Java class 之间的关系来看，`CommentService` 也依赖 `Comment` 这个 type。
+
+但是从本节 DI 的角度来看，`Comment` 是每次调用时提供的数据，无需由 Spring context 提供。
+
+**最终决定**
+
+| Object                          | Spring bean | 原因                        |
+| ------------------------------- | ----------- | --------------------------- |
+| `CommentService`                | ✅           | 需要被 inject dependency    |
+| `DBCommentRepository`           | ✅           | 需要被 inject 给其他 object |
+| `EmailCommentNotificationProxy` | ✅           | 需要被 inject 给其他 object |
+| `Comment`                       | ❌           | 只是携带每次调用的数据      |
+
+记住，这个判断方式针对的是目前只使用 DI 的例子。以后学习 AOP、Transaction Management 等功能时，还会有其他理由让 Spring 管理 object。
+
+------
+
+**将 Application 改造成 Spring Application**
+
+现在我们已经决定好哪些 object 需要交给 Spring 管理了。
+
+接下来正式修改代码。
+
+对应书中的 **sq-ch4-ex2**。
+
+**Step 1 — 保留原来的 Interface**
+
+**CommentRepository.java**
+
+```
+public interface CommentRepository {
+
+    void storeComment(Comment comment);
+}
+```
+
+**CommentNotificationProxy.java**
+
+```
+public interface CommentNotificationProxy {
+
+    void sendComment(Comment comment);
+}
+```
+
+注意，这两个 interface 都没有加上 `@Component`。
+
+为什么？
+
+因为 interface 只是定义 contract。
+
+Spring 在普通的 Component Scanning 过程中，需要找到可以创建 instance 的 concrete class。
+
+因此，我们需要将 `@Component` 放在 implementation class 上。
+
+------
+
+**Step 2 — 将 Implementation 注册为 Bean**
+
+**DBCommentRepository.java**
+
+```
+@Component
+public class DBCommentRepository
+        implements CommentRepository {
+
+    @Override
+    public void storeComment(Comment comment) {
+
+        System.out.println(
+            "Storing comment: " + comment.getText()
+        );
+    }
+}
+```
+
+**EmailCommentNotificationProxy.java**
+
+```
+@Component
+public class EmailCommentNotificationProxy
+        implements CommentNotificationProxy {
+
+    @Override
+    public void sendComment(Comment comment) {
+
+        System.out.println(
+            "Sending notification for comment: "
+            + comment.getText()
+        );
+    }
+}
+```
+
+目前作者使用 `System.out.println()` 来模拟真正的 Database 操作和 Email 发送，让我们可以专注于 DI。
+
+------
+
+**Step 3 — 将 CommentService 注册为 Bean**
+
+```
+@Component
+public class CommentService {
+
+    private final CommentRepository commentRepository;
+
+    private final CommentNotificationProxy
+        commentNotificationProxy;
+
+    public CommentService(
+            CommentRepository commentRepository,
+            CommentNotificationProxy commentNotificationProxy) {
+
+        this.commentRepository = commentRepository;
+        this.commentNotificationProxy = commentNotificationProxy;
+    }
+
+    public void publishComment(Comment comment) {
+
+        commentRepository.storeComment(comment);
+
+        commentNotificationProxy.sendComment(comment);
+    }
+}
+```
+
+你会发现，相比 4.1，这个 class 几乎没有改变。
+
+我们只是加上了 `@Component`。
+
+而且，由于这个 class 只有一个 constructor，所以可以省略 `@Autowired`。
+
+现在请特别注意这两个 constructor parameter。
+
+```
+CommentRepository commentRepository
+CommentNotificationProxy commentNotificationProxy
+```
+
+两个都是 interface。
+
+我们完全没有告诉 Spring：
+
+```
+DBCommentRepository
+```
+
+或者：
+
+```
+EmailCommentNotificationProxy
+```
+
+那么 Spring 怎么知道应该 inject 谁？
+
+------
+
+**Spring 如何 Inject 一个 Interface？**
+
+这是整个 Section 4.2 最重要的知识点。
+
+其实，如果你理解 Java SE 的 Polymorphism，这件事情就非常容易理解了。
+
+**回忆 Java Polymorphism**
+
+你应该非常熟悉以下代码。
+
+```
+List<String> list = new ArrayList<>();
+```
+
+这里：
+
+- `List` 是 interface。
+- `ArrayList` 是 implementation class。
+
+虽然我们不能这样写：
+
+```
+List<String> list = new List<>();
+```
+
+但是我们可以这样写：
+
+```
+List<String> list = new ArrayList<>();
+```
+
+也可以这样写：
+
+```
+List<String> list = new LinkedList<>();
+```
+
+因为 `ArrayList` 和 `LinkedList` 都实现了 `List` interface。
+
+同样的道理：
+
+```
+CommentRepository repository =
+    new DBCommentRepository();
+```
+
+这是完全合法的 Java 代码。
+
+因为：
+
+```
+DBCommentRepository implements CommentRepository
+```
+
+Spring 正是利用了这个 Java 本身就拥有的特性。
+
+------
+
+**从 Spring 的视角看整个过程**
+
+当 Spring 启动后，它通过 Component Scanning 找到了三个 class。
+
+| Bean Name                       | Bean Class                      |
+| ------------------------------- | ------------------------------- |
+| `dbCommentRepository`           | `DBCommentRepository`           |
+| `emailCommentNotificationProxy` | `EmailCommentNotificationProxy` |
+| `commentService`                | `CommentService`                |
+
+接下来，假设 Spring 正准备创建 `CommentService`。
+
+它发现这个 constructor：
+
+```
+public CommentService(
+        CommentRepository commentRepository,
+        CommentNotificationProxy commentNotificationProxy) {
+    // ...
+}
+```
+
+Spring 开始思考：
+
+> 我要创建 CommentService，但是它需要一个 CommentRepository。我的 context 里面有没有符合这个 type 的 bean？
+
+于是它检查注册的 bean。
+
+| Bean Class                      | 是否符合 CommentRepository |
+| ------------------------------- | -------------------------- |
+| `DBCommentRepository`           | ✅                          |
+| `EmailCommentNotificationProxy` | ❌                          |
+| `CommentService`                | ❌                          |
+
+找到了！
+
+因为 `DBCommentRepository` implements `CommentRepository`。
+
+接下来，Spring 又发现还需要一个 `CommentNotificationProxy`。
+
+| Bean Class                      | 是否符合 CommentNotificationProxy |
+| ------------------------------- | --------------------------------- |
+| `DBCommentRepository`           | ❌                                 |
+| `EmailCommentNotificationProxy` | ✅                                 |
+| `CommentService`                | ❌                                 |
+
+也找到了！
+
+于是，Spring 就可以使用这两个 bean 来创建 `CommentService`。
+
+整个过程可以理解为：
+
+```mermaid
+
+flowchart TD
+    A["Spring 准备创建 CommentService"]
+    B["检查 Constructor Parameters"]
+    C["需要 CommentRepository"]
+    D["需要 CommentNotificationProxy"]
+    E["找到 DBCommentRepository"]
+    F["找到 EmailCommentNotificationProxy"]
+    G["通过 Constructor Injection<br/>创建 CommentService"]
+    H["CommentService Bean 创建完成"]
+
+    A --> B
+    B --> C
+    B --> D
+    C --> E
+    D --> F
+    E --> G
+    F --> G
+    G --> H
+
+```
+
+如果我们用普通 Java 代码来模拟 Spring 所做的工作，大概就是这样：
+
+```
+CommentRepository repository =
+    new DBCommentRepository();
+
+CommentNotificationProxy notification =
+    new EmailCommentNotificationProxy();
+
+CommentService service =
+    new CommentService(repository, notification);
+```
+
+当然，Spring 内部还有更复杂的 bean 创建和管理机制，这里只是模拟最终效果。
+
+**Spring 并没有 instantiate interface。它找到实现该 interface 的 bean，然后将这个 bean 的 reference inject 进去。**
+
+这句话一定要理解。
+
+------
+
+**配置 Component Scanning**
+
+接下来，我们需要告诉 Spring 去哪里寻找这些 `@Component`。
+
+作者在 Listing 4.11 中使用以下配置。
+
+```
+@Configuration
+@ComponentScan(
+    basePackages = {
+        "proxies",
+        "services",
+        "repositories"
+    }
+)
+public class ProjectConfiguration {
+}
+```
+
+假设我们的 Project Structure 如下：
+
+```
+src/main/java
+├── config
+│   └── ProjectConfiguration.java
+├── model
+│   └── Comment.java
+├── proxies
+│   ├── CommentNotificationProxy.java
+│   └── EmailCommentNotificationProxy.java
+├── repositories
+│   ├── CommentRepository.java
+│   └── DBCommentRepository.java
+├── services
+│   └── CommentService.java
+└── main
+    └── Main.java
+```
+
+Spring 就会去以下三个 package 寻找符合条件的 component。
+
+```
+"proxies"
+"services"
+"repositories"
+```
+
+你会发现，作者没有扫描 `model` package。
+
+因为里面的 `Comment` 不需要成为 Spring bean。
+
+**补充：basePackages vs basePackageClasses**
+
+作者在第 89 页还特别提到另一种写法。
+
+```
+@ComponentScan(
+    basePackageClasses = {
+        CommentService.class,
+        DBCommentRepository.class,
+        EmailCommentNotificationProxy.class
+    }
+)
+```
+
+两种方式都是用来指定需要扫描的 package。
+
+|                | `basePackages`      | `basePackageClasses`   |
+| -------------- | ------------------- | ---------------------- |
+| 指定方式       | String              | Class reference        |
+| 例子           | `"services"`        | `CommentService.class` |
+| Type-safe      | ❌                   | ✅                      |
+| Package 重命名 | 可能忘记修改 String | IDE 更容易自动处理     |
+
+注意，`basePackageClasses` 会扫描指定 class 所在的 package 及其 subpackage，所以每个 package 只需要选择一个有代表性的 class 即可。
+
+------
+
+**最后修改 Main**
+
+现在我们终于可以启动 Spring Application 了。
+
+```
+public class Main {
+
+    public static void main(String[] args) {
+
+        var context =
+            new AnnotationConfigApplicationContext(
+                ProjectConfiguration.class
+            );
+
+        var comment = new Comment();
+
+        comment.setAuthor("Laurentiu");
+        comment.setText("Demo comment");
+
+        var commentService =
+            context.getBean(CommentService.class);
+
+        commentService.publishComment(comment);
+    }
+}
+```
+
+运行结果：
+
+```
+Storing comment: Demo comment
+Sending notification for comment: Demo comment
+```
+
+和之前完全一样。
+
+但是 Application 背后的运作方式已经发生了变化。
+
+**Before Spring — Section 4.1**
+
+```
+var commentRepository =
+    new DBCommentRepository();
+
+var commentNotificationProxy =
+    new EmailCommentNotificationProxy();
+
+var commentService =
+    new CommentService(
+        commentRepository,
+        commentNotificationProxy
+    );
+```
+
+**After Spring — Section 4.2**
+
+```
+var commentService =
+    context.getBean(CommentService.class);
+```
+
+现在 `Main` 不需要关心 `CommentService` 有多少个 dependency，也不需要知道它们具体是什么 implementation。
+
+它只需要向 Spring 请求一个准备好的 `CommentService`。
+
+这就是 Chapter 3 学过的 **Inversion of Control（IoC）** 在实际 Application 中的体现。
+
+------
+
+**其他 Dependency Injection 方式也支持 Abstraction 吗？**
+
+在第 90–91 页，作者还特别说明，Chapter 3 学过的其他 DI 方式同样支持 interface。
+
+**Constructor Injection**
+
+就是刚才使用的方式。
+
+```
+@Component
+public class CommentService {
+
+    private final CommentRepository repository;
+
+    public CommentService(CommentRepository repository) {
+        this.repository = repository;
+    }
+}
+```
+
+**Field Injection**
+
+对应书中的 `sq-ch4-ex3`。
+
+```
+@Component
+public class CommentService {
+
+    @Autowired
+    private CommentRepository commentRepository;
+
+    @Autowired
+    private CommentNotificationProxy
+        commentNotificationProxy;
+}
+```
+
+**Setter Injection**
+
+```
+@Component
+public class CommentService {
+
+    private CommentRepository repository;
+
+    @Autowired
+    public void setRepository(
+            CommentRepository repository) {
+
+        this.repository = repository;
+    }
+}
+```
+
+**使用 @Bean**
+
+对应书中的 `sq-ch4-ex4`。
+
+```
+@Configuration
+public class ProjectConfiguration {
+
+    @Bean
+    public CommentRepository commentRepository() {
+        return new DBCommentRepository();
+    }
+
+    @Bean
+    public CommentNotificationProxy commentNotificationProxy() {
+        return new EmailCommentNotificationProxy();
+    }
+
+    @Bean
+    public CommentService commentService(
+            CommentRepository commentRepository,
+            CommentNotificationProxy commentNotificationProxy) {
+
+        return new CommentService(
+            commentRepository,
+            commentNotificationProxy
+        );
+    }
+}
+```
+
+在这个版本中，我们可以移除之前的 `@Component` 和 `@ComponentScan`，因为我们已经手动通过 `@Bean` 注册这些 bean。
+
+无论使用哪一种 DI 方式，Spring 都能够根据 interface type 寻找合适的 implementation bean。
+
+对于一般的必需 dependency，建议优先使用 Constructor Injection。
+
+------
+
+### **4.2.2 Choosing what to auto-wire from multiple implementations of an abstraction**
+
+**当一个 Interface 有多个 Implementation 时会发生什么？**
+
+让我们继续刚才的故事。
+
+你的 Comment Application 已经成功上线了。
+
+目前每当有人留言，系统就会发送一封 Email。
+
+某一天，你的老板找到你：
+
+> 很多用户根本不会及时查看 Email。我们能不能增加手机 Push Notification 的功能？
+
+你心想，幸好当初在 4.1 使用了 interface 来设计这个 Application。
+
+现在只需要增加一个新的 implementation。
+
+```
+@Component
+public class CommentPushNotificationProxy
+        implements CommentNotificationProxy {
+
+    @Override
+    public void sendComment(Comment comment) {
+
+        System.out.println(
+            "Sending push notification for comment: "
+            + comment.getText()
+        );
+    }
+}
+```
+
+现在我们拥有两个 implementation。
+
+```mermaid
+
+flowchart TD
+    A["CommentService"]
+    B["CommentNotificationProxy<br/>&lt;&lt;interface&gt;&gt;"]
+    C["EmailCommentNotificationProxy"]
+    D["CommentPushNotificationProxy"]
+
+    A -->|Uses| B
+    C -.->|Implements| B
+    D -.->|Implements| B
+
+```
+
+你没有修改 `CommentService` 的任何代码。
+
+```
+public CommentService(
+        CommentRepository commentRepository,
+        CommentNotificationProxy commentNotificationProxy) {
+
+    this.commentRepository = commentRepository;
+    this.commentNotificationProxy = commentNotificationProxy;
+}
+```
+
+然后你非常开心地点击 Run。
+
+结果 Application 启动失败了。
+
+```
+NoUniqueBeanDefinitionException:
+
+No qualifying bean of type
+'proxies.CommentNotificationProxy' available:
+
+expected single matching bean but found 2:
+
+commentPushNotificationProxy,
+emailCommentNotificationProxy
+```
+
+为什么？
+
+让我们再次站在 Spring 的角度思考。
+
+Spring 需要寻找一个 `CommentNotificationProxy`。
+
+| Bean Class                      | 是否符合 CommentNotificationProxy |
+| ------------------------------- | --------------------------------- |
+| `DBCommentRepository`           | ❌                                 |
+| `EmailCommentNotificationProxy` | ✅                                 |
+| `CommentPushNotificationProxy`  | ✅                                 |
+
+现在有两个符合条件的 bean。
+
+Spring 知道这两个 object 都可以完成工作，但是它不知道你的业务需求究竟是发送 Email 还是 Push Notification。
+
+而你的 constructor 只要求一个 object。
+
+```
+CommentNotificationProxy commentNotificationProxy
+```
+
+因此，在本例没有其他选择依据的情况下，Spring 无法决定应该 inject 哪一个。
+
+这其实就是我们在 **Section 3.4 Choosing from multiple beans** 学过的问题。
+
+解决方法也是一样的。
+
+- `@Primary`
+- `@Qualifier`
+
+------
+
+**Solution 1 — 使用 @Primary**
+
+对应书中的 `sq-ch4-ex5`。
+
+假设老板告诉你：
+
+> 从今天开始，系统默认使用 Push Notification。
+
+那么我们就可以在 `CommentPushNotificationProxy` 上面加上 `@Primary`。
+
+```
+@Component
+@Primary
+public class CommentPushNotificationProxy
+        implements CommentNotificationProxy {
+
+    @Override
+    public void sendComment(Comment comment) {
+
+        System.out.println(
+            "Sending push notification for comment: "
+            + comment.getText()
+        );
+    }
+}
+```
+
+而原本的 Email implementation 保持不变。
+
+```
+@Component
+public class EmailCommentNotificationProxy
+        implements CommentNotificationProxy {
+
+    // ...
+}
+```
+
+`CommentService` 也完全不需要修改。
+
+```
+public CommentService(
+        CommentRepository commentRepository,
+        CommentNotificationProxy commentNotificationProxy) {
+
+    this.commentRepository = commentRepository;
+    this.commentNotificationProxy = commentNotificationProxy;
+}
+```
+
+现在 Spring 再次寻找 dependency。
+
+```mermaid
+
+flowchart TD
+    A["需要 CommentNotificationProxy"]
+    B["EmailCommentNotificationProxy"]
+    C["CommentPushNotificationProxy<br/>@Primary"]
+    D["Inject into CommentService"]
+
+    A --> B
+    A --> C
+    C --> D
+
+    style C fill:#d4edda,stroke:#28a745,color:#155724
+
+```
+
+运行结果：
+
+```
+Storing comment: Demo comment
+Sending push notification for comment: Demo comment
+```
+
+成功了！
+
+`@Primary` 相当于告诉 Spring：
+
+> 当有多个符合条件的 bean，而使用方没有特别指定时，优先选择我。
+
+注意，另一个 Email bean 依然存在于 Spring context 中。
+
+`@Primary` 只是影响选择的优先级。
+
+**作者提到的一个实际应用场景**
+
+假设你使用一个 Third-party Library。
+
+这个 Library 已经提供了一个 interface 和默认的 implementation。
+
+但是它提供的 implementation 无法满足你的需求。
+
+于是你自己写了一个新的 implementation。
+
+```
+@Component
+@Primary
+public class MyCustomImplementation
+        implements SomeInterface {
+
+    // 自己的实现
+}
+```
+
+这样，在两个 implementation 都注册为 bean 的情况下，你就可以让 Spring 优先使用自己编写的 implementation，同时保留 Library 原有的代码。
+
+这就是书中 Figure 4.10 想表达的场景。
+
+------
+
+**Solution 2 — 使用 @Qualifier**
+
+对应书中的 `sq-ch4-ex6`。
+
+过了几天，老板又来找你。
+
+这一次，他告诉你：
+
+> 用户收到新留言时，我们使用 Push Notification。但是用户需要重置密码时，我们还是希望发送 Email。
+
+现在你的系统里面有两个 Service。
+
+| Service          | 需要的 Notification |
+| ---------------- | ------------------- |
+| `CommentService` | Push Notification   |
+| `AnotherService` | Email Notification  |
+
+两个 Service 都依赖同一个 interface。
+
+```
+CommentNotificationProxy
+```
+
+如果单纯使用 `@Primary`，两个没有额外指定的 Service 都会获得相同的默认 implementation。
+
+我们需要更精确地控制每个 Service 获得哪一个 bean。
+
+这时候就需要 `@Qualifier`。
+
+**Step 1 — 给不同的 Implementation 加上标签**
+
+**Push Notification**
+
+```
+@Component
+@Qualifier("PUSH")
+public class CommentPushNotificationProxy
+        implements CommentNotificationProxy {
+
+    // ...
+}
+```
+
+**Email Notification**
+
+```
+@Component
+@Qualifier("EMAIL")
+public class EmailCommentNotificationProxy
+        implements CommentNotificationProxy {
+
+    // ...
+}
+```
+
+现在 Spring 就可以通过这些 qualifier 来区分两个 bean。
+
+| Bean Class                      | Qualifier |
+| ------------------------------- | --------- |
+| `CommentPushNotificationProxy`  | `"PUSH"`  |
+| `EmailCommentNotificationProxy` | `"EMAIL"` |
+
+**Step 2 — 在需要 Injection 的地方指定 Qualifier**
+
+**CommentService**
+
+```
+@Component
+public class CommentService {
+
+    private final CommentRepository commentRepository;
+
+    private final CommentNotificationProxy
+        commentNotificationProxy;
+
+    public CommentService(
+            CommentRepository commentRepository,
+            @Qualifier("PUSH")
+            CommentNotificationProxy commentNotificationProxy) {
+
+        this.commentRepository = commentRepository;
+
+        this.commentNotificationProxy =
+            commentNotificationProxy;
+    }
+}
+```
+
+重点看这一行：
+
+```
+@Qualifier("PUSH")
+CommentNotificationProxy commentNotificationProxy
+```
+
+它的意思是：
+
+> Spring，我需要一个符合 CommentNotificationProxy type，并且拥有 PUSH 标签的 bean。
+
+**AnotherService**
+
+```
+@Component
+public class AnotherService {
+
+    private final CommentNotificationProxy notification;
+
+    public AnotherService(
+            @Qualifier("EMAIL")
+            CommentNotificationProxy notification) {
+
+        this.notification = notification;
+    }
+}
+```
+
+它告诉 Spring：
+
+> 我也需要一个 CommentNotificationProxy，但是我要 EMAIL 的那一个。
+
+最终关系就像书中的 Figure 4.11。
+
+```mermaid
+
+flowchart TD
+    A["CommentService"]
+    B["AnotherService"]
+    C["CommentPushNotificationProxy<br/>@Qualifier(PUSH)"]
+    D["EmailCommentNotificationProxy<br/>@Qualifier(EMAIL)"]
+    E["CommentNotificationProxy<br/>&lt;&lt;interface&gt;&gt;"]
+
+    A -->|"@Qualifier(PUSH)"| C
+    B -->|"@Qualifier(EMAIL)"| D
+    C -.->|Implements| E
+    D -.->|Implements| E
+
+```
+
+两个 Service 依然只需要依赖 interface，却可以获得不同的 implementation。
+
+这就是 Abstraction 配合 Dependency Injection 带来的灵活性。
+
+**一个容易混淆的小细节**
+
+书中使用 `@Qualifier` 来区分不同的 implementation。
+
+严格来说，Qualifier 和 Bean Name 是两个不同的概念。
+
+```
+@Component
+@Qualifier("PUSH")
+public class CommentPushNotificationProxy {
+}
+```
+
+这里默认的 Bean Name 依然是：
+
+```
+commentPushNotificationProxy
+```
+
+而 `"PUSH"` 是额外提供的 Qualifier。
+
+如果你想直接指定 Bean Name，也可以写：
+
+```
+@Component("PUSH")
+public class CommentPushNotificationProxy {
+}
+```
+
+Spring 也支持通过匹配 Bean Name 来满足 `@Qualifier("PUSH")`。
+
+在目前的例子中，两种写法都能达到想要的效果，但背后的概念有所区别。
+
+------
+
+### **4.2.3 @Primary vs @Qualifier**
+
+你可以将它们想象成一家餐厅的点餐系统。
+
+餐厅提供两种饮料：
+
+- Coffee
+- Tea
+
+餐厅规定，如果顾客没有特别指定，就提供 Coffee。
+
+这就是 `@Primary`。
+
+```
+@Component
+@Primary
+public class Coffee implements Drink {
+}
+```
+
+但是某一位顾客明确要求 Tea。
+
+这就是 `@Qualifier`。
+
+```
+public Customer(@Qualifier("TEA") Drink drink) {
+    this.drink = drink;
+}
+```
+
+即使 Coffee 是默认选项，明确要求 Tea 的顾客仍然会获得 Tea。
+
+|          | `@Primary`                        | `@Qualifier`                    |
+| -------- | --------------------------------- | ------------------------------- |
+| 作用     | 指定默认选择                      | 指定符合特定条件的选择          |
+| 使用位置 | Bean 定义处                       | Bean 定义处或 Injection Point   |
+| 适合场景 | 大多数地方使用相同 implementation | 不同地方需要不同 implementation |
+| 记忆方式 | Default                           | Specific                        |
+
+两者也可以同时使用。
+
+Spring 会先根据 `@Qualifier` 缩小符合条件的候选范围，再在需要时考虑 `@Primary`。
+
+------
+
+### **4.2.4 Abstraction 和 DI 到底各自解决了什么问题？**
+
+学到这里，我希望你能够区分这两个概念，因为它们经常一起出现，很容易让人误以为它们是同一件事情。
+
+让我们观察代码是如何一步一步演变的。
+
+**Version 1 — 直接创建 Concrete Class**
+
+```
+public class CommentService {
+
+    private final DBCommentRepository repository =
+        new DBCommentRepository();
+}
+```
+
+这里 `CommentService` 同时决定了两件事情。
+
+- 使用哪一种 implementation。
+- 如何创建这个 implementation。
+
+如果以后要更换 Database implementation，就需要修改 `CommentService`。
+
+------
+
+**Version 2 — 使用 Abstraction**
+
+```
+public class CommentService {
+
+    private final CommentRepository repository =
+        new DBCommentRepository();
+}
+```
+
+现在 variable 使用 interface type。
+
+但是，`CommentService` 依然需要知道 `DBCommentRepository` 的存在，因为它自己创建了这个 object。
+
+------
+
+**Version 3 — Abstraction + Dependency Injection**
+
+```
+public class CommentService {
+
+    private final CommentRepository repository;
+
+    public CommentService(CommentRepository repository) {
+        this.repository = repository;
+    }
+}
+```
+
+现在 `CommentService` 完全不需要知道具体的 implementation。
+
+外部可以这样提供 dependency：
+
+```
+new CommentService(new DBCommentRepository());
+```
+
+未来也可以这样：
+
+```
+new CommentService(new FileCommentRepository());
+```
+
+甚至在 Unit Testing 时：
+
+```
+new CommentService(new FakeCommentRepository());
+```
+
+`CommentService` 本身不需要修改。
+
+这就是 4.1 已经实现的设计。
+
+------
+
+**Version 4 — Abstraction + Dependency Injection + Spring**
+
+```
+@Component
+public class CommentService {
+
+    private final CommentRepository repository;
+
+    public CommentService(CommentRepository repository) {
+        this.repository = repository;
+    }
+}
+@Component
+public class DBCommentRepository
+        implements CommentRepository {
+
+    // ...
+}
+```
+
+现在连创建 object 和建立 dependency 的工作，也交给 Spring 来处理了。
+
+这就是 4.2 完成的事情。
+
+| Concept                 | 解决的问题                              |
+| ----------------------- | --------------------------------------- |
+| Interface / Abstraction | 我需要什么功能？                        |
+| Implementation          | 这个功能具体如何实现？                  |
+| Dependency Injection    | 谁负责将需要的 object 提供给我？        |
+| Spring IoC Container    | 谁负责自动创建、管理和组装这些 object？ |
+| `@Primary`              | 有多个选择时，默认使用谁？              |
+| `@Qualifier`            | 在这个地方，具体需要谁？                |
+
+------
+
+### **4.2.5 整个 Section 4.2 总结**
+
+```mermaid
+
+flowchart TD
+    A["Dependency Injection with Abstractions"]
+
+    A --> B["4.2.1<br/>Deciding which objects should be beans"]
+    A --> C["4.2.2<br/>Multiple implementations"]
+
+    B --> D["需要 Spring 管理"]
+    B --> E["普通 Data Object"]
+
+    D --> F["@Component 或 @Bean"]
+    E --> G["直接使用 new"]
+
+    F --> H["根据 Interface Type 寻找 Bean"]
+
+    C --> I["@Primary<br/>默认选择"]
+    C --> J["@Qualifier<br/>具体选择"]
+
+```
+
+如果这一节只能记住三件事情，我希望你记住以下三件。
+
+**第一，并非所有 Object 都需要成为 Spring bean。**
+
+像 `Comment` 这种只负责携带数据的 object，通常可以自己创建。
+
+**第二，Spring 支持通过 Interface 进行 Dependency Injection。**
+
+```
+public CommentService(CommentRepository repository)
+```
+
+Spring 会寻找符合这个 interface type 的 implementation bean，并将它的 reference inject 进去。
+
+**第三，当多个 Bean 符合同一个 Interface 时，可以使用 `@Primary` 或 `@Qualifier` 来帮助 Spring 选择。**
+
+最后，你应该能够理解，为什么在真实的 Java Backend Project 中，经常会看到这样的代码：
+
+```
+@Service
+public class UserService {
+
+    private final UserRepository userRepository;
+
+    public UserService(UserRepository userRepository) {
+        this.userRepository = userRepository;
+    }
+}
+```
+
+即使 `UserRepository` 是一个 interface，Spring 依然可以为它提供合适的 implementation bean。
+
+至于为什么这里使用 `@Service`，而我们目前一直使用 `@Component`，正好就是下一节 **4.3 Focusing on object responsibilities with stereotype annotations** 要讨论的内容。
