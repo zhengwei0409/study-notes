@@ -4977,3 +4977,871 @@ UDP 希望在 IP 提供的服务之上，只增加少量必要的功能。
 那么，Sender 究竟是如何利用仅仅 **16 bits 的 Checksum**，让 Receiver 有能力检测一整段数据中发生的错误？
 
 这就是下一节要解决的问题。
+
+### 3.3.2 UDP Checksum
+
+上一节 **3.3.1 UDP Segment Structure**，我们认识了 UDP header 里面的四个 fields。
+
+| Field            | Size        | 作用                           |
+| ---------------- | ----------- | ------------------------------ |
+| Source Port      | 16 bits     | 谁发送的                       |
+| Destination Port | 16 bits     | 应该交给哪个 socket            |
+| Length           | 16 bits     | UDP segment 有多长             |
+| **Checksum**     | **16 bits** | **数据在传输过程中有没有损坏** |
+
+这一节，我们就来深入了解最后一个 field —— **Checksum**。
+
+------
+
+**1. 为什么我们需要 Checksum？**
+
+想象一下，你正在玩一款 multiplayer online game。
+
+你的角色目前有 100 HP，游戏服务器需要通过 UDP 把这个信息发送给你的电脑。
+
+为了方便理解，假设 HP 使用 8 bits 来表示。
+
+```
+100 = 01100100
+```
+
+Server 发送了这个数据。
+
+```mermaid
+
+flowchart LR
+    A["Game Server<br/>HP = 100"] --> B["Router A"]
+    B --> C["Router B"]
+    C --> D["Router C"]
+    D --> E["Your Computer"]
+
+```
+
+但是，在传输过程中，由于某种原因，例如电磁干扰（noise），其中一个 bit 从 `0` 变成了 `1`。
+
+```
+Sender:    01100100  = 100
+Receiver:  01101100  = 108
+               ↑
+          Bit flipped
+```
+
+你的电脑最终收到的是 108 HP。
+
+问题来了。
+
+**你的电脑怎么知道自己收到的数据是错误的？**
+
+对于你的电脑来说，108 完全是一个合法的数字。它也没有看过 Server 原本发送的数据。
+
+它根本没有办法直接判断。
+
+这就是 Checksum 想要解决的问题。
+
+> Sender 在发送数据之前，先根据数据计算出一个额外的数值，一起发送给 Receiver。Receiver 利用这个数值检查数据有没有发生变化。
+
+这个额外的数值就叫作 **Checksum**。
+
+------
+
+**2. Checksum 的设计思想**
+
+先不要急着看 binary，我们用平时熟悉的十进制来理解。
+
+假设我想通过电话告诉你三个数字。
+
+```
+12
+25
+30
+```
+
+但是电话的信号很差，你有可能会听错。
+
+于是，我决定在告诉你这三个数字之后，再告诉你它们的总和。
+
+```
+12 + 25 + 30 = 67
+```
+
+所以我会告诉你四个数字。
+
+```
+12, 25, 30, 67
+```
+
+其中最后一个数字就是用来检查的。
+
+*情况一：你没有听错*
+
+```
+Received Data: 12, 25, 30
+Checksum:      67
+
+12 + 25 + 30 = 67
+
+67 == 67  ✅
+```
+
+*情况二：你听错了一个数字*
+
+你把 25 听成了 28。
+
+```
+Received Data: 12, 28, 30
+Checksum:      67
+
+12 + 28 + 30 = 70
+
+70 != 67  ❌
+```
+
+虽然你不知道原本正确的数字是什么，但是你知道某个地方出了问题。
+
+这就是 **Error Detection** 的基本思想。
+
+UDP Checksum 背后的理念也是一样的，只不过电脑使用 binary，而且计算方式稍微特别一点。
+
+------
+
+**3. UDP 如何计算 Checksum？**
+
+书中第 174 页有一句比较难理解的话：
+
+> UDP at the sender side performs the 1s complement of the sum of all the 16-bit words in the segment, with any overflow encountered during the sum being wrapped around.
+
+这句话其实描述了三个操作。
+
+1. 将数据划分成多个 **16-bit words**。
+2. 将所有 words 加起来，遇到 overflow 就进行 **Wraparound**。
+3. 对最终结果进行 **1's Complement**。
+
+我们一个一个来理解。
+
+*3.1 什么是 16-bit word？*
+
+这里的 word 和英文单词没有关系。
+
+在这里，一个 word 代表一组 16 bits 的数据，也就是 2 bytes。
+
+假设我们有以下 48 bits 的数据。
+
+```
+011001100110000001010101010101011000111100001100
+```
+
+UDP 会将它划分成三个 16-bit words。
+
+```
+Word 1: 0110011001100000
+
+Word 2: 0101010101010101
+
+Word 3: 1000111100001100
+```
+
+这就是书中使用的例子。
+
+为什么是 16 bits？
+
+因为 UDP 使用的是一种称为 **Internet Checksum** 的算法，其计算单位和最终结果都是 16 bits，刚好能够存放在 UDP header 的 Checksum field 里面。
+
+------
+
+*3.2 什么是 Wraparound？*
+
+在学习 Wraparound 之前，我们先回忆一下 binary addition。
+
+```
+0 + 0 = 0
+
+0 + 1 = 1
+
+1 + 0 = 1
+
+1 + 1 = 10
+```
+
+最后一种情况会产生 carry。
+
+为了方便观察，我们暂时使用 4 bits 来计算。
+
+```
+    1011    (11)
+  + 0110    (6)
+  -------
+   10001    (17)
+```
+
+问题来了。
+
+我们只有 4 bits 的空间，但是现在的结果需要 5 bits 才能存放。
+
+这种情况就叫作 **Overflow**。
+
+```
+   1 | 0001
+   ↑     ↑
+Overflow  4 bits
+```
+
+一般的固定长度 unsigned integer addition 可能会直接丢弃最左边的 `1`。
+
+但是 UDP Checksum 的做法是将这个多出来的 `1` 加回到最右边。
+
+```
+    0001
+  + 0001
+  ------
+    0010
+```
+
+所以最终结果是 `0010`。
+
+这个操作就叫作 **Wraparound**，也称为 **End-around Carry**。
+
+之所以叫 Wraparound，是因为你可以想象最左边多出来的 bit 绕了一圈，回到最右边重新参与计算。
+
+如果加回来之后又产生 overflow，就继续重复这个过程。
+
+------
+
+*3.3 什么是 1's Complement？*
+
+这个就非常简单了。
+
+把所有的 `0` 变成 `1`，所有的 `1` 变成 `0`。
+
+例如：
+
+```
+Original:          10110010
+
+1's Complement:    01001101
+```
+
+在 Java 里面，你可以把它理解为 Bitwise NOT operator `~`，只保留需要的位数。
+
+那么为什么 UDP 要特地进行这个操作呢？
+
+我们先完成书中的计算，你就会明白这个设计的巧妙之处。
+
+------
+
+**4. Sender 如何计算 Checksum？（书中的例子）**
+
+现在我们回到书中第 174 页的例子。
+
+假设 Sender 有三个 16-bit words。
+
+```
+Word 1: 0110011001100000
+Word 2: 0101010101010101
+Word 3: 1000111100001100
+```
+
+*Step 1：将 Word 1 和 Word 2 相加*
+
+```
+    0110011001100000
+  + 0101010101010101
+  ------------------
+    1011101110110101
+```
+
+目前没有 overflow，所以直接继续。
+
+*Step 2：将结果与 Word 3 相加*
+
+```
+    1011101110110101
+  + 1000111100001100
+  ------------------
+   10100101011000001
+```
+
+注意！
+
+现在的结果有 17 bits。
+
+```
+  1 | 0100101011000001
+  ↑
+Overflow
+```
+
+所以我们需要进行 Wraparound。
+
+```
+    0100101011000001
+  + 0000000000000001
+  ------------------
+    0100101011000010
+```
+
+这就是所有 words 相加之后的结果。
+
+*Step 3：进行 1's Complement*
+
+将所有 bits 翻转。
+
+```
+Sum:       0100101011000010
+           ↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓
+Checksum:  1011010100111101
+```
+
+最终得到：
+
+**Checksum = `1011010100111101`**
+
+*Step 4：将 Checksum 放进 UDP header*
+
+Sender 把刚刚计算出来的结果放进 Checksum field，然后将整个 UDP segment 发送出去。
+
+```mermaid
+
+flowchart TD
+    A["UDP Segment<br/>Checksum field = 0"]
+    B["Divide into 16-bit words"]
+    C["Add all words"]
+    D{"Overflow?"}
+    E["Wraparound"]
+    F["1's Complement"]
+    G["Store result in Checksum field"]
+    H["Send UDP Segment"]
+
+    A --> B --> C --> D
+    D -->|Yes| E
+    E --> D
+    D -->|No| F
+    F --> G --> H
+
+```
+
+这里暂时跟着课本简化计算范围，实际参与计算的数据我们稍后再讨论。
+
+------
+
+**5. Receiver 如何检查 Checksum？**
+
+现在轮到 Receiver 了。
+
+Receiver 收到了刚才的三个 words，以及 Sender 计算出来的 Checksum。
+
+```
+Word 1:    0110011001100000
+Word 2:    0101010101010101
+Word 3:    1000111100001100
+Checksum:  1011010100111101
+```
+
+Receiver 的工作非常简单。
+
+**将所有的 words，包括 Checksum，一起加起来，同样处理 Wraparound。**
+
+我们已经知道前三个 words 相加的结果。
+
+```
+    0100101011000010    Sum
+  + 1011010100111101    Checksum
+  ------------------
+    1111111111111111
+```
+
+结果全部都是 `1`！
+
+这意味着 Checksum 检查通过了。
+
+| 最终结果           | Receiver 的判断 |
+| ------------------ | --------------- |
+| `1111111111111111` | 没有检测到错误  |
+| `1111111111111110` | 检测到错误      |
+| `1111011111111111` | 检测到错误      |
+| `0111111111111111` | 检测到错误      |
+
+只要其中有任何一个 bit 是 `0`，就代表检测到了错误（假设启用了 Checksum）。
+
+------
+
+**6. 为什么需要 1's Complement？**
+
+现在我们可以回答刚才的问题了。
+
+假设计算出来的 Sum 是：
+
+```
+10110010
+```
+
+它的 1's Complement 是：
+
+```
+01001101
+```
+
+当你把它们加起来的时候：
+
+```
+    10110010
+  + 01001101
+  ----------
+    11111111
+```
+
+你有没有发现一件事情？
+
+每一个位置一定都是以下两种情况之一。
+
+```
+1 + 0 = 1
+0 + 1 = 1
+```
+
+所以无论原本的 Sum 是什么，只要加上自己的 1's Complement，结果一定全部都是 `1`。
+
+用数学表示就是：
+
+\[ S+\overline{S}=2^{16}-1=65535 \]
+
+这就是这个设计的巧妙之处。
+
+Sender 事先计算出一个能够让总和变成全 `1` 的数值。Receiver 只需要将收到的所有内容加起来，然后检查是否全部为 `1`。
+
+这样一来，Receiver 甚至可以直接将 Checksum field 当作普通的 16-bit word 一起参与计算。
+
+------
+
+**7. 如果传输过程中真的发生了错误呢？**
+
+我们使用一个简化的 8-bit 例子。
+
+*Sender*
+
+```
+    00110010    (50)
+  + 00010100    (20)
+  ----------
+    01000110    (70)
+```
+
+进行 1's Complement。
+
+```
+Sum:       01000110
+Checksum:  10111001
+```
+
+Sender 将数据发送出去。
+
+但是在传输过程中，第一个数字发生了 bit flip。
+
+```
+Original:  00110010    (50)
+Received:  00110011    (51)
+                  ↑
+              Bit flipped
+```
+
+*Receiver*
+
+Receiver 将收到的数据和 Checksum 加起来。
+
+```
+    00110011    (51)
+  + 00010100    (20)
+  ----------
+    01000111    (71)
+
+    01000111
+  + 10111001
+  ----------
+   100000000
+```
+
+进行 Wraparound。
+
+```
+    00000000
+  + 00000001
+  ----------
+    00000001
+```
+
+最终结果：
+
+```
+Expected: 11111111
+Actual:   00000001
+
+❌ Error Detected
+```
+
+虽然 Receiver 不知道到底是哪一个 bit 出了问题，但是它知道这份数据已经损坏了。
+
+------
+
+**8. Checksum 能够检测到所有错误吗？**
+
+这是一个非常重要的问题。
+
+答案是 **不能**。
+
+还记得刚才打电话的例子吗？
+
+假设我发送以下数据。
+
+```
+12 + 25 + 30 = 67
+```
+
+但是你把两个数字都听错了。
+
+```
+13 + 24 + 30 = 67
+```
+
+第一个数字增加了 1，第二个数字减少了 1。
+
+两个错误刚好互相抵消。
+
+最终的 Checksum 仍然是正确的。
+
+UDP Checksum 也存在相同的问题。
+
+例如，使用简化的 4-bit 数据：
+
+|              | Original   | Received   |
+| ------------ | ---------- | ---------- |
+| Word 1       | `0100` (4) | `0101` (5) |
+| Word 2       | `0011` (3) | `0010` (2) |
+| Sum          | `0111` (7) | `0111` (7) |
+| Checksum     | `1000`     | `1000`     |
+| Verification | `1111` ✅   | `1111` ✅   |
+
+虽然两个 bits 已经发生了变化，但是 Receiver 完全没有发现。
+
+因此，你需要区分以下两个概念。
+
+- **Checksum failed** — 确定检测到了错误。
+- **Checksum passed** — 没有检测到错误，但仍然有可能存在错误。
+
+UDP Checksum 能够检测所有 single-bit errors，但某些 multiple-bit errors 可能逃过检查。
+
+------
+
+**9. Ethernet 已经有 Error Detection，为什么 UDP 还需要？**
+
+这是书中接下来提出的一个非常值得思考的问题。
+
+还记得 Chapter 1 学过的 Internet protocol stack 吗？
+
+| Layer             | Protocol Example      |
+| ----------------- | --------------------- |
+| Application Layer | HTTP, DNS             |
+| Transport Layer   | UDP                   |
+| Network Layer     | IP                    |
+| Link Layer        | Ethernet, Wi-Fi       |
+| Physical Layer    | Physical transmission |
+
+其实很多 Link Layer protocols，例如 Ethernet，本身就已经提供 Error Detection。
+
+那么为什么 Transport Layer 还要再做一次？
+
+难道不会重复工作吗？
+
+我们来想象一次真实的数据传输过程。
+
+```mermaid
+
+flowchart LR
+    A["Host A"] -->|"Link 1"| B["Router 1"]
+    B -->|"Link 2"| C["Router 2"]
+    C -->|"Link 3"| D["Host B"]
+
+    A -.->|"UDP Checksum<br/>End-to-End"| D
+
+```
+
+Link Layer 通常只负责检查相邻两个设备之间的数据传输。
+
+例如：
+
+- Host A → Router 1
+- Router 1 → Router 2
+- Router 2 → Host B
+
+UDP 则负责从最初的 Host A 一直到最终的 Host B。
+
+这里存在两个问题。
+
+*原因一：并非所有 Link 都提供 Error Detection*
+
+Internet 是由大量不同的 networks 组成的。
+
+你的数据在传输过程中，可能经过 Wi-Fi、Ethernet，以及其他不同的 Link Layer technologies。
+
+```mermaid
+
+flowchart LR
+    A["Host A"] -->|"Error Checking ✅"| B["Router 1"]
+    B -->|"No Error Checking ❌"| C["Router 2"]
+    C -->|"Error Checking ✅"| D["Host B"]
+
+```
+
+假设中间的某一段 Link 没有提供 Error Detection，而且数据刚好在这里损坏了。
+
+后面的 Link 即使提供 Error Detection，也可能只是准确地把已经损坏的数据传下去。
+
+所以我们不能完全依赖 Link Layer。
+
+*原因二：数据可能在 Router 内部损坏*
+
+这个原因更加有意思。
+
+假设所有的 Link 都提供 Error Detection，而且每一次传输都完全正确。
+
+那么数据是否就一定安全了呢？
+
+还是不一定。
+
+还记得 Chapter 1 学过的 **Store-and-Forward Transmission** 吗？
+
+Router 收到 packet 以后，可能需要暂时将它保存在 memory 或 buffer 里面，等待下一次传输。
+
+想象以下情况。
+
+```mermaid
+
+flowchart TD
+    A["Host A sends<br/>01100100"]
+    B["Router receives<br/>01100100"]
+    C["Link Layer Check<br/>Passed ✅"]
+    D["Stored in Router Memory"]
+    E["Memory Bit Error<br/>01101100"]
+    F["New Link Layer Frame<br/>New Error Checking Value"]
+    G["Host B receives<br/>01101100"]
+    H["Link Layer Check<br/>Passed ✅"]
+    I["UDP Checksum<br/>Failed ❌"]
+
+    A --> B --> C --> D --> E --> F --> G --> H --> I
+
+```
+
+整个过程是这样的。
+
+1. Router 正确收到 `01100100`，Link Layer 检查通过。
+2. 数据暂时存储在 Router memory 里面。
+3. Memory 发生 bit error，数据变成 `01101100`。
+4. Router 准备发送数据，根据已经损坏的数据生成新的 Link Layer error checking value。
+5. Host B 正确收到 Router 发出的 `01101100`，Link Layer 检查再次通过。
+6. Host B 使用原始 Sender 计算的 UDP Checksum，终于发现数据发生了变化。
+
+你会发现，每一段 Link 的传输都没有问题，但是最终收到的数据依然是错误的。
+
+这就是为什么我们需要 **End-to-End Error Detection**。
+
+------
+
+**10. End-to-End Principle**
+
+这里作者顺便介绍了一个在 Computer Networking 领域非常著名的设计原则。
+
+**End-to-End Principle**
+
+这个原则来自 Saltzer、Reed 和 Clark 在 1984 年发表的经典论文 *End-to-End Arguments in System Design*。
+
+我们可以用一个寄快递的故事来理解。
+
+假设你从 Kuala Lumpur 寄一台 MacBook 给 Penang 的朋友。
+
+中间经过三个物流中心。
+
+每个物流中心都会检查包裹，确保这一段运输没有出现问题。
+
+但是即使每个物流中心都说检查通过，你的朋友收到包裹之后，还是需要亲自打开，确认 MacBook 有没有损坏。
+
+因为只有最终的接收者，才能完成整个交付过程的检查。
+
+对应到 Networking：
+
+| 快递场景         | Networking                   |
+| ---------------- | ---------------------------- |
+| 寄件人           | Sender                       |
+| 收件人           | Receiver                     |
+| 物流中心         | Router                       |
+| 每段运输的检查   | Link-by-Link Error Detection |
+| 最终收件人的检查 | End-to-End Error Detection   |
+
+End-to-End Principle 的核心思想是：
+
+> 如果某项功能必须由通信两端才能完整实现，那么系统就应该在两端实现这项功能。
+
+底层仍然可以提供类似的功能，例如尽早发现错误、减少不必要的传输，从而提高效率。
+
+但系统不能仅仅因为底层已经提供了部分功能，就假设整个 End-to-End 的需求已经得到满足。
+
+UDP Checksum 就是这个原则的一个典型例子。
+
+------
+
+**11. UDP Checksum 检测到错误之后会做什么？**
+
+假设 Receiver 已经发现了数据损坏。
+
+接下来呢？
+
+它会要求 Sender 重新发送吗？
+
+它会尝试修复错误的 bit 吗？
+
+**UDP 本身都不会。**
+
+按照书中的描述，一些 UDP implementations 会直接丢弃损坏的 segment，另一些 implementations 可能会将损坏的数据交给 Application，并附带警告。实际常见的系统通常会直接丢弃检查失败的 segment。
+
+```mermaid
+
+flowchart TD
+    A["Receive UDP Segment"]
+    B["Verify Checksum"]
+    C{"All bits are 1?"}
+    D["Deliver to Application"]
+    E["Error Detected"]
+    F["Discard Segment"]
+    G["Deliver with Warning"]
+
+    A --> B --> C
+    C -->|Yes| D
+    C -->|No| E
+    E --> F
+    E --> G
+
+```
+
+这里要认识三个不同的概念。
+
+| Concept          | 解决的问题             | UDP 本身是否提供 |
+| ---------------- | ---------------------- | ---------------- |
+| Error Detection  | 数据有没有损坏？       | ✅                |
+| Error Correction | 能不能修复损坏的数据？ | ❌                |
+| Retransmission   | 能不能要求重新发送？   | ❌                |
+
+这也解释了为什么 UDP 即使拥有 Checksum，仍然属于 **Unreliable Data Transfer**。
+
+它有能力发现很多错误，却没有提供相应的恢复机制。
+
+而且如果整个 UDP segment 在途中丢失了，Receiver 连 Checksum 都收不到，自然无法通过 Checksum 发现这次丢失。
+
+------
+
+**12. 补充：Checksum 到底检查哪些数据？**
+
+在上一节 3.3.1 的结尾，作者其实提到了一个细节，但为了让读者先理解核心原理，暂时省略了。
+
+真实的 UDP Checksum 计算范围包括：
+
+| 部分             | 是否参与计算 |
+| ---------------- | ------------ |
+| IP Pseudo Header | ✅            |
+| UDP Header       | ✅            |
+| UDP Payload      | ✅            |
+
+*什么是 Pseudo Header？*
+
+Pseudo 有「虚拟的、模拟的」的意思。
+
+UDP 会借用 IP header 里面的一些信息来参与 Checksum 计算。
+
+以 IPv4 为例。
+
+| Pseudo Header Field    | Size    |
+| ---------------------- | ------- |
+| Source IP Address      | 32 bits |
+| Destination IP Address | 32 bits |
+| Zero                   | 8 bits  |
+| Protocol               | 8 bits  |
+| UDP Length             | 16 bits |
+
+为什么 UDP 还需要关心 IP Address？
+
+想象一下，你寄了一份文件给 Alice。
+
+文件内容完全正确，没有任何损坏，但是由于地址信息出现错误，文件最终被送到了 Bob 手上。
+
+如果我们只检查文件内容，就可能无法发现这个问题。
+
+因此，将 Source IP、Destination IP 等信息纳入 Checksum，也有助于检测错误投递。
+
+之所以叫 Pseudo Header，是因为它只是为了计算 Checksum 而临时构造出来的，并不会作为额外的 UDP header 发送出去。
+
+另外还有三个实现细节：
+
+- Sender 计算 Checksum 时，先将 Checksum field 设置为 `0`。
+- 如果数据长度是奇数个 bytes，就在计算时临时补上一个全 `0` 的 byte，凑成完整的 16-bit word。这个 padding 不会随 UDP segment 发送。
+- 在 IPv4 中，UDP Checksum 可以关闭，而 IPv6 中通常必须使用 UDP Checksum。
+
+这些细节现阶段理解即可，重点仍然是前面的计算原理。
+
+------
+
+**13. 总结与下一节的联系**
+
+我们回顾一下整个 UDP Checksum 的工作流程。
+
+```mermaid
+
+flowchart TD
+    subgraph Sender
+        A["Prepare Data"]
+        B["Divide into 16-bit Words"]
+        C["Addition with Wraparound"]
+        D["1's Complement"]
+        E["Insert Checksum"]
+        A --> B --> C --> D --> E
+    end
+
+    E --> F["Internet<br/>Possible Bit Errors"]
+
+    subgraph Receiver
+        G["Receive Segment"]
+        H["Add All Words Including Checksum<br/>with Wraparound"]
+        I{"Result = 0xFFFF?"}
+        J["No Error Detected"]
+        K["Error Detected"]
+        G --> H --> I
+        I -->|Yes| J
+        I -->|No| K
+    end
+
+    F --> G
+
+```
+
+如果你只想记住这一节最重要的知识，记住以下四句话就足够了。
+
+- **Sender** — 将所有 16-bit words 相加，处理 Wraparound，然后进行 1's Complement。
+- **Receiver** — 将所有 words 连同 Checksum 一起相加，检查结果是否全部为 `1`。
+- **End-to-End Principle** — 即使每一段 Link 都有 Error Detection，通信两端仍然需要进行检查。
+- **Limitation** — Checksum 可以检测错误，但无法保证发现所有错误，也不负责恢复数据。
+
+------
+
+至此，我们已经学完了 **3.3 Connectionless Transport: UDP**。
+
+不过，你有没有发现，我们其实还留下了几个没有解决的问题？
+
+假设你现在要自己设计一个 Transport Layer protocol。
+
+你已经从 UDP 学会了如何使用 Checksum 检测错误。
+
+但是：
+
+- 如果 Receiver 发现数据损坏了，该如何通知 Sender？
+- 如果 Sender 发送的数据在途中直接消失了怎么办？
+- 如果 Receiver 发出的确认消息也丢失了怎么办？
+- 如果 Sender 重新发送，导致 Receiver 收到两份相同的数据怎么办？
+
+这些问题，就是下一节 **3.4 Principles of Reliable Data Transfer** 要带我们一步一步解决的。
+
+接下来，作者会带你从零开始设计一个能够可靠传输数据的 protocol。
