@@ -3731,3 +3731,959 @@ public class UserService {
 即使 `UserRepository` 是一个 interface，Spring 依然可以为它提供合适的 implementation bean。
 
 至于为什么这里使用 `@Service`，而我们目前一直使用 `@Component`，正好就是下一节 **4.3 Focusing on object responsibilities with stereotype annotations** 要讨论的内容。
+
+## **4.3 Focusing on object responsibilities with stereotype annotations**
+
+这一节很短，只有两页（Page 96–97），但是它回答了一个你以后阅读 Spring 项目时一定会遇到的问题。
+
+为什么有时候我们使用 `@Component`，有时候使用 `@Service`，有时候又使用 `@Repository`？
+
+它们之间到底有什么区别？
+
+我们从上一节的例子继续。
+
+------
+
+### **4.3.1 回顾一下我们目前的设计**
+
+还记得 Chapter 4 一开始，我们需要开发一个允许用户发布 Comment 的功能吗？
+
+假设你正在使用 Instagram，在朋友的照片下面留了一条 Comment。
+
+当你点击 Publish 的时候，Backend 需要完成两件事情。
+
+1. 将你的 Comment 保存到 Database。
+2. 通知你的朋友有人在他的照片下面留言。
+
+在 Section 4.1 和 4.2，我们已经将这些工作分配给不同的 Object。
+
+```mermaid
+
+flowchart TD
+    A["CommentService<br/>publishComment()"]
+
+    B["CommentRepository<br/>&lt;&lt;interface&gt;&gt;"]
+    C["CommentNotificationProxy<br/>&lt;&lt;interface&gt;&gt;"]
+
+    D["DBCommentRepository"]
+    E["EmailCommentNotificationProxy"]
+
+    F[("Database")]
+    G["Email Server"]
+
+    A -->|"Uses"| B
+    A -->|"Uses"| C
+
+    D -.->|"Implements"| B
+    E -.->|"Implements"| C
+
+    D --> F
+    E --> G
+
+```
+
+我们也已经学习了如何使用 Dependency Injection，让 Spring 帮我们建立这些 Object 之间的关系。
+
+当时我们的代码大概是这样的。
+
+**CommentService**
+
+```
+@Component
+public class CommentService {
+
+    private final CommentRepository commentRepository;
+    private final CommentNotificationProxy commentNotificationProxy;
+
+    public CommentService(
+            CommentRepository commentRepository,
+            CommentNotificationProxy commentNotificationProxy) {
+
+        this.commentRepository = commentRepository;
+        this.commentNotificationProxy = commentNotificationProxy;
+    }
+
+    public void publishComment(Comment comment) {
+        commentRepository.storeComment(comment);
+        commentNotificationProxy.sendComment(comment);
+    }
+}
+```
+
+**DBCommentRepository**
+
+```
+@Component
+public class DBCommentRepository implements CommentRepository {
+
+    @Override
+    public void storeComment(Comment comment) {
+        System.out.println("Storing comment: " + comment.getText());
+    }
+}
+```
+
+**EmailCommentNotificationProxy**
+
+```
+@Component
+public class EmailCommentNotificationProxy
+        implements CommentNotificationProxy {
+
+    @Override
+    public void sendComment(Comment comment) {
+        System.out.println("Sending email: " + comment.getText());
+    }
+}
+```
+
+目前为止，这些代码完全可以正常运行。
+
+Spring 可以找到这三个 Class，创建相应的 Bean，并完成 Dependency Injection。
+
+**但是，如果你仔细观察，你会发现这三个 Class 明明负责完全不同的工作，却使用了相同的 `@Component`。**
+
+这就是本节的出发点。
+
+------
+
+### **4.3.2 为什么只有 @Component 还不够？**
+
+想象一下，你刚刚加入一家拥有 1,000 名员工的公司。
+
+公司里的每个人都佩戴着员工证。
+
+但是所有员工证上面都只写着：
+
+> Employee
+
+你知道他们都是这家公司的员工，但是你不知道谁是 Software Engineer，谁是 HR，谁是 Accountant。
+
+假设现在你的电脑坏了，你应该找谁？
+
+你可能需要一个一个去询问他们负责什么工作。
+
+如果公司将员工证改成这样呢？
+
+| Name  | Position          |
+| ----- | ----------------- |
+| Alex  | Software Engineer |
+| John  | Accountant        |
+| Alice | HR                |
+| David | IT Support        |
+
+现在你马上就知道应该找 David。
+
+实际上，他们仍然都是 Employee，只是我们进一步标明了每个人的工作职责。
+
+Spring 也是同样的道理。
+
+之前我们写：
+
+```
+@Component
+public class CommentService {
+}
+```
+
+`@Component` 告诉我们，这个 Class 是一个由 Spring 管理的 Component。
+
+但是单独看这个 Annotation，我们无法知道它在整个 Application 中负责什么工作。
+
+当然，我们还可以通过 Class Name 和 Method 来判断。
+
+但是在一个拥有几百甚至几千个 Class 的项目中，如果能够通过统一的 Annotation 直接表达 Object 的 Responsibility，就可以让整个项目更容易阅读和理解。
+
+因此，Spring 提供了更加具体的 Annotation。
+
+```
+@Service
+@Repository
+```
+
+它们和 `@Component` 一样，都属于 **Stereotype Annotations**。
+
+------
+
+### **4.3.3 什么是 Stereotype Annotation？**
+
+我们先理解一下为什么 Spring 使用 **Stereotype** 这个单词。
+
+在日常英语中，Stereotype 经常用来表示人们对某一类人或事物的固定印象。
+
+而在 Software Engineering 中，Stereotype 可以用来标识一个元素在系统中所扮演的角色。
+
+例如，当我们看到：
+
+```
+@Service
+public class CommentService {
+}
+```
+
+即使我们还没有阅读里面的代码，也已经可以预期这个 Class 应该负责 Business Logic。
+
+当我们看到：
+
+```
+@Repository
+public class DBCommentRepository {
+}
+```
+
+我们可以预期这个 Class 应该负责 Data Persistence。
+
+所以在 Spring 中，Stereotype Annotation 可以帮助我们表达两件事情：
+
+- 这个 Class 的 Object 应该由 Spring 管理。
+- 这个 Object 在 Application 中扮演什么角色。
+
+目前我们认识了三个 Stereotype Annotations。
+
+```mermaid
+
+flowchart TD
+    A["@Component<br/>Generic Component"]
+
+    B["@Service<br/>Business Logic"]
+    C["@Repository<br/>Data Persistence"]
+
+    A --> B
+    A --> C
+```
+
+其中，`@Service` 和 `@Repository` 都是更加具体的 `@Component`。
+
+接下来我们分别理解它们。
+
+------
+
+### **4.3.4 @Service — 负责实现 Use Case**
+
+书中提到了一个很重要的概念：
+
+> The services are the objects with the responsibility of implementing the use cases.
+
+这里我们需要先理解什么是 **Use Case**。
+
+**什么是 Use Case？**
+
+假设你正在开发 Instagram。
+
+从用户的角度来看，他可以使用这个 Application 完成很多事情。
+
+- Publish a comment
+- Delete a comment
+- Like a post
+- Follow a user
+
+每一个用户希望通过系统完成的目标，都可以构成一个 Use Case。
+
+现在我们专注于其中一个。
+
+**Publish a comment**
+
+用户只需要点击一个按钮，但是 Backend 可能需要执行很多操作。
+
+假设未来我们的需求增加了。
+
+```mermaid
+
+flowchart TD
+    A["User clicks Publish"]
+    B["Check whether user is allowed to comment"]
+    C["Check comment content"]
+    D["Store comment"]
+    E["Send notification"]
+    F["Return result"]
+
+    A --> B
+    B --> C
+    C --> D
+    D --> E
+    E --> F
+
+```
+
+那么问题来了。
+
+谁来负责决定这些操作的执行顺序？
+
+谁来决定用户是否允许发布 Comment？
+
+谁来决定保存 Comment 之后是否需要发送 Notification？
+
+这就是 Service 的 Responsibility。
+
+**使用 @Service**
+
+因此，作者将原本的：
+
+```
+@Component
+public class CommentService {
+}
+```
+
+修改成：
+
+```
+@Service
+public class CommentService {
+}
+```
+
+完整代码如下。
+
+```
+@Service
+public class CommentService {
+
+    private final CommentRepository commentRepository;
+    private final CommentNotificationProxy commentNotificationProxy;
+
+    public CommentService(
+            CommentRepository commentRepository,
+            CommentNotificationProxy commentNotificationProxy) {
+
+        this.commentRepository = commentRepository;
+        this.commentNotificationProxy = commentNotificationProxy;
+    }
+
+    public void publishComment(Comment comment) {
+
+        commentRepository.storeComment(comment);
+
+        commentNotificationProxy.sendComment(comment);
+    }
+}
+```
+
+注意这个 Method。
+
+```
+public void publishComment(Comment comment) {
+
+    commentRepository.storeComment(comment);
+
+    commentNotificationProxy.sendComment(comment);
+}
+```
+
+它知道发布一条 Comment 需要完成哪些事情，以及按照什么顺序完成。
+
+但是它不需要知道：
+
+- 如何建立 Database Connection。
+- 如何编写 SQL。
+- 如何连接 Email Server。
+- 如何使用 SMTP 发送 Email。
+
+这些具体的技术细节由其他 Object 负责。
+
+这也是为什么 Service 经常被称为负责 **Business Logic** 的地方。
+
+假设明天你的老板告诉你：
+
+> 用户不允许发布超过 500 个字符的 Comment。
+
+那么你可以在 Service 中加入这条 Business Rule。
+
+```
+public void publishComment(Comment comment) {
+
+    if (comment.getText().length() > 500) {
+        throw new IllegalArgumentException("Comment too long");
+    }
+
+    commentRepository.storeComment(comment);
+
+    commentNotificationProxy.sendComment(comment);
+}
+```
+
+这条规则属于你的 Application 如何运作的规定，因此放在 Service 中非常合理。
+
+**Service 负责决定一个业务目标应该如何完成。**
+
+------
+
+### **4.3.5 @Repository — 负责 Data Persistence**
+
+现在 `CommentService` 已经决定要保存 Comment 了。
+
+```
+commentRepository.storeComment(comment);
+```
+
+但是谁来真正负责保存？
+
+这就是 Repository 的工作。
+
+**什么是 Data Persistence？**
+
+还记得你之前学习 Java SE 的时候，我们可以将 Object 存放在 ArrayList 中吗？
+
+```
+List<Comment> comments = new ArrayList<>();
+
+comments.add(comment);
+```
+
+这样确实可以保存 Comment。
+
+但是，如果你关闭 Application 再重新启动呢？
+
+之前存放在 Memory 中的 Comment 就消失了。
+
+这显然不是 Instagram 希望看到的结果。
+
+因此，我们需要将数据保存到能够在 Application 停止运行后仍然保留数据的地方，例如 Database。
+
+这就是 **Data Persistence** 所关注的问题。
+
+而负责管理这些数据的 Object，我们通常称为 Repository。
+
+**使用 @Repository**
+
+因此，作者将原本的：
+
+```
+@Component
+public class DBCommentRepository implements CommentRepository {
+}
+```
+
+修改成：
+
+```
+@Repository
+public class DBCommentRepository implements CommentRepository {
+
+    @Override
+    public void storeComment(Comment comment) {
+
+        System.out.println(
+            "Storing comment: " + comment.getText()
+        );
+    }
+}
+```
+
+书中为了让我们专注于 Spring Context，暂时使用 `System.out.println()` 模拟 Database 操作。
+
+在真实项目中，这里可能会使用你之前学习过的 JDBC、MyBatis 或 JPA。
+
+例如，假设使用 Spring 的 `JdbcTemplate`，代码可能是这样的：
+
+```
+@Repository
+public class DBCommentRepository implements CommentRepository {
+
+    private final JdbcTemplate jdbcTemplate;
+
+    public DBCommentRepository(JdbcTemplate jdbcTemplate) {
+        this.jdbcTemplate = jdbcTemplate;
+    }
+
+    @Override
+    public void storeComment(Comment comment) {
+
+        String sql = """
+            INSERT INTO comments (author, text)
+            VALUES (?, ?)
+            """;
+
+        jdbcTemplate.update(
+            sql,
+            comment.getAuthor(),
+            comment.getText()
+        );
+    }
+}
+```
+
+你现在不需要特地学习 `JdbcTemplate`，只需要观察 SQL 出现在哪里。
+
+它出现在 Repository 中。
+
+假设有一天，你需要修改 Database Table 的名称。
+
+```
+INSERT INTO comments
+```
+
+变成：
+
+```
+INSERT INTO user_comments
+```
+
+你只需要修改 Repository 中相应的 SQL。
+
+`CommentService` 仍然可以保持原样。
+
+```
+commentRepository.storeComment(comment);
+```
+
+这也呼应了 Section 4.1 学习的 Decoupling 和 Abstraction。
+
+**Repository 负责数据如何被保存、读取、修改和删除。**
+
+------
+
+### **4.3.6 那么 CommentNotificationProxy 应该使用什么？**
+
+现在我们已经有了：
+
+```
+@Service
+public class CommentService {
+}
+```
+
+以及：
+
+```
+@Repository
+public class DBCommentRepository {
+}
+```
+
+那负责发送 Email 的 `EmailCommentNotificationProxy` 呢？
+
+你可能会猜测 Spring 是不是也提供了一个这样的 Annotation。
+
+```
+@Proxy
+public class EmailCommentNotificationProxy {
+}
+```
+
+实际上，Spring 并没有为这里这种 Proxy Responsibility 提供专门的 Stereotype Annotation。
+
+因此，我们继续使用通用的 `@Component`。
+
+```
+@Component
+public class EmailCommentNotificationProxy
+        implements CommentNotificationProxy {
+
+    @Override
+    public void sendComment(Comment comment) {
+
+        System.out.println(
+            "Sending email: " + comment.getText()
+        );
+    }
+}
+```
+
+这也是为什么即使 Spring 已经提供了 `@Service` 和 `@Repository`，我们仍然需要 `@Component`。
+
+当一个 Object 需要由 Spring 管理，但是没有合适的专用 Stereotype Annotation 时，就可以使用 `@Component`。
+
+------
+
+### **4.3.7 理解书中的 Figure 4.12**
+
+现在我们重新看一下整个 Application 的设计。
+
+```mermaid
+
+flowchart TD
+    A["@Service<br/>CommentService<br/>publishComment()"]
+
+    B["&lt;&lt;interface&gt;&gt;<br/>CommentRepository<br/>storeComment()"]
+
+    C["&lt;&lt;interface&gt;&gt;<br/>CommentNotificationProxy<br/>sendComment()"]
+
+    D["@Repository<br/>DBCommentRepository"]
+
+    E["@Component<br/>EmailCommentNotificationProxy"]
+
+    A -->|"Uses"| B
+    A -->|"Uses"| C
+
+    D -.->|"Implements"| B
+    E -.->|"Implements"| C
+
+    style A fill:#dbeafe,stroke:#2563eb,color:#000
+    style D fill:#dcfce7,stroke:#16a34a,color:#000
+    style E fill:#fef3c7,stroke:#d97706,color:#000
+
+```
+
+| Class                           | Annotation    | Responsibility               |
+| ------------------------------- | ------------- | ---------------------------- |
+| `CommentService`                | `@Service`    | 决定发布 Comment 的完整流程  |
+| `DBCommentRepository`           | `@Repository` | 负责与 Database 交互         |
+| `EmailCommentNotificationProxy` | `@Component`  | 负责与外部 Email System 交互 |
+
+这里还有一个非常值得注意的细节。
+
+**为什么两个 Interface 都没有 Annotation？**
+
+```
+public interface CommentRepository {
+
+    void storeComment(Comment comment);
+}
+public interface CommentNotificationProxy {
+
+    void sendComment(Comment comment);
+}
+```
+
+因为 Interface 在这里负责定义 Contract。
+
+Spring 需要创建 Object，而普通 Java Interface 本身无法直接被 Instantiate。
+
+你无法这样做：
+
+```
+new CommentRepository(); // Compilation error
+```
+
+但是你可以这样做：
+
+```
+new DBCommentRepository();
+```
+
+因此，在本章使用的 Component Scanning 机制中，我们将 Stereotype Annotation 放在具体的 Implementation Class 上。
+
+```
+@Repository
+public class DBCommentRepository implements CommentRepository {
+}
+```
+
+之后 Spring 仍然可以通过 Interface Type 完成 Dependency Injection。
+
+这正是 Section 4.2 教给我们的知识。
+
+> 将来你学习 Spring Data JPA 或 MyBatis 时，可能会看到 Framework 直接为 Interface 创建 Proxy Object。那涉及额外的注册机制，与本章普通的 Component Scanning 有所区别。
+
+------
+
+### **4.3.8 Spring 内部是如何识别 @Service 和 @Repository 的？**
+
+这一部分是我额外补充的，帮助你理解背后的原理。
+
+你可能会有一个疑问。
+
+在 Chapter 2，我们学习了 Spring 通过 `@ComponentScan` 寻找被 `@Component` 标记的 Class。
+
+```
+@Configuration
+@ComponentScan(basePackages = "com.example")
+public class ProjectConfig {
+}
+```
+
+但是现在我们已经将 `@Component` 删除了。
+
+```
+@Service
+public class CommentService {
+}
+```
+
+为什么 Spring 仍然能够找到它？
+
+答案就在 `@Service` 自己的 Source Code 中。
+
+**看看 @Service 的定义**
+
+如果你在 IntelliJ IDEA 中按住 `Command` 并点击 `@Service`，你会看到类似下面的代码。
+
+```
+@Target(ElementType.TYPE)
+@Retention(RetentionPolicy.RUNTIME)
+@Documented
+@Component
+public @interface Service {
+
+    @AliasFor(annotation = Component.class)
+    String value() default "";
+}
+```
+
+注意这一行。
+
+```
+@Component
+public @interface Service
+```
+
+原来，**`@Service` 自己也被 `@Component` 标记了。**
+
+同样的，我们看看 `@Repository`。
+
+```
+@Target(ElementType.TYPE)
+@Retention(RetentionPolicy.RUNTIME)
+@Documented
+@Component
+public @interface Repository {
+
+    @AliasFor(annotation = Component.class)
+    String value() default "";
+}
+```
+
+它同样被 `@Component` 标记了。
+
+**Meta-Annotation**
+
+当一个 Annotation 被用来标记另一个 Annotation 时，我们称它为 **Meta-Annotation**。
+
+```mermaid
+
+flowchart BT
+    A["CommentService"]
+    B["@Service"]
+    C["@Component"]
+
+    D["DBCommentRepository"]
+    E["@Repository"]
+
+    A -->|"Annotated with"| B
+    B -->|"Annotated with"| C
+
+    D -->|"Annotated with"| E
+    E -->|"Annotated with"| C
+
+```
+
+Spring 在进行 Component Scanning 的时候，也会检查这种 Meta-Annotation 关系。
+
+所以当 Spring 遇到：
+
+```
+@Service
+public class CommentService {
+}
+```
+
+它能够发现 `@Service` 上面存在 `@Component`，于是将这个 Class 识别为 Component 候选，并注册相应的 Bean Definition。
+
+这就是为什么你不需要同时写：
+
+```
+@Component
+@Service
+public class CommentService {
+}
+```
+
+只需要写：
+
+```
+@Service
+public class CommentService {
+}
+```
+
+就足够了。
+
+------
+
+### **4.3.9 它们真的只有名称上的区别吗？**
+
+这是一个面试中也经常出现的问题。
+
+假设我故意将代码写成这样：
+
+```
+@Repository
+public class CommentService {
+}
+@Service
+public class DBCommentRepository {
+}
+```
+
+Application 还能不能正常运行？
+
+**在本章的例子中，可以。**
+
+Spring 仍然可以识别这些 Class，并创建相应的 Bean。
+
+Spring 不会因为你在 `@Repository` 中编写了 Business Logic，就自动阻止你。
+
+Annotation 本身也不会替你检查 Class 的设计是否合理。
+
+但是，这样写会误导其他 Developer，让他们错误理解这些 Class 的 Responsibility。
+
+另外，在真实项目中，`@Repository` 还存在一个额外的重要用途。
+
+**Exception Translation**
+
+假设你使用不同的 Data Access 技术。
+
+- JDBC
+- Hibernate
+- JPA
+
+它们可能抛出不同类型的 Exception。
+
+Spring 提供了一套统一的 `DataAccessException` Hierarchy，让 Application 可以使用较为统一的方式处理 Data Access 相关的问题。
+
+在配置了相应的 Exception Translation 机制后，`@Repository` 可以作为识别需要进行这种处理的 Class 的标记。
+
+例如：
+
+```mermaid
+
+flowchart TD
+    A["Persistence Technology Exception"]
+    B["@Repository Bean"]
+    C["Spring Exception Translation"]
+    D["DataAccessException hierarchy"]
+
+    A --> B
+    B --> C
+    C --> D
+
+```
+
+目前你只需要知道存在这个额外功能即可，等以后学习 Data Access 时再深入理解。
+
+| 特性                                            | `@Component` | `@Service` | `@Repository` |
+| ----------------------------------------------- | ------------ | ---------- | ------------- |
+| 可以被 Component Scan 发现                      | ✅            | ✅          | ✅             |
+| 可以注册为 Spring Bean                          | ✅            | ✅          | ✅             |
+| 支持 Dependency Injection                       | ✅            | ✅          | ✅             |
+| 明确标记 Business Logic Responsibility          | ❌            | ✅          | ❌             |
+| 明确标记 Data Persistence Responsibility        | ❌            | ❌          | ✅             |
+| 可作为 Persistence Exception Translation 的标记 | ❌            | ❌          | ✅             |
+
+------
+
+### **4.3.10 如何在真实项目中选择 Annotation？**
+
+以后当你创建一个 Class 的时候，可以按照下面的思路判断。
+
+```mermaid
+
+flowchart TD
+    A["Do I want Spring to manage this object?"]
+
+    A -->|"No"| B["No stereotype annotation needed"]
+    A -->|"Yes"| C{"What is its responsibility?"}
+
+    C -->|"Implement Use Cases"| D["@Service"]
+    C -->|"Manage Data Persistence"| E["@Repository"]
+    C -->|"No specific stereotype fits"| F["@Component"]
+
+    style D fill:#dbeafe,stroke:#2563eb,color:#000
+    style E fill:#dcfce7,stroke:#16a34a,color:#000
+    style F fill:#fef3c7,stroke:#d97706,color:#000
+
+```
+
+例如，我们扩展一下目前的 Instagram 项目。
+
+| Class                    | Annotation    |
+| ------------------------ | ------------- |
+| `CommentService`         | `@Service`    |
+| `UserService`            | `@Service`    |
+| `OrderService`           | `@Service`    |
+| `DBCommentRepository`    | `@Repository` |
+| `DBUserRepository`       | `@Repository` |
+| `EmailNotificationProxy` | `@Component`  |
+| `SmsNotificationProxy`   | `@Component`  |
+| `Comment`                | 不需要        |
+| `User`                   | 不需要        |
+
+最后两个 `Comment` 和 `User` 是 Model，负责表示 Application 所处理的数据。
+
+通常每当用户发布一条新的 Comment，我们就创建一个新的 Comment Object。
+
+```
+Comment comment = new Comment();
+
+comment.setAuthor("Alex");
+comment.setText("Hello!");
+```
+
+它们无需像 Service 那样作为 Spring Bean 进行管理。
+
+------
+
+### **4.3.11 将整个 Chapter 4 串联起来**
+
+其实 Chapter 4 的三个 Section 存在非常清晰的递进关系。
+
+```mermaid
+
+flowchart TD
+    A["4.1 Using interfaces to define contracts"]
+    B["Define what each object must do"]
+    C["4.2 Using dependency injection with abstractions"]
+    D["Let Spring provide the implementation"]
+    E["4.3 Focusing on object responsibilities"]
+    F["Explicitly identify each object's role"]
+
+    A --> B
+    B --> C
+    C --> D
+    D --> E
+    E --> F
+
+```
+
+**Section 4.1 — 定义 Contract**
+
+```
+public interface CommentRepository {
+
+    void storeComment(Comment comment);
+}
+```
+
+让不同的 Implementation 遵守相同的 Contract，降低 Coupling。
+
+**Section 4.2 — 注入 Implementation**
+
+```
+public CommentService(CommentRepository repository) {
+    this.repository = repository;
+}
+```
+
+让 Spring 寻找符合 Interface Type 的 Bean，并完成 Dependency Injection。
+
+**Section 4.3 — 明确 Responsibility**
+
+```
+@Service
+public class CommentService {
+}
+@Repository
+public class DBCommentRepository implements CommentRepository {
+}
+```
+
+让阅读代码的 Developer 能够快速理解每一个 Object 在 Application 中扮演的角色。
+
+------
+
+### **4.3.12 总结**
+
+如果你只想记住这一节最重要的知识，可以记住下面三个问题。
+
+| Annotation    | 它表达的意思                                 |
+| ------------- | -------------------------------------------- |
+| `@Component`  | 我是一个需要由 Spring 管理的 Component。     |
+| `@Service`    | 我负责实现 Application 的 Use Case。         |
+| `@Repository` | 我负责管理 Application 的 Data Persistence。 |
+
+三者都可以让 Spring 创建和管理 Bean。
+
+而 `@Service` 和 `@Repository` 本身也都被 `@Component` 标记，这就是为什么它们能够被 Component Scanning 发现。
+
+**Chapter 4 真正希望培养你的能力，是如何运用 Java 的 Abstraction、Spring 的 Dependency Injection，以及清晰的 Object Responsibility，设计一个容易理解、容易修改、容易扩展的 Application。**
