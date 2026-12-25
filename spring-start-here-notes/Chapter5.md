@@ -431,3 +431,1895 @@ Chapter 5 将带我们回答三个问题。
 3. **How to choose?** 在真实的 application 中，我们应该如何选择合适的管理方式？
 
 接下来的 **5.1 Using the singleton bean scope**，就会从我们过去一直在使用的 default behavior 开始讲解。
+
+## **5.1 Using the singleton bean scope**
+
+在 Chapter 2、3 和 4，我们已经学习了如何让 Spring 管理 object，以及如何让这些 object 互相合作。
+
+但如果你仔细想一想，其实还有几个问题，我们一直没有讨论过。
+
+假设你正在开发一个类似 Facebook 的社交平台，有以下三个 class。
+
+- `CommentService` 负责处理评论相关的业务。
+- `UserService` 负责处理用户相关的业务。
+- `CommentRepository` 负责操作储存在 database 中的评论。
+
+其中，`CommentService` 和 `UserService` 都需要使用 `CommentRepository`。
+
+```mermaid
+
+flowchart TD
+    A[CommentService] --> C[CommentRepository]
+    B[UserService] --> C
+    C --> D[(Database)]
+
+```
+
+现在有几个很值得思考的问题。
+
+1. Spring 会为这两个 Service 分别创建一个 `CommentRepository` 吗？
+2. 如果有 1,000 个用户同时发表评论，Spring 会创建 1,000 个 `CommentService` 吗？
+3. 如果所有用户共用同一个 `CommentService`，他们的数据不会互相干扰吗？
+4. Spring 究竟在什么时候创建这些 object？Application 启动时，还是第一次使用时？
+
+这就是整个 5.1 要解决的问题。
+
+作者将它分成三个部分。
+
+| Section                                       | 核心问题                       |
+| --------------------------------------------- | ------------------------------ |
+| 5.1.1 How singleton beans work                | Spring 如何创建和共享 object？ |
+| 5.1.2 Singleton beans in real-world scenarios | 共享 object 会带来什么问题？   |
+| 5.1.3 Using eager and lazy instantiation      | Spring 什么时候创建 object？   |
+
+------
+
+### **5.1.1 How singleton beans work**
+
+**为什么需要 singleton？**
+
+让我们暂时忘记 Spring，回到最普通的 Java 程序。
+
+假设你有一个 `CommentRepository`。
+
+```
+public class CommentRepository {
+
+    public void save(String comment) {
+        // Save comment into database
+    }
+}
+```
+
+然后你有两个 Service。
+
+```
+public class CommentService {
+
+    private CommentRepository repository =
+        new CommentRepository();
+}
+public class UserService {
+
+    private CommentRepository repository =
+        new CommentRepository();
+}
+```
+
+当你执行以下代码时：
+
+```
+CommentService cs = new CommentService();
+UserService us = new UserService();
+```
+
+Memory 中会出现什么？
+
+```mermaid
+
+flowchart TD
+    subgraph Heap
+        A[CommentService] --> C[CommentRepository #1]
+        B[UserService] --> D[CommentRepository #2]
+    end
+
+    C --> E[(Database)]
+    D --> E
+
+```
+
+我们创建了两个不同的 `CommentRepository` instance。
+
+但仔细想想，如果 `CommentRepository` 只是提供一些操作 database 的 method，本身没有储存某个特定用户的数据，那么我们真的需要两个 instance 吗？
+
+其实没有必要。
+
+我们完全可以这样写。
+
+```
+CommentRepository repository = new CommentRepository();
+
+CommentService cs = new CommentService(repository);
+UserService us = new UserService(repository);
+```
+
+现在两个 Service 共享同一个 `CommentRepository`。
+
+```mermaid
+
+flowchart TD
+    subgraph Heap
+        A[CommentService] --> C[CommentRepository #1]
+        B[UserService] --> C
+    end
+
+    C --> D[(Database)]
+
+```
+
+这样做可以减少不必要的 object creation 和 memory consumption。
+
+而当我们使用 Spring 时，就可以将这项管理工作交给 Spring。
+
+这也是 Spring 默认采用的管理方式。
+
+**Singleton Bean Scope。**
+
+------
+
+**什么是 Singleton Bean Scope？**
+
+先理解 Scope 这个单词。
+
+Scope 在这里描述的是 Spring 如何管理一个 bean 的 instance，包括什么时候复用已有的 instance，以及什么时候需要创建新的 instance。
+
+对于 Singleton Bean Scope，你可以记住以下定义。
+
+> 在同一个 Spring context 中，对于同一个 bean definition，Spring 只管理一个共享的 instance。每次请求这个 bean 时，都会获得指向同一个 instance 的 reference。
+
+这里有三个非常重要的条件。
+
+- 同一个 Spring context
+- 同一个 bean definition
+- 同一个 object instance
+
+而且 **singleton 是 Spring 默认的 bean scope**。
+
+这意味着，当你在之前的章节中使用以下 annotations 时，其实你已经一直在使用 singleton。
+
+```
+@Component
+@Service
+@Repository
+@Controller
+@Bean
+```
+
+只是之前我们没有特别讨论它。
+
+例如：
+
+```
+@Service
+public class CommentService {
+}
+```
+
+在 scope 方面，等同于：
+
+```
+@Service
+@Scope("singleton")
+public class CommentService {
+}
+```
+
+通常我们不需要特地写出 `@Scope("singleton")`。
+
+------
+
+**使用 @Bean 创建 singleton bean**
+
+**对应书本 Figure 5.2、Listing 5.1 和 Listing 5.2，Project `sq-ch5-ex1`。**
+
+我们来看看作者的第一个实验。
+
+**Step 1 — 创建 CommentService**
+
+```
+public class CommentService {
+}
+```
+
+一个非常普通的 Java class。
+
+**Step 2 — 将 CommentService 加入 Spring context**
+
+```
+@Configuration
+public class ProjectConfig {
+
+    @Bean
+    public CommentService commentService() {
+        return new CommentService();
+    }
+}
+```
+
+回忆一下 Chapter 2。
+
+默认情况下，使用 `@Bean` 时，method name 会成为 bean name。
+
+因此 Spring 会管理一个这样的 bean。
+
+| Property   | Value            |
+| ---------- | ---------------- |
+| Bean name  | `commentService` |
+| Bean type  | `CommentService` |
+| Bean scope | `singleton`      |
+
+**Step 3 — 尝试获取两次**
+
+```
+public class Main {
+
+    public static void main(String[] args) {
+
+        var c = new AnnotationConfigApplicationContext(
+            ProjectConfig.class
+        );
+
+        var cs1 = c.getBean(
+            "commentService",
+            CommentService.class
+        );
+
+        var cs2 = c.getBean(
+            "commentService",
+            CommentService.class
+        );
+
+        System.out.println(cs1 == cs2);
+    }
+}
+```
+
+先不要看答案。
+
+你觉得会输出 `true` 还是 `false`？
+
+答案是：
+
+```
+true
+```
+
+为什么？
+
+因为 `cs1` 和 `cs2` 都指向同一个 object。
+
+```mermaid
+
+flowchart TD
+    subgraph Main
+        A[cs1]
+        B[cs2]
+    end
+
+    subgraph Spring Context
+        C["commentService<br/>CommentService instance #1"]
+    end
+
+    A --> C
+    B --> C
+
+```
+
+这里需要回忆一个 Java SE 的知识。
+
+当 `==` 用于比较两个 object reference 时，它检查的是两个 reference 是否指向同一个 object。
+
+例如：
+
+```
+CommentService a = new CommentService();
+CommentService b = new CommentService();
+
+System.out.println(a == b); // false
+```
+
+而：
+
+```
+CommentService a = new CommentService();
+CommentService b = a;
+
+System.out.println(a == b); // true
+```
+
+Spring 的 singleton 行为就类似第二种情况。
+
+即使你调用一万次 `getBean()`，只要请求的是同一个 singleton bean，获得的仍然是同一个 instance 的 reference。
+
+------
+
+**可是 @Bean method 里面明明写了 new，为什么没有创建两个 object？**
+
+这是初学 Spring 时很容易产生的疑问。
+
+```
+@Bean
+public CommentService commentService() {
+    return new CommentService();
+}
+```
+
+既然里面写了：
+
+```
+return new CommentService();
+```
+
+那么每次调用 `getBean()`，不应该都会执行一次 `new` 吗？
+
+关键在于：
+
+**调用 `getBean()` 和重新执行 `@Bean` method 是两件不同的事情。**
+
+Spring 内部会保存已经创建好的 singleton instance。
+
+为了方便理解，你可以暂时想象 Spring 内部有一个类似这样的 Map。
+
+```
+Map<String, Object> singletonObjects = new HashMap<>();
+```
+
+当 Spring 初始化 context 时，它会根据 bean definition 创建 object，然后保存起来。
+
+简化后的逻辑类似：
+
+```
+CommentService service = new CommentService();
+
+singletonObjects.put("commentService", service);
+```
+
+此时 Spring 内部的情况可以想象成：
+
+| Bean name        | Object reference     |
+| ---------------- | -------------------- |
+| `commentService` | `CommentService@101` |
+
+当你第一次调用：
+
+```
+var cs1 = c.getBean("commentService");
+```
+
+类似于：
+
+```
+var cs1 = singletonObjects.get("commentService");
+```
+
+第二次调用：
+
+```
+var cs2 = c.getBean("commentService");
+```
+
+类似于：
+
+```
+var cs2 = singletonObjects.get("commentService");
+```
+
+自然就会得到同一个 object。
+
+```mermaid
+
+flowchart TD
+    A["getBean()"] --> B{Singleton instance<br/>already exists?}
+
+    B -->|Yes| C[Return existing instance]
+    B -->|No| D[Create instance]
+    D --> E[Store instance]
+    E --> C
+
+```
+
+这只是帮助你理解的简化模型。实际 Spring 内部还有 dependency resolution、bean initialization、thread synchronization 等机制。
+
+不过，现在你只需要掌握一个核心概念：
+
+**Spring 会记住已经创建好的 singleton bean。**
+
+------
+
+**Spring Singleton 和 Singleton Design Pattern 有什么区别？**
+
+**对应书本 Figure 5.1。**
+
+作者在这一节特别提醒，如果你以前学习过 Design Patterns，很可能会对 Spring 的 singleton 感到困惑。
+
+因为这两个概念虽然都叫 Singleton，但它们对「唯一」的定义有所不同。
+
+**Traditional Singleton Design Pattern**
+
+假设你希望一个 class 在通常的 Java application 环境中只提供一个 instance。
+
+你可能会这样写：
+
+```
+public class CommentService {
+
+    private static final CommentService INSTANCE =
+        new CommentService();
+
+    private CommentService() {
+    }
+
+    public static CommentService getInstance() {
+        return INSTANCE;
+    }
+}
+```
+
+注意这里的设计。
+
+```
+private CommentService() {
+}
+```
+
+Constructor 是 private。
+
+因此外部无法直接执行：
+
+```
+new CommentService(); // Compilation error
+```
+
+外部只能通过：
+
+```
+CommentService a = CommentService.getInstance();
+CommentService b = CommentService.getInstance();
+
+System.out.println(a == b); // true
+```
+
+在这种设计中，`CommentService` 自己负责控制 instance 的创建。
+
+**Spring Singleton**
+
+在 Spring 中，你不需要 private constructor，也不需要 static instance。
+
+```
+public class CommentService {
+}
+```
+
+你甚至可以这样配置：
+
+```
+@Configuration
+public class ProjectConfig {
+
+    @Bean
+    public CommentService commentService1() {
+        return new CommentService();
+    }
+
+    @Bean
+    public CommentService commentService2() {
+        return new CommentService();
+    }
+}
+```
+
+这里有一个很有趣的问题。
+
+两个 method 都返回 `CommentService`，而且两个 bean 都是 singleton。
+
+那么 Spring context 中究竟有几个 `CommentService` instance？
+
+答案是 **两个**。
+
+```mermaid
+
+flowchart TD
+    subgraph Spring Context
+        A[commentService1] --> C[CommentService instance #1]
+        B[commentService2] --> D[CommentService instance #2]
+    end
+
+```
+
+因为我们定义了两个不同的 bean。
+
+| Bean name         | Bean type        | Instance | Scope     |
+| ----------------- | ---------------- | -------- | --------- |
+| `commentService1` | `CommentService` | Object A | singleton |
+| `commentService2` | `CommentService` | Object B | singleton |
+
+我们可以通过代码验证。
+
+```
+var a = c.getBean("commentService1");
+var b = c.getBean("commentService1");
+
+var x = c.getBean("commentService2");
+var y = c.getBean("commentService2");
+
+System.out.println(a == b); // true
+System.out.println(x == y); // true
+System.out.println(a == x); // false
+```
+
+每一个 bean 都有自己唯一的 instance。
+
+但它们可以属于相同的 class。
+
+**两者的区别**
+
+|                                            | Singleton Design Pattern        | Spring Singleton                    |
+| ------------------------------------------ | ------------------------------- | ----------------------------------- |
+| 谁负责管理 instance？                      | Class 自己                      | Spring container                    |
+| 如何取得 instance？                        | `getInstance()`                 | DI 或 `getBean()`                   |
+| 是否需要 private constructor？             | 通常需要                        | 不需要                              |
+| 唯一性的范围                               | 通常每个 ClassLoader 中的 class | 每个 container 中的 bean definition |
+| 同一个 class 能否有多个受管理的 instance？ | 通常不允许                      | 可以                                |
+
+这也解释了为什么 Chapter 3 会出现 `@Primary` 和 `@Qualifier`。
+
+因为即使所有 bean 都是 singleton，Spring context 仍然可以拥有多个相同 type 的 bean。
+
+**Singleton 并不代表一个 class 只能有一个 object。**
+
+------
+
+**使用 stereotype annotations 创建 singleton bean**
+
+**对应书本 Figure 5.3、Figure 5.4 和 Listing 5.3，Project `sq-ch5-ex2`。**
+
+前面的例子使用了 `@Bean`。
+
+那么如果我们使用 Chapter 4 刚刚学过的 `@Service` 和 `@Repository`，结果会有什么不同吗？
+
+我们回到最开始的评论系统。
+
+**Step 1 — CommentRepository**
+
+```
+@Repository
+public class CommentRepository {
+}
+```
+
+**Step 2 — CommentService**
+
+```
+@Service
+public class CommentService {
+
+    @Autowired
+    private CommentRepository commentRepository;
+
+    public CommentRepository getCommentRepository() {
+        return commentRepository;
+    }
+}
+```
+
+**Step 3 — UserService**
+
+```
+@Service
+public class UserService {
+
+    @Autowired
+    private CommentRepository commentRepository;
+
+    public CommentRepository getCommentRepository() {
+        return commentRepository;
+    }
+}
+```
+
+**Step 4 — Configuration class**
+
+```
+@Configuration
+@ComponentScan(basePackages = {
+    "services",
+    "repositories"
+})
+public class ProjectConfig {
+}
+```
+
+当 Spring 执行 Component Scanning 时，会发现这三个 class，并注册三个 bean。
+
+| Bean name           | Bean type           | Scope     |
+| ------------------- | ------------------- | --------- |
+| `commentService`    | `CommentService`    | singleton |
+| `userService`       | `UserService`       | singleton |
+| `commentRepository` | `CommentRepository` | singleton |
+
+接下来 Spring 发现两个 Service 都需要 `CommentRepository`。
+
+于是 Spring 将同一个 `CommentRepository` instance 的 reference 注入这两个 Service。
+
+```mermaid
+
+flowchart TD
+    subgraph Spring Context
+        A["CommentService<br/>commentRepository"]
+        B["UserService<br/>commentRepository"]
+        C["CommentRepository<br/>Instance #1"]
+
+        A -->|Autowired| C
+        B -->|Autowired| C
+    end
+
+```
+
+**Step 5 — 验证**
+
+```
+public class Main {
+
+    public static void main(String[] args) {
+
+        var c = new AnnotationConfigApplicationContext(
+            ProjectConfig.class
+        );
+
+        var s1 = c.getBean(CommentService.class);
+        var s2 = c.getBean(UserService.class);
+
+        boolean result =
+            s1.getCommentRepository()
+            ==
+            s2.getCommentRepository();
+
+        System.out.println(result);
+    }
+}
+```
+
+输出：
+
+```
+true
+```
+
+这说明无论是通过 `getBean()` 主动获取 bean，还是通过 `@Autowired` 让 Spring 自动注入 bean，singleton 的行为都是一样的。
+
+还记得 Chapter 3 的 Dependency Injection 吗？
+
+现在我们对它的理解可以更进一步了。
+
+- Dependency Injection 决定 Spring 将哪个 dependency 提供给一个 object。
+- Bean Scope 决定 Spring 提供已有的 instance，还是创建新的 instance。
+
+这两个机制是一起工作的。
+
+------
+
+### **5.1.2 Singleton beans in real-world scenarios**
+
+我认为这是整个 5.1 最重要的部分，尤其是你以后想成为 Java Backend Developer。
+
+因为理解 singleton 的行为很简单，但如果不知道如何正确使用它，就很容易在实际开发中制造出非常难以发现的 bug。
+
+**如果 1,000 个用户同时访问，会发生什么？**
+
+假设你正在开发你的 PasarPixel 项目，不过这一次我们使用 Spring Boot 来实现 backend。
+
+你有一个 `CommentService`，负责让 Buyer 在商品下面发表评论。
+
+```
+@Service
+public class CommentService {
+
+    public void publishComment(String comment) {
+        // Save comment
+    }
+}
+```
+
+现在有三个用户同时发表评论。
+
+| User    | Comment        |
+| ------- | -------------- |
+| Alice   | Great product! |
+| Bob     | Very useful!   |
+| Charlie | I love it!     |
+
+在一个典型的 Spring MVC application 中，Tomcat 可以使用不同的 thread 来处理这些同时到来的 HTTP request。
+
+```mermaid
+
+flowchart TD
+    A[Alice] --> T1[Thread 1]
+    B[Bob] --> T2[Thread 2]
+    C[Charlie] --> T3[Thread 3]
+
+    T1 --> S[CommentService]
+    T2 --> S
+    T3 --> S
+
+    S --> R[CommentRepository]
+    R --> D[(Database)]
+
+```
+
+注意，虽然这里有三个用户、三个 request、三个 thread，但是只有一个 `CommentService` instance。
+
+因为它是 singleton。
+
+即使有 1,000 个用户同时访问，这个 singleton bean 仍然只有一个 instance。
+
+那么问题来了。
+
+**如果所有人都使用同一个 object，他们的数据不会互相覆盖吗？**
+
+答案取决于你如何设计这个 class。
+
+------
+
+**一个非常危险的设计**
+
+假设你这样实现 `CommentService`。
+
+```
+@Service
+public class CommentService {
+
+    private String currentComment;
+
+    public void publishComment(String comment) {
+
+        this.currentComment = comment;
+
+        // Perform some business logic
+
+        saveToDatabase(this.currentComment);
+    }
+
+    private void saveToDatabase(String comment) {
+        System.out.println(comment);
+    }
+}
+```
+
+单独测试时，看起来完全没有问题。
+
+```
+service.publishComment("Great product!");
+```
+
+输出：
+
+```
+Great product!
+```
+
+再测试一次：
+
+```
+service.publishComment("Very useful!");
+```
+
+输出：
+
+```
+Very useful!
+```
+
+一切正常。
+
+于是你将这个 application 部署到 production。
+
+某一天，Alice 和 Bob 几乎同时提交了一条评论。
+
+**第一步 — Alice 提交评论**
+
+Thread 1 开始执行：
+
+```
+this.currentComment = "Great product!";
+```
+
+此时 object 的状态是：
+
+```
+currentComment = "Great product!";
+```
+
+但是在 Thread 1 执行 `saveToDatabase()` 之前，Thread 2 也开始执行了。
+
+**第二步 — Bob 提交评论**
+
+Thread 2 执行：
+
+```
+this.currentComment = "Very useful!";
+```
+
+因为两个 thread 使用的是同一个 `CommentService`，所以现在 object 的状态变成了：
+
+```
+currentComment = "Very useful!";
+```
+
+Alice 的评论已经被覆盖了。
+
+**第三步 — Alice 继续执行**
+
+Thread 1 继续执行：
+
+```
+saveToDatabase(this.currentComment);
+```
+
+但是此时 `currentComment` 已经是 Bob 的评论。
+
+**第四步 — Bob 继续执行**
+
+Thread 2 也执行：
+
+```
+saveToDatabase(this.currentComment);
+```
+
+最终可能出现以下结果。
+
+| User  | Original comment | Saved comment |
+| ----- | ---------------- | ------------- |
+| Alice | Great product!   | Very useful!  |
+| Bob   | Very useful!     | Very useful!  |
+
+整个过程可以这样理解。
+
+```mermaid
+
+sequenceDiagram
+    participant A as Thread 1 Alice
+    participant S as CommentService
+    participant B as Thread 2 Bob
+    participant D as Database
+
+    A->>S: currentComment = Great product!
+    B->>S: currentComment = Very useful!
+
+    Note over S: Alice's comment is overwritten
+
+    A->>S: Read currentComment
+    S-->>A: Very useful!
+    A->>D: Save Very useful!
+
+    B->>S: Read currentComment
+    S-->>B: Very useful!
+    B->>D: Save Very useful!
+
+```
+
+这就是作者在 Figure 5.5 中想要表达的问题。
+
+**Race Condition。**
+
+------
+
+**什么是 Race Condition？**
+
+当多个 thread 同时访问共享资源，其中至少一个 thread 修改该资源，而程序的正确性取决于这些操作的执行顺序时，就可能产生 Race Condition。
+
+为什么它叫 Race？
+
+你可以想象两个 thread 正在比赛，谁先执行某一个操作，会影响最终结果。
+
+有时候 Alice 的操作先完成，一切正常。
+
+有时候 Bob 在 Alice 执行到一半的时候修改了数据，结果就出错了。
+
+更麻烦的是，这类 bug 经常具有以下特点。
+
+- 自己在 IntelliJ 测试时正常。
+- 用户比较少的时候正常。
+- 用户访问量增加后偶尔出现错误。
+- 重新执行相同操作却无法重现错误。
+
+因为每次 thread 的执行顺序都可能不同。
+
+这也是为什么 concurrency bug 通常比普通的逻辑错误更难 debug。
+
+------
+
+**如何解决这个问题？**
+
+最简单的方法，就是不要将每一个 request 的数据保存在 singleton bean 的 instance field 中。
+
+将刚才的代码修改成以下形式。
+
+```
+@Service
+public class CommentService {
+
+    public void publishComment(String comment) {
+
+        // Perform some business logic
+
+        saveToDatabase(comment);
+    }
+
+    private void saveToDatabase(String comment) {
+        System.out.println(comment);
+    }
+}
+```
+
+我们只是删除了：
+
+```
+private String currentComment;
+```
+
+现在直接使用 method parameter。
+
+为什么这样就解决了刚才的问题？
+
+这就需要回忆 Java SE 中的 JVM Memory Structure。
+
+**Instance field 和 Local variable 的区别**
+
+当一个 object 被创建时，它的 instance fields 属于这个 object。
+
+如果多个 thread 共享这个 object，那么它们也会访问同一份 instance fields。
+
+但是每个 thread 都有自己的 JVM Stack，每次 method invocation 也会拥有自己的 Stack Frame，用来保存 method parameters 和 local variables 等信息。
+
+```mermaid
+
+flowchart TD
+    subgraph T1[Thread 1 Stack]
+        A["publishComment()<br/>comment = Great product!"]
+    end
+
+    subgraph T2[Thread 2 Stack]
+        B["publishComment()<br/>comment = Very useful!"]
+    end
+
+    subgraph Heap
+        C["CommentService<br/>Singleton instance"]
+    end
+
+    A --> C
+    B --> C
+
+```
+
+虽然两个 thread 使用的是同一个 `CommentService` object，但它们各自拥有独立的 method invocation。
+
+因此：
+
+- Alice 有自己的 `comment` parameter。
+- Bob 有自己的 `comment` parameter。
+- 两者不会覆盖彼此的 parameter。
+
+|                                   | Instance field | Local variable / Parameter |
+| --------------------------------- | -------------- | -------------------------- |
+| 属于谁？                          | Object         | Method invocation          |
+| 在 singleton bean 中是否共享？    | 是             | 变量本身不共享             |
+| 生命周期                          | 跟随 object    | 跟随 method invocation     |
+| 适合保存当前 request 的临时数据？ | 通常不适合     | 适合                       |
+
+需要注意，local variable 如果保存的是一个共享 mutable object 的 reference，仍然可能出现 concurrency 问题。独立的是变量本身。
+
+------
+
+**Mutable、Immutable 和 Stateless**
+
+作者在这里特别强调：
+
+> 尽量将 singleton bean 设计成 immutable，避免多个 thread 修改它的状态。
+
+为了真正理解作者的意思，我们先认识三个概念。
+
+**Mutable**
+
+一个 object 创建之后，其内部状态仍然可以改变。
+
+```
+public class User {
+
+    private String name;
+
+    public void setName(String name) {
+        this.name = name;
+    }
+}
+User user = new User();
+
+user.setName("Alice");
+user.setName("Bob");
+```
+
+这个 object 是 mutable，因为它的状态可以修改。
+
+**Immutable**
+
+一个 object 创建完成之后，其状态无法再改变。
+
+```
+public final class User {
+
+    private final String name;
+
+    public User(String name) {
+        this.name = name;
+    }
+
+    public String getName() {
+        return name;
+    }
+}
+```
+
+例如 Java 中的 `String` 就是一个经典的 immutable class。
+
+**Stateless**
+
+Stateless 表示一个 object 不需要记住上一次业务操作的数据。
+
+例如：
+
+```
+@Service
+public class CalculatorService {
+
+    public int add(int a, int b) {
+        return a + b;
+    }
+}
+```
+
+你可以执行：
+
+```
+service.add(10, 20);
+service.add(30, 40);
+```
+
+每一次计算都是独立的。
+
+`CalculatorService` 不需要记住上一次是谁调用它，也不需要保存上一次的计算结果。
+
+因此它非常适合成为 singleton bean。
+
+在实际 Spring Backend 开发中，我们通常希望 Service 是 **Stateless** 的。
+
+换句话说：
+
+**Service 可以记住自己需要与哪些 dependency 合作，但不要记住刚才服务了哪一个用户。**
+
+------
+
+**为什么作者再次推荐 Constructor Injection？**
+
+还记得 Chapter 3 中，作者一直推荐 Constructor Injection 吗？
+
+现在你会发现，除了方便测试和明确 dependency 之外，它还有另外一个重要的优势。
+
+让我们回到刚才的代码。
+
+**Field Injection**
+
+```
+@Service
+public class CommentService {
+
+    @Autowired
+    private CommentRepository commentRepository;
+}
+```
+
+这里的 `commentRepository` 可以被重新赋值。
+
+例如，在 class 内部可以执行：
+
+```
+this.commentRepository = new CommentRepository();
+```
+
+作者建议将它改成 Constructor Injection。
+
+**Constructor Injection**
+
+```
+@Service
+public class CommentService {
+
+    private final CommentRepository commentRepository;
+
+    public CommentService(
+        CommentRepository commentRepository
+    ) {
+        this.commentRepository = commentRepository;
+    }
+
+    public CommentRepository getCommentRepository() {
+        return commentRepository;
+    }
+}
+```
+
+注意这个 keyword。
+
+```
+final
+```
+
+当 constructor 执行完成之后，这个 field 就不能再被重新赋值。
+
+```
+this.commentRepository = new CommentRepository();
+// Compilation error
+```
+
+因此，我们可以更加明确地表达这个 class 的设计意图。
+
+`CommentService` 在创建时就确定了它的 dependency，之后一直使用这个 dependency。
+
+不过有一个非常重要的细节。
+
+**final 不代表整个 object 都是 immutable**
+
+例如：
+
+```
+private final List<String> comments = new ArrayList<>();
+```
+
+你不能这样做：
+
+```
+comments = new ArrayList<>(); // Compilation error
+```
+
+但是仍然可以这样做：
+
+```
+comments.add("Hello"); // Allowed
+```
+
+`final` 限制的是 reference 的重新赋值，并没有阻止被引用的 object 修改内部状态。
+
+因此，Constructor Injection 配合 `final` 有助于设计 immutable object，但不会自动保证整个 bean 是 thread-safe。
+
+------
+
+**哪些 object 适合成为 singleton bean？**
+
+我们回到 PasarPixel 的例子。
+
+假设你正在设计一个 Spring Backend。
+
+| Class            | 适合成为 singleton bean？ | 原因                          |
+| ---------------- | ------------------------- | ----------------------------- |
+| `UserController` | ✅                         | 处理用户相关的 HTTP request   |
+| `AssetService`   | ✅                         | 提供商品相关的业务逻辑        |
+| `OrderService`   | ✅                         | 提供订单处理逻辑              |
+| `UserRepository` | ✅                         | 提供 database 操作            |
+| `EmailService`   | ✅                         | 提供发送 Email 的功能         |
+| `User`           | ❌ 通常不适合              | 每个用户拥有不同的数据        |
+| `Order`          | ❌ 通常不适合              | 每一份订单拥有不同的数据      |
+| `Comment`        | ❌ 通常不适合              | 每一条评论都是独立的数据      |
+| `LoginRequest`   | ❌ 通常不适合              | 每一个 request 拥有不同的数据 |
+
+例如：
+
+```
+@Service
+public class OrderService {
+
+    private final OrderRepository orderRepository;
+
+    public OrderService(OrderRepository orderRepository) {
+        this.orderRepository = orderRepository;
+    }
+
+    public void createOrder(String productId) {
+
+        Order order = new Order(productId);
+
+        orderRepository.save(order);
+    }
+}
+```
+
+这里有两个不同的生命周期。
+
+- `OrderService` 由 Spring 管理，整个 application 运行期间可以重复使用。
+- `Order` 在每次创建订单时产生，每一份订单都是独立的 object。
+
+```mermaid
+
+flowchart TD
+    subgraph Spring Context
+        A[OrderService] --> B[OrderRepository]
+    end
+
+    A -->|Request 1| C[Order #1]
+    A -->|Request 2| D[Order #2]
+    A -->|Request 3| E[Order #3]
+
+```
+
+这也呼应了作者在第 108 页特别提出的建议。
+
+不是每一个 Java object 都需要交给 Spring 管理。
+
+只有当你需要 Spring 提供的 DI、AOP、transaction management 等能力时，才有必要考虑将它注册为 bean。
+
+你仍然可以正常使用 `new`。
+
+------
+
+**Singleton bean 一定不能是 mutable 吗？**
+
+技术上是可以的。
+
+例如，一个 application 需要统计某个功能总共被使用了多少次。
+
+```
+@Service
+public class CounterService {
+
+    private int count = 0;
+
+    public void increment() {
+        count++;
+    }
+}
+```
+
+这里的 `count` 是共享的 mutable state。
+
+而且：
+
+```
+count++;
+```
+
+实际上涉及多个操作。
+
+```
+int temp = count;
+temp = temp + 1;
+count = temp;
+```
+
+假设两个 thread 同时执行。
+
+| Step | Thread 1    | Thread 2    |
+| ---- | ----------- | ----------- |
+| 1    | Read 0      |             |
+| 2    |             | Read 0      |
+| 3    | Calculate 1 |             |
+| 4    |             | Calculate 1 |
+| 5    | Write 1     |             |
+| 6    |             | Write 1     |
+
+原本应该得到 `2`，最后却只得到 `1`。
+
+可以使用 Java 提供的 concurrency mechanisms 来解决。
+
+例如：
+
+```
+@Service
+public class CounterService {
+
+    private final AtomicInteger count =
+        new AtomicInteger(0);
+
+    public void increment() {
+        count.incrementAndGet();
+    }
+}
+```
+
+也可以根据情况使用 `synchronized`、Lock 等机制。
+
+不过这些设计增加了 complexity，某些 synchronization 方式还可能影响 performance。
+
+所以作者的建议是，在一般的业务开发中，优先避免不必要的共享 mutable state。
+
+请记住：
+
+**Spring 保证 singleton bean 的 instance 被复用，但不会自动保证你的业务代码是 thread-safe。**
+
+------
+
+### **5.1.3 Using eager and lazy instantiation**
+
+到目前为止，我们已经知道 Spring 会重复使用同一个 singleton instance。
+
+但是还有一个问题没有解决。
+
+Spring 究竟什么时候执行下面这一行？
+
+```
+new CommentService();
+```
+
+是在 application 启动时？
+
+还是第一次有人需要 `CommentService` 时？
+
+Spring 提供了两种方式。
+
+- Eager Instantiation
+- Lazy Instantiation
+
+------
+
+**Eager Instantiation**
+
+Eager 的意思是迫不及待、积极主动。
+
+Instantiation 指的是创建 object instance 的过程。
+
+因此 Eager Instantiation 可以理解为提前将 object 准备好。
+
+这也是 Spring `ApplicationContext` 对普通 singleton bean 的默认行为。
+
+**对应书本 Project `sq-ch5-ex3`。**
+
+让我们做一个简单的实验。
+
+**Step 1 — 在 Constructor 中打印信息**
+
+```
+@Service
+public class CommentService {
+
+    public CommentService() {
+        System.out.println(
+            "CommentService instance created!"
+        );
+    }
+}
+```
+
+每当一个 `CommentService` instance 被创建时，我们就会看到一条信息。
+
+**Step 2 — Configuration class**
+
+```
+@Configuration
+@ComponentScan(basePackages = "services")
+public class ProjectConfig {
+}
+```
+
+**Step 3 — 启动 Spring context**
+
+```
+public class Main {
+
+    public static void main(String[] args) {
+
+        System.out.println("Before context");
+
+        var c = new AnnotationConfigApplicationContext(
+            ProjectConfig.class
+        );
+
+        System.out.println("After context");
+    }
+}
+```
+
+注意，我们完全没有调用：
+
+```
+c.getBean(CommentService.class);
+```
+
+甚至没有任何地方使用 `CommentService`。
+
+你觉得 constructor 会被执行吗？
+
+输出：
+
+```
+Before context
+CommentService instance created!
+After context
+```
+
+它已经被创建了。
+
+```mermaid
+
+flowchart TD
+    A[Application starts]
+    B[Initialize Spring context]
+    C[Discover CommentService]
+    D[Create CommentService instance]
+    E[Store singleton instance]
+    F[Context ready]
+    G[Application requests bean]
+    H[Return existing instance]
+
+    A --> B --> C --> D --> E --> F --> G --> H
+
+```
+
+即使整个 application 运行期间没有任何地方使用这个 bean，Spring 仍然会在初始化 context 时创建它。
+
+这就是 Eager Instantiation。
+
+------
+
+**Lazy Instantiation**
+
+Lazy 的意思是懒惰。
+
+在计算机领域，Lazy 通常表示将某项工作延迟到真正需要的时候才执行。
+
+你之前学习 MyBatis 的 Lazy Loading 时，其实已经接触过类似的设计思想。
+
+现在我们只需要在刚才的 class 中增加一个 annotation。
+
+```
+@Lazy
+```
+
+**对应书本 Project `sq-ch5-ex4`。**
+
+```
+@Service
+@Lazy
+public class CommentService {
+
+    public CommentService() {
+        System.out.println(
+            "CommentService instance created!"
+        );
+    }
+}
+```
+
+再次执行刚才的 Main。
+
+```
+public class Main {
+
+    public static void main(String[] args) {
+
+        System.out.println("Before context");
+
+        var c = new AnnotationConfigApplicationContext(
+            ProjectConfig.class
+        );
+
+        System.out.println("After context");
+    }
+}
+```
+
+这一次输出：
+
+```
+Before context
+After context
+```
+
+Constructor 没有被执行。
+
+那么 Spring 是不是不知道 `CommentService` 的存在？
+
+其实 Spring 已经知道了。
+
+它已经通过 Component Scanning 发现并注册了这个 bean 的 definition，只是暂时还没有创建对应的 instance。
+
+这里需要区分两个概念。
+
+| Concept         | 含义                                           |
+| --------------- | ---------------------------------------------- |
+| Bean Definition | Spring 用来描述如何创建和管理 bean 的 metadata |
+| Bean Instance   | 实际创建出来的 Java object                     |
+
+你可以将 Bean Definition 想象成一份制作食物的 recipe，而 Bean Instance 就是按照 recipe 制作出来的食物。
+
+拥有 recipe，并不代表食物已经做好了。
+
+------
+
+**第一次获取 Lazy Bean 时会发生什么？**
+
+现在修改 Main。
+
+```
+public class Main {
+
+    public static void main(String[] args) {
+
+        var c = new AnnotationConfigApplicationContext(
+            ProjectConfig.class
+        );
+
+        System.out.println("Before retrieving");
+
+        var cs1 = c.getBean(CommentService.class);
+
+        System.out.println("After retrieving");
+
+        var cs2 = c.getBean(CommentService.class);
+
+        System.out.println(cs1 == cs2);
+    }
+}
+```
+
+输出：
+
+```
+Before retrieving
+CommentService instance created!
+After retrieving
+true
+```
+
+这次 Spring 在第一次调用 `getBean()` 时才创建 `CommentService`。
+
+第二次调用时，直接返回已经创建好的 instance。
+
+```mermaid
+
+flowchart TD
+    A[Application starts]
+    B[Initialize Spring context]
+    C[Register Bean Definition]
+    D[Context ready]
+    E[First getBean]
+    F[Create CommentService instance]
+    G[Store singleton instance]
+    H[Second getBean]
+    I[Return existing instance]
+
+    A --> B --> C --> D --> E --> F --> G --> H --> I
+
+```
+
+这里千万不要混淆。
+
+**Lazy singleton 仍然是 singleton。**
+
+`@Lazy` 只改变创建 instance 的时间，并没有改变 instance 的共享方式。
+
+------
+
+**@Lazy 也可以搭配 @Bean 使用**
+
+如果你使用的是 Configuration class，而不是 stereotype annotations，也可以这样写：
+
+```
+@Configuration
+public class ProjectConfig {
+
+    @Bean
+    @Lazy
+    public CommentService commentService() {
+        return new CommentService();
+    }
+}
+```
+
+效果相同。
+
+**一个额外需要注意的情况**
+
+假设你有一个 Lazy bean。
+
+```
+@Repository
+@Lazy
+public class CommentRepository {
+}
+```
+
+但是另一个默认 Eager 的 bean 在 constructor 中需要它。
+
+```
+@Service
+public class CommentService {
+
+    private final CommentRepository repository;
+
+    public CommentService(
+        CommentRepository repository
+    ) {
+        this.repository = repository;
+    }
+}
+```
+
+当 Spring 启动时，为了创建 `CommentService`，它必须先提供 `CommentRepository`。
+
+因此，即使 `CommentRepository` 标记了 `@Lazy`，它仍然可能在启动时被创建。
+
+因为此时已经有其他 bean 需要它了。
+
+```mermaid
+
+flowchart TD
+    A[Context initialization]
+    B[Create eager CommentService]
+    C[Needs CommentRepository]
+    D[Create lazy CommentRepository]
+    E[Inject dependency]
+    F[CommentService ready]
+
+    A --> B --> C --> D --> E --> F
+
+```
+
+所以准确来说，Lazy Instantiation 是延迟到第一次真正需要该 bean 的时候，而这个时间点也有可能发生在 context initialization 期间。
+
+------
+
+**为什么 Spring 默认使用 Eager Instantiation？**
+
+你可能会想：
+
+既然 Lazy 可以避免创建没有被使用的 object，为什么不直接让所有 bean 都使用 Lazy？
+
+我们通过一个实际场景来理解。
+
+假设你正在开发一个电商平台，其中有以下几个 Service。
+
+```
+UserService
+OrderService
+PaymentService
+EmailService
+```
+
+现在你的 `PaymentService` 在初始化时需要读取一个 API Key。
+
+```
+@Service
+public class PaymentService {
+
+    public PaymentService() {
+
+        String apiKey = System.getenv("PAYMENT_API_KEY");
+
+        if (apiKey == null) {
+            throw new IllegalStateException(
+                "Missing payment API key"
+            );
+        }
+    }
+}
+```
+
+结果你在部署 application 时，忘记设置 API Key。
+
+**Scenario A — Eager Instantiation**
+
+Application 启动。
+
+Spring 尝试创建 `PaymentService`，发现 API Key 不存在。
+
+Application startup 失败。
+
+```
+Application startup failed
+Missing payment API key
+```
+
+你马上就知道 configuration 有问题，可以立即修复。
+
+**Scenario B — Lazy Instantiation**
+
+假设没有其他 eager bean 在启动时要求这个 instance。
+
+Application 成功启动。
+
+```
+Application started successfully
+```
+
+用户可以正常注册、登录、浏览商品、加入购物车。
+
+直到几个小时后，第一个用户准备付款。
+
+Spring 第一次尝试创建 `PaymentService`。
+
+```
+Missing payment API key
+```
+
+用户付款失败。
+
+这时候你才发现原来 application 一开始就存在问题。
+
+这就是 Eager Instantiation 的一个重要优势。
+
+**Fail Fast。**
+
+尽可能在 application 启动阶段就发现 bean creation 和 configuration 相关的问题。
+
+此外，Eager Instantiation 提前完成了初始化工作，第一次业务请求通常不需要额外等待这些 bean 创建。
+
+------
+
+**那么什么时候应该使用 Lazy Instantiation？**
+
+作者在书中分享了自己过去的工作经历。
+
+他曾经参与开发一个非常庞大的 Monolithic Application。
+
+这个 application 被部署在不同客户的环境中，但每个客户需要使用的功能并不完全相同。
+
+我们可以想象成一个拥有以下功能的企业管理系统。
+
+| Module              | Company A | Company B | Company C |
+| ------------------- | --------- | --------- | --------- |
+| Employee Management | ✅         | ✅         | ✅         |
+| Payroll             | ✅         | ❌         | ✅         |
+| Inventory           | ❌         | ✅         | ❌         |
+| Accounting          | ✅         | ❌         | ❌         |
+| Logistics           | ❌         | ✅         | ❌         |
+
+如果所有 bean 都使用 Eager Instantiation，那么即使 Company A 永远不会使用 Logistics，Spring 仍然会创建相关的 bean。
+
+假设整个系统拥有几千个 bean，其中还有一些需要加载大量数据到 memory。
+
+这就可能造成不必要的 memory consumption。
+
+因此，作者当时的团队使用 Lazy Instantiation，让 application 只创建真正需要的 bean。
+
+不过作者也提到，回过头来看，如果能够将系统设计得更加 modular，或者根据实际需求拆分成不同的 services，也许可以从 architecture 层面解决这个问题。
+
+------
+
+**Eager vs Lazy Instantiation**
+
+|                      | Eager Instantiation    | Lazy Instantiation   |
+| -------------------- | ---------------------- | -------------------- |
+| 创建时间             | Context initialization | 第一次需要时         |
+| 默认行为             | ✅                      | ❌                    |
+| Annotation           | 无需额外 annotation    | `@Lazy`              |
+| Startup time         | 可能较长               | 可能较短             |
+| Initial memory usage | 可能较高               | 可能较低             |
+| First access         | 通常较快               | 可能需要等待初始化   |
+| Bean creation error  | 通常在启动时发现       | 可能延迟到运行时发现 |
+| Instance 数量        | 一个                   | 一个                 |
+
+作者最终的建议是：
+
+**大部分情况下，保留 Spring 默认的 Eager Instantiation。只有存在明确需求时，再考虑使用 Lazy Instantiation。**
+
+------
+
+### **5.1.4 将这一节与之前学习的知识连接起来**
+
+现在再看一段你已经非常熟悉的 Spring 代码。
+
+```
+@Service
+public class CommentService {
+
+    private final CommentRepository repository;
+
+    public CommentService(
+        CommentRepository repository
+    ) {
+        this.repository = repository;
+    }
+
+    public void publishComment(String text) {
+
+        Comment comment = new Comment(text);
+
+        repository.save(comment);
+    }
+}
+```
+
+虽然只有短短几行，但其实已经涉及了前面很多章节的知识。
+
+| Code                | Concept                           | Chapter   |
+| ------------------- | --------------------------------- | --------- |
+| `@Service`          | 注册 bean，表达业务职责           | Chapter 4 |
+| `CommentRepository` | Dependency                        | Chapter 3 |
+| Constructor         | Constructor Injection             | Chapter 3 |
+| `final`             | 防止 dependency 被重新赋值        | Chapter 5 |
+| 默认 singleton      | 多个组件共享同一个 instance       | Chapter 5 |
+| 默认 eager          | Context 初始化时创建 instance     | Chapter 5 |
+| `String text`       | 每次 method invocation 独立的数据 | Chapter 5 |
+| `new Comment(text)` | 独立的业务数据 object             | Chapter 5 |
+
+从 application 启动到用户发表评论，整个过程如下。
+
+```mermaid
+
+flowchart TD
+    subgraph Startup
+        A[Initialize Spring Context]
+        B[Component Scanning]
+        C[Register Bean Definitions]
+        D[Create CommentRepository]
+        E[Create CommentService]
+        F[Constructor Injection]
+        G[Application Ready]
+
+        A --> B --> C --> D --> E --> F --> G
+    end
+
+    subgraph Runtime
+        H[Alice Request]
+        I[Bob Request]
+        J[Shared CommentService]
+        K[Comment Object A]
+        L[Comment Object B]
+
+        H --> J
+        I --> J
+        J --> K
+        J --> L
+    end
+
+    G --> H
+    G --> I
+
+```
+
+------
+
+### **5.1.5 本节总结**
+
+整个 5.1 其实围绕着三个核心问题。
+
+```mermaid
+
+flowchart TD
+    A[Singleton Bean Scope]
+
+    A --> B[How many instances?]
+    A --> C[How to share safely?]
+    A --> D[When to create?]
+
+    B --> E[One per bean definition per container]
+
+    C --> F[Prefer stateless design]
+    C --> G[Avoid shared mutable state]
+
+    D --> H[Eager - Default]
+    D --> I[Lazy - @Lazy]
+
+```
+
+如果你只想记住这一节最重要的知识，那么记住以下五点。
+
+1. **Singleton 是 Spring 默认的 Bean Scope。** 同一个 container 中，同一个 bean definition 共享一个 instance。
+2. **同一个 class 可以拥有多个 singleton bean。** 每一个 bean definition 都可以有自己的 instance。
+3. **Singleton bean 可能被多个 thread 同时使用。** Spring 不会自动保证业务代码的 thread safety。
+4. **尽量让 Service 保持 stateless。** 使用 Constructor Injection 和 `final` 保存 dependency，将每次 request 的临时数据保存在 method parameter 和 local variable 中。
+5. **Eager 和 Lazy 决定创建时间。** 两者都可以是 singleton。
+
+------
+
+学到这里，你可能会产生一个新的疑问。
+
+如果某个 object 确实需要保存不断变化的状态，而且我们又希望 Spring 帮忙管理它，那么能不能让 Spring 每次提供 dependency 时，都创建一个全新的 instance？
+
+这就是下一节 **5.2 Using the prototype bean scope** 要解决的问题。
