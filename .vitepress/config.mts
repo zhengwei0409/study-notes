@@ -50,6 +50,14 @@ export default defineConfig({
     math: true,
     languageAlias: { mysql: 'sql', '.properties': 'properties' },
     config(md) {
+      const fence = md.renderer.rules.fence!
+      md.renderer.rules.fence = (tokens, index, ...args) => {
+        const token = tokens[index]
+        if (token.info.trim() !== 'mermaid') return fence(tokens, index, ...args)
+        const source = md.utils.escapeHtml(JSON.stringify(token.content.trim()))
+        return `<MermaidDiagram :source="${source}" />\n`
+      }
+
       // Keep Typora's numeric links in the source, but use VitePress IDs on the site.
       md.core.ruler.push('blind150_contents', state => {
         if (state.env.relativePath !== 'leetcode/Blind150.md') return
