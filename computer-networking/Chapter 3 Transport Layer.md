@@ -5845,3 +5845,979 @@ flowchart TD
 这些问题，就是下一节 **3.4 Principles of Reliable Data Transfer** 要带我们一步一步解决的。
 
 接下来，作者会带你从零开始设计一个能够可靠传输数据的 protocol。
+
+## 3.4 Principles of Reliable Data Transfer
+
+在上一节 **3.3.2 UDP Checksum**，我们学习了 UDP 如何利用 Checksum 检测数据在传输过程中有没有发生错误。
+
+但是，仔细想一下，我们其实还有很多问题没有解决。
+
+假设你正在通过 Internet 下载一个 1 GB 的电影，Server 将电影拆分成许多 packets 发送给你。
+
+在传输过程中，可能发生以下情况：
+
+- 某个 packet 的部分 bits 被改变了。
+- 某个 packet 在 Router 中被丢弃了。
+- 某个 packet 比其他 packets 更迟到达。
+- 某个 packet 被重复接收了。
+
+UDP Checksum 可以帮助我们检测部分错误，但接下来呢？
+
+**发现数据损坏之后，谁负责恢复数据？如果整个 packet 消失了，连 Checksum 都没有收到，又该如何发现？**
+
+这就是接下来 Section 3.4 要解决的核心问题。
+
+> How can we provide reliable data transfer over an unreliable channel?
+>
+> 如何在一个不可靠的传输环境中，实现可靠的数据传输？
+
+------
+
+**1. 为什么需要学习 Reliable Data Transfer？**
+
+你可能会觉得，既然 TCP 已经提供 Reliable Data Transfer，为什么作者不直接开始介绍 TCP？
+
+因为 **Reliable Data Transfer 是整个 Computer Networking 中一个非常基础的问题**。
+
+它出现在多个 layers。
+
+| Layer             | Example | 需要解决的问题                             |
+| ----------------- | ------- | ------------------------------------------ |
+| Application Layer | QUIC    | 如何在 UDP 之上实现可靠传输                |
+| Transport Layer   | TCP     | 如何在 IP 之上实现可靠传输                 |
+| Link Layer        | Wi-Fi   | 如何在容易受到干扰的无线环境中实现可靠传输 |
+
+虽然它们工作在不同的 layers，但是面对的核心问题非常相似。
+
+假设你是一名 Protocol Designer，现在需要设计一个 protocol。
+
+你需要思考：
+
+- 如何知道数据有没有损坏？
+- 如何知道数据有没有成功到达？
+- 如何知道数据有没有丢失？
+- 如果数据丢失了，应该怎么办？
+- 如何避免重复交付数据？
+- 如何保证数据的顺序正确？
+
+这些都是非常通用的问题。
+
+所以作者决定先暂时放下具体的 TCP implementation，带我们从零开始设计一个 Reliable Data Transfer Protocol。
+
+等我们理解了这些原理，再去学习 TCP，就会知道它里面的各种机制为什么存在。
+
+作者甚至认为，如果要列出整个 Computer Networking 最重要的十个基础问题，Reliable Data Transfer 有资格排在第一位。
+
+------
+
+**2. 什么是 Reliable Data Transfer？**
+
+首先，我们必须定义什么叫作 **Reliable**。
+
+假设 Sender 依次发送以下数据：
+
+| Sending Order | Data |
+| ------------- | ---- |
+| 1             | A    |
+| 2             | B    |
+| 3             | C    |
+| 4             | D    |
+| 5             | E    |
+
+那么 Receiver 最终交给 Application 的数据应该是什么？
+
+当然是：
+
+**A → B → C → D → E**
+
+听起来非常简单，但是要做到这一点，需要满足几个条件。
+
+**2.1 No corruption**
+
+数据内容不能在传输过程中发生改变后，被当作正确数据交付。
+
+假设 Sender 发送：
+
+```
+10110001
+```
+
+但是 Receiver 收到：
+
+```
+10100001
+```
+
+其中一个 bit 从 `1` 变成了 `0`。
+
+这种情况称为 **Bit Corruption**。
+
+即使只有一个 bit 发生改变，也可能导致：
+
+- 图片损坏
+- 程序无法执行
+- 文件内容错误
+- 数值发生改变
+
+所以 Reliable Data Transfer 必须保证最终交付的数据内容和原本发送的数据一致。
+
+**2.2 No loss**
+
+所有发送的数据都必须成功交付。
+
+例如：
+
+| Sender | Receiver |
+| ------ | -------- |
+| A      | A        |
+| B      | B        |
+| C      | ❌        |
+| D      | D        |
+| E      | E        |
+
+这里 C 消失了。
+
+可能是某个 Router 的 Buffer 已经满了，因此直接丢弃了这个 packet。
+
+Reliable Data Transfer Protocol 需要有办法发现并恢复这种情况。
+
+**2.3 In-order delivery**
+
+数据必须按照原本发送的顺序交付给 Upper Layer。
+
+例如：
+
+| Sending Order | Arrival Order |
+| ------------- | ------------- |
+| A             | A             |
+| B             | C             |
+| C             | B             |
+| D             | E             |
+| E             | D             |
+
+虽然所有数据都到达了，而且内容也没有损坏，但是顺序错误了。
+
+假设你发送的是：
+
+```
+HELLO
+```
+
+对方最终得到：
+
+```
+HLEOL
+```
+
+显然，这也不符合 Reliable Data Transfer 的要求。
+
+同样，如果某份数据被重复交付，例如 `A B B C D E`，最终得到的数据也不再与原始数据一致。
+
+**总结**
+
+| Property              | Meaning                  |
+| --------------------- | ------------------------ |
+| No corruption         | 数据内容正确             |
+| No loss               | 数据没有缺失             |
+| In-order delivery     | 数据按照发送顺序交付     |
+| No duplicate delivery | 相同的数据不会被重复交付 |
+
+这就是一个 **Reliable Channel** 应该向 Upper Layer 提供的效果。
+
+需要注意，Reliable 并不代表：
+
+- 一定很快
+- 一定没有 Delay
+- 一定拥有足够的 Bandwidth
+- 底层永远不会发生 Packet Loss
+- 网络永久断开后仍然能够成功交付
+
+Reliability 和 Performance 是两个不同的问题。
+
+------
+
+**3. Figure 3.8 — Service Model and Service Implementation**
+
+这是整个 introduction 最重要的一张图。
+
+![CleanShot 2026-12-26 at 4.05.02 PM](./assets/CleanShot%202026-12-26%20at%204.05.02%20PM.png)
+
+作者通过 Figure 3.8(a) 和 Figure 3.8(b)，向我们展示两个不同的视角。
+
+- **Service Model** — Upper Layer 看到了什么？
+- **Service Implementation** — 这个服务实际上是如何实现的？
+
+我们分别来看。
+
+**3.1 Figure 3.8(a) — Service Model**
+
+假设你是一名 Java Developer，正在开发一个文件传输应用程序。
+
+你希望自己只需要负责发送数据和接收数据。
+
+```mermaid
+
+flowchart LR
+    A["Sending Application"] -->|Data| B["Reliable Channel"]
+    B -->|Data| C["Receiving Application"]
+
+    style B fill:#dcfce7,stroke:#16a34a,color:#166534
+```
+
+在 Application 的视角中，中间存在一条 Reliable Channel。
+
+你把数据交给这条 Channel，它就会负责将数据正确、完整、有序地交给另一端。
+
+你不需要亲自处理：
+
+- 哪个 packet 丢失了
+- 哪个 bit 被改变了
+- 哪份数据需要重新发送
+- 哪份数据已经成功到达
+
+这些复杂的问题都被隐藏起来了。
+
+这种设计叫作 **Service Abstraction**。
+
+*什么是 Abstraction？*
+
+其实你在学习 Java 的时候，已经接触过类似的概念。
+
+例如：
+
+```
+List<String> names = new ArrayList<>();
+
+names.add("Alice");
+names.add("Bob");
+```
+
+当你调用 `add()` 时，你只需要知道它能够将元素加入 List。
+
+你不需要每次都考虑：
+
+- Internal Array 是否已经满了？
+- 是否需要创建更大的 Array？
+- 原本的元素如何复制过去？
+- 新元素应该放在哪个 Index？
+
+这些工作由 `ArrayList` 的内部 implementation 负责。
+
+Networking 也是一样的。
+
+Upper Layer 只需要知道 Lower Layer 能够提供什么 Service，具体如何实现则由提供该 Service 的 protocol 负责。
+
+------
+
+**3.2 Figure 3.8(b) — Service Implementation**
+
+现在，我们将刚才的 Reliable Channel 打开，看看里面究竟有什么。
+
+```mermaid
+
+flowchart TB
+    subgraph Sender
+        A["Sending Application"]
+        B["Reliable Data Transfer Protocol<br/>Sender Side"]
+        A -->|"rdt_send(data)"| B
+    end
+
+    subgraph Receiver
+        D["Receiving Application"]
+        E["Reliable Data Transfer Protocol<br/>Receiver Side"]
+        E -->|"deliver_data(data)"| D
+    end
+
+    B -->|"udt_send(packet)"| C["Unreliable Channel"]
+    C -->|"rdt_rcv(packet)"| E
+    E -.->|"Control Packet"| C
+    C -.->|"Control Packet"| B
+
+    style B fill:#dcfce7,stroke:#16a34a,color:#166534
+    style E fill:#dcfce7,stroke:#16a34a,color:#166534
+    style C fill:#fee2e2,stroke:#dc2626,color:#991b1b
+
+```
+
+你会发现一个很有趣的事情。
+
+**我们向 Application 提供的 Reliable Channel，其内部竟然存在一个 Unreliable Channel。**
+
+真正的结构包含三个主要部分：
+
+1. Sender Side 的 Reliable Data Transfer Protocol
+2. Unreliable Channel
+3. Receiver Side 的 Reliable Data Transfer Protocol
+
+中间的 Channel 依然可能发生错误。
+
+但是两端的 Protocol 会通过互相配合，处理这些错误，让 Upper Layer 最终获得可靠的传输效果。
+
+这正是本节最核心的设计思想。
+
+------
+
+**4. 如何利用不可靠的环境实现可靠传输？**
+
+我们先离开 Computer Networking，想象一个日常生活中的场景。
+
+**一个不可靠的邮局**
+
+假设你住在 Kuala Lumpur，你的朋友住在 Penang。
+
+你需要寄一本拥有 100 页的书给他。
+
+但是现在有一个奇怪的限制，你每次只能寄一页，而且只能使用一家非常不可靠的邮局。
+
+这家邮局可能会：
+
+- 弄丢信件
+- 损坏信件
+- 延迟送达
+- 重复送达
+
+你没有办法要求邮局改善它的服务。
+
+那么，你还能不能保证朋友最终获得完整的书？
+
+当然可以，只要你和朋友事先制定一套规则。
+
+例如：
+
+1. 每一页都写上页码。
+2. 朋友收到之后检查内容是否完整。
+3. 朋友通知你已经收到了哪一页。
+4. 如果长时间没有收到回复，你就重新寄出。
+5. 如果朋友收到重复的页码，就忽略多余的那一份。
+6. 朋友按照页码整理所有页面。
+
+只要信件最终能够成功往返，即使邮局本身依然不可靠，你们也可以完成可靠的数据传输。
+
+这个例子里面，其实已经包含了接下来会学习的许多重要机制。
+
+| 邮寄场景           | Networking Concept   |
+| ------------------ | -------------------- |
+| 书的每一页         | Packet               |
+| 邮局               | Unreliable Channel   |
+| 页码               | Sequence Number      |
+| 检查内容有没有损坏 | Checksum             |
+| 通知对方已经收到   | Acknowledgment (ACK) |
+| 等待一段时间       | Timer                |
+| 等待时间结束       | Timeout              |
+| 重新寄出           | Retransmission       |
+| 你们事先制定的规则 | Protocol             |
+
+这些机制后面都会逐步介绍，现在先理解它们存在的原因即可。
+
+这里最值得思考的是：
+
+**邮局从头到尾都没有变得更加可靠，改变的是你和朋友之间的沟通方式。**
+
+这也是 Computer Networking 中非常重要的设计思想。
+
+------
+
+**5. 为什么 Lower Layer 可以被看成一个 Unreliable Channel？**
+
+在真实的 Internet 中，两台 Hosts 之间可能存在非常复杂的网络结构。
+
+```mermaid
+
+flowchart LR
+    A["Sender"] --> B["Router 1"]
+    B --> C["Router 2"]
+    C --> D["Router 3"]
+    D --> E["Receiver"]
+
+```
+
+实际上，中间还可能存在：
+
+- Wi-Fi
+- Ethernet
+- Optical Fiber
+- Switches
+- Different ISPs
+- 很多其他 Routers
+
+如果我们现在设计 Reliable Data Transfer Protocol 时，还需要考虑每一个 Router 的具体行为、每一种 Physical Medium 的特性，那么问题就会变得非常复杂。
+
+所以作者在这里进行了一个重要的简化。
+
+将整个 Lower Layer 抽象成一个 **Unreliable Point-to-Point Channel**。
+
+```mermaid
+
+flowchart LR
+    A["Sender Protocol"] --> B["Unreliable Point-to-Point Channel"]
+    B --> C["Receiver Protocol"]
+
+    style B fill:#fee2e2,stroke:#dc2626,color:#991b1b
+
+```
+
+Point-to-Point 在这里表示我们只关注两个通信端点之间的传输行为。
+
+它不代表两台 Hosts 之间真的只有一条 Physical Link。
+
+这个 Channel 内部可以是：
+
+- 一条连接两个设备的 Physical Link
+- 一个 Local Area Network
+- 整个 Internet
+
+对于现在的 Protocol Designer 来说，我们只关心：
+
+- 输入一个 packet 之后会发生什么？
+- Packet 有没有可能损坏？
+- Packet 有没有可能消失？
+- Packet 会不会改变顺序？
+
+至于错误究竟发生在哪一台 Router，暂时不需要知道。
+
+这样我们设计出来的原理，就可以应用在不同的网络环境和不同的 layers。
+
+------
+
+**6. 作者准备如何设计 Reliable Data Transfer Protocol？**
+
+想象一下，如果作者一开始就让你设计一个能够处理所有网络问题的 Protocol，你很可能根本不知道应该从哪里开始。
+
+所以作者采用了一种 **Incremental Approach**。
+
+先从最简单的环境开始，然后逐渐增加问题的复杂度。
+
+| Stage | Underlying Channel 的情况 | 需要思考的问题               |
+| ----- | ------------------------- | ---------------------------- |
+| 1     | 完全可靠                  | 最基本的发送和接收如何运作？ |
+| 2     | 可能发生 Bit Corruption   | 如何检测和恢复损坏的数据？   |
+| 3     | Control Packet 也可能损坏 | 如果对方的回复损坏了怎么办？ |
+| 4     | 整个 Packet 可能丢失      | 如果一直没有收到回复怎么办？ |
+| 5     | 网络存在较大的 Delay      | 如何提高传输效率？           |
+
+后面你会逐渐接触到：
+
+- `rdt1.0`
+- `rdt2.0`
+- `rdt2.1`
+- `rdt2.2`
+- `rdt3.0`
+- Go-Back-N
+- Selective Repeat
+
+它们是作者为了帮助我们理解原理而逐步构建的 Protocol Models。
+
+学习的时候，建议你不要急着记住每个版本的名字和规则。
+
+每次学习一个新的版本时，先问自己三个问题：
+
+1. 上一个版本存在什么问题？
+2. 为什么原本的机制无法解决这个问题？
+3. 新版本增加了什么机制来解决它？
+
+这样你就能够理解整个 Protocol 的设计过程。
+
+**一个非常重要的 Assumption**
+
+作者在 introduction 中特别说明，在 Section 3.4 的讨论过程中，会采用以下假设：
+
+> Underlying Channel 不会发生 Packet Reordering。
+
+什么意思？
+
+假设 Sender 发送：
+
+```
+A → B → C → D → E
+```
+
+以下情况是允许的。
+
+```
+A → B → C → D → E
+```
+
+或者 B 丢失：
+
+```
+A → C → D → E
+```
+
+或者 B 和 D 都丢失：
+
+```
+A → C → E
+```
+
+但是，以下情况暂时不会发生：
+
+```
+A → C → B → E → D
+```
+
+因为这里发生了 Packet Reordering。
+
+注意，真实的 Internet 是可能发生 Packet Reordering 的。
+
+作者暂时排除这种情况，是为了降低设计 Protocol 时的复杂度，让我们能够专注于 Bit Corruption 和 Packet Loss。
+
+------
+
+**7. Figure 3.8(b) 中的四个 Functions**
+
+接下来是这一部分非常重要的内容。
+
+你会在后面的章节中不断看到这四个 Functions。
+
+```
+rdt_send(data)
+udt_send(packet)
+rdt_rcv(packet)
+deliver_data(data)
+```
+
+如果现在没有理解它们，到了 3.4.1 看 FSM 时就会非常容易混乱。
+
+我们先理解两个缩写。
+
+| Abbreviation | Full Name                |
+| ------------ | ------------------------ |
+| rdt          | Reliable Data Transfer   |
+| udt          | Unreliable Data Transfer |
+| rcv          | Receive                  |
+
+这里的 Functions 是教材为了描述 Protocol 行为而定义的抽象接口，并不是真实的 Java API。
+
+**7.1 `rdt_send(data)`**
+
+**Upper Layer 希望发送数据时调用。**
+
+假设你的 Application 想发送：
+
+```
+String message = "Hello";
+
+rdt_send(message);
+```
+
+它的意思是：
+
+> 我有一份数据需要可靠地发送给对方，请帮我处理。
+
+调用关系：
+
+```mermaid
+
+flowchart TB
+    A["Sending Application"] -->|"rdt_send(data)"| B["Sender RDT Protocol"]
+
+```
+
+此时数据只是从 Application 交给了本地的 RDT Protocol。
+
+它还没有真正进入 Channel。
+
+------
+
+**7.2 `udt_send(packet)`**
+
+**RDT Protocol 希望将一个 packet 发送到 Underlying Channel 时调用。**
+
+RDT Protocol 收到了 Application 的数据之后，可能会加入一些额外的信息，例如：
+
+- Checksum
+- Sequence Number
+- 其他 Control Information
+
+然后组成一个 packet。
+
+概念上可以写成：
+
+```
+Packet packet = makePacket(data);
+
+udt_send(packet);
+```
+
+调用关系：
+
+```mermaid
+
+flowchart TB
+    A["Sender RDT Protocol"] -->|"udt_send(packet)"| B["Unreliable Channel"]
+
+    style B fill:#fee2e2,stroke:#dc2626,color:#991b1b
+
+```
+
+你可能会好奇：
+
+**为什么明明要实现 Reliable Data Transfer，却要调用 `udt_send()`？**
+
+因为 RDT Protocol 能够使用的底层服务本身就是不可靠的。
+
+它必须利用这个不可靠的服务，通过额外的机制来实现可靠性。
+
+就像刚才的例子一样，即使你制定了非常完善的寄信规则，你最终仍然需要把信交给那家不可靠的邮局。
+
+------
+
+**7.3 `rdt_rcv(packet)`**
+
+**当一个 packet 从 Underlying Channel 到达时触发。**
+
+```mermaid
+
+flowchart BT
+    A["Unreliable Channel"] -->|"rdt_rcv(packet)"| B["Receiver RDT Protocol"]
+
+```
+
+你可以把它理解成类似 Java 中的 Event Handler。
+
+```
+void rdt_rcv(Packet packet) {
+    // Process the incoming packet
+}
+```
+
+当 packet 到达之后，RDT Protocol 可能需要检查：
+
+- Packet 有没有损坏？
+- Packet 是不是重复的？
+- Packet 是不是目前正在等待的？
+- 是否需要发送回复？
+
+具体需要执行哪些操作，取决于当前的 Protocol Design。
+
+这里特别注意：
+
+**收到一个 packet，不代表可以立刻把数据交给 Application。**
+
+因为这个 packet 可能存在问题。
+
+------
+
+**7.4 `deliver_data(data)`**
+
+**当 Receiver RDT Protocol 确认数据可以交付时调用。**
+
+```mermaid
+
+flowchart BT
+    A["Receiver RDT Protocol"] -->|"deliver_data(data)"| B["Receiving Application"]
+
+```
+
+概念上：
+
+```
+void rdt_rcv(Packet packet) {
+    if (isValidAndExpected(packet)) {
+        String data = extractData(packet);
+
+        deliver_data(data);
+    }
+}
+```
+
+这时候，Application 才真正获得对方发送的数据。
+
+------
+
+**7.5 完整的 Data Transfer Process**
+
+假设 Sender 希望发送 `"Hello"`。
+
+```mermaid
+
+sequenceDiagram
+    participant SA as Sending Application
+    participant SR as Sender RDT
+    participant UC as Unreliable Channel
+    participant RR as Receiver RDT
+    participant RA as Receiving Application
+
+    SA->>SR: rdt_send("Hello")
+    Note over SR: Create packet
+    SR->>UC: udt_send(packet)
+    UC->>RR: rdt_rcv(packet)
+    Note over RR: Check packet and extract data
+    RR->>RA: deliver_data("Hello")
+
+```
+
+这是一次成功传输的简化流程，暂时省略了 Control Packets。
+
+整个过程可以总结为：
+
+| Function             | 谁调用或触发？                | 作用                             |
+| -------------------- | ----------------------------- | -------------------------------- |
+| `rdt_send(data)`     | Sending Application           | 请求 RDT 发送数据                |
+| `udt_send(packet)`   | RDT Protocol                  | 将 packet 交给底层 Channel       |
+| `rdt_rcv(packet)`    | Lower Layer 的 packet arrival | 通知 RDT 有 packet 到达          |
+| `deliver_data(data)` | Receiving RDT Protocol        | 将数据交给 Receiving Application |
+
+*两组特别容易混淆的 Functions*
+
+**第一组**
+
+| Function     | Meaning                    |
+| ------------ | -------------------------- |
+| `rdt_send()` | Application 把数据交给 RDT |
+| `udt_send()` | RDT 把 packet 交给 Channel |
+
+**第二组**
+
+| Function         | Meaning                         |
+| ---------------- | ------------------------------- |
+| `rdt_rcv()`      | RDT 收到 Channel 传来的 packet  |
+| `deliver_data()` | Application 收到 RDT 交付的数据 |
+
+记住两个区别：
+
+- Send request 和实际向 Channel 发送，是两个不同的动作。
+- Packet arrival 和 Data delivery，也是两个不同的动作。
+
+------
+
+**8. 为什么有时候使用 Data，有时候使用 Packet？**
+
+你有没有注意到刚才四个 Functions 的 Parameters？
+
+```
+rdt_send(data);
+udt_send(packet);
+
+rdt_rcv(packet);
+deliver_data(data);
+```
+
+为什么有两个使用 `data`，另外两个使用 `packet`？
+
+因为它们代表不同阶段的数据。
+
+假设 Application 想发送：
+
+```
+Hello
+```
+
+这是 Application Data。
+
+RDT Protocol 可能需要加入一些额外的信息，形成以下结构。
+
+| Header                       | Payload |
+| ---------------------------- | ------- |
+| Sequence Number、Checksum 等 | Hello   |
+
+整个结构就叫作 Packet。
+
+发送端进行 Encapsulation，接收端进行 Decapsulation。
+
+```mermaid
+
+flowchart TB
+    A["Application Data<br/>Hello"]
+    B["Packet<br/>Header + Hello"]
+    C["Unreliable Channel"]
+    D["Packet<br/>Header + Hello"]
+    E["Application Data<br/>Hello"]
+
+    A -->|"Encapsulation"| B
+    B --> C
+    C --> D
+    D -->|"Decapsulation"| E
+
+```
+
+这也和我们在 Chapter 1 学习的 Encapsulation 概念联系起来了。
+
+**为什么作者使用 Packet 而不是 Segment？**
+
+之前学习 Transport Layer 时，我们一直使用 Segment 这个名称。
+
+但是从 Section 3.4 开始，作者更多地使用 Packet。
+
+原因是这里讨论的 Reliable Data Transfer Principles 可以应用到不同的 Layers。
+
+| Layer             | 常用的 Protocol Data Unit 名称 |
+| ----------------- | ------------------------------ |
+| Application Layer | Message                        |
+| Transport Layer   | Segment                        |
+| Network Layer     | Datagram                       |
+| Link Layer        | Frame                          |
+
+因此，作者选择使用更加通用的名称 **Packet**，避免让我们误以为这些原理只能应用在 Transport Layer。
+
+------
+
+**9. Unidirectional Data Transfer**
+
+最后，作者又做了一个重要的简化。
+
+在接下来的讨论中，我们只考虑：
+
+**Unidirectional Data Transfer**
+
+也就是说，Application Data 只从一个方向传输。
+
+例如，A 发送文件给 B。
+
+```mermaid
+
+flowchart LR
+    A["Host A<br/>Sender"] -->|"Application Data"| B["Host B<br/>Receiver"]
+
+```
+
+暂时不考虑 A 和 B 同时互相发送 Application Data 的情况。
+
+后者称为 **Bidirectional Data Transfer**，如果双方能够同时发送和接收，则称为 **Full-Duplex**。
+
+但是，这里有一个非常容易误解的地方。
+
+**Unidirectional Data Transfer 代表 Receiver 不需要发送 Packet 吗？**
+
+答案是：**Receiver 仍然需要发送 Packet。**
+
+回到刚才寄信的例子。
+
+虽然只有你在寄书给朋友，但是朋友仍然需要回复你：
+
+- 第 1 页已经收到了。
+- 第 2 页已经收到了。
+- 第 3 页损坏了，请重新发送。
+
+这些回复就是 Control Information。
+
+```mermaid
+
+sequenceDiagram
+    participant A as Sender
+    participant B as Receiver
+
+    A->>B: Data Packet 1
+    B-->>A: ACK 1
+    A->>B: Data Packet 2
+    B-->>A: ACK 2
+    A->>B: Data Packet 3
+    B-->>A: ACK 3
+
+```
+
+因此，我们需要区分两种 Packets。
+
+| Packet Type    | Purpose                     | Direction（本节模型）                  |
+| -------------- | --------------------------- | -------------------------------------- |
+| Data Packet    | 携带 Application Data       | Sender → Receiver                      |
+| Control Packet | 协调 Reliable Data Transfer | 可双向传输，常见的是 Receiver → Sender |
+
+这也解释了为什么 Sender 和 Receiver 两边都需要使用：
+
+```
+udt_send(packet);
+```
+
+因为 Receiver 也需要通过 Unreliable Channel 发送 Control Packets。
+
+而 Sender 同样需要通过 `rdt_rcv()` 接收这些 Control Packets。
+
+更有趣的问题是：
+
+**既然 Control Packet 也经过 Unreliable Channel，那么 Control Packet 本身会不会损坏或者丢失？**
+
+当然会。
+
+这也是后面设计 Reliable Data Transfer Protocol 时必须解决的问题之一。
+
+------
+
+**10. Summary**
+
+整个 3.4 introduction 可以浓缩成下面这张图。
+
+```mermaid
+
+flowchart TB
+    A["Upper Layer requires<br/>Reliable Data Transfer"]
+
+    B["Reliable Data Transfer Protocol"]
+
+    C["Unreliable Channel"]
+
+    D["Bit Corruption"]
+    E["Packet Loss"]
+
+    A -->|"Service Requirement"| B
+    B -->|"Uses"| C
+
+    C --> D
+    C --> E
+
+    style A fill:#dbeafe,stroke:#2563eb,color:#1e40af
+    style B fill:#dcfce7,stroke:#16a34a,color:#166534
+    style C fill:#fee2e2,stroke:#dc2626,color:#991b1b
+
+```
+
+这一节你需要掌握五个核心概念。
+
+| Concept                      | Key Idea                                                    |
+| ---------------------------- | ----------------------------------------------------------- |
+| Reliable Data Transfer       | 保证数据正确、完整、有序且不重复地交付                      |
+| Service Abstraction          | 向 Upper Layer 隐藏底层传输的复杂性                         |
+| Unreliable Channel           | 底层可能发生 Bit Corruption 和 Packet Loss                  |
+| Four Functions               | `rdt_send()`、`udt_send()`、`rdt_rcv()`、`deliver_data()`   |
+| Unidirectional Data Transfer | Application Data 单向传输，但 Protocol Packets 可以双向传输 |
+
+同时记住作者目前采用的两个重要假设：
+
+- Underlying Channel 不会发生 Packet Reordering。
+- Application Data 只进行 Unidirectional Data Transfer。
+
+------
+
+**11. 在进入 3.4.1 之前，思考一个问题**
+
+假设现在由你来设计一个 Reliable Data Transfer Protocol。
+
+你已经知道如何使用 Checksum 检测数据有没有损坏。
+
+于是你设计了以下规则：
+
+1. Sender 发送一个 Packet。
+2. Receiver 使用 Checksum 检查 Packet。
+3. 如果正确，Receiver 回复 `ACK`（Acknowledgment）。
+4. 如果损坏，Receiver 回复 `NAK`（Negative Acknowledgment）。
+5. Sender 收到 `NAK` 就重新发送。
+
+看起来已经解决问题了，对吧？
+
+但是现在发生了一件事。
+
+```mermaid
+
+sequenceDiagram
+    participant A as Sender
+    participant B as Receiver
+
+    A->>B: Data Packet
+    Note over B: Data received correctly
+    B--xA: Corrupted ACK
+    Note over A: What should I do now?
+
+```
+
+Receiver 已经成功收到数据，但是返回的 ACK 在途中损坏了。
+
+现在 Sender 面临一个困境：
+
+- 如果重新发送，Receiver 可能会收到重复的数据。
+- 如果不重新发送，万一原本损坏的回复其实是 NAK，那么数据就会缺失。
+
+**Sender 应该怎么做？**
+
+这就是接下来 **3.4.1 Building a Reliable Data Transfer Protocol** 的精彩之处。
+
+你会发现，每当我们解决一个问题，就会暴露出另一个之前没有考虑到的问题。而 Sequence Number、ACK、Timer、Retransmission 等机制，就是在解决这些问题的过程中逐渐被引入的。
