@@ -4130,7 +4130,7 @@ TCP Header 之所以比较大，是因为它需要携带更多信息来支持 Re
 
 如果每秒发送 1,000 个这样的 Segment，使用 UDP 可以减少的 Transport Layer Header 数据量为：
 
-\[ (20-8)\times1000 \]\[ =12,000\ Bytes/s \]
+\[ (20-8)\times 1000 = 12{,}000\,\text{Bytes/s} \]
 
 对于需要频繁发送小型 Message 的 Application，这种差别就比较明显。
 
@@ -6821,3 +6821,1853 @@ Receiver 已经成功收到数据，但是返回的 ACK 在途中损坏了。
 这就是接下来 **3.4.1 Building a Reliable Data Transfer Protocol** 的精彩之处。
 
 你会发现，每当我们解决一个问题，就会暴露出另一个之前没有考虑到的问题。而 Sequence Number、ACK、Timer、Retransmission 等机制，就是在解决这些问题的过程中逐渐被引入的。
+
+### 3.4.1 Building a Reliable Data Transfer Protocol
+
+这一节是整个 Chapter 3 非常重要的一节，也是理解后面 TCP 如何实现 Reliable Data Transfer 的基础。
+
+在上一节 3.4 的 Introduction，我们已经知道一个问题。
+
+底层的 Network Layer 提供的是 Unreliable Service，但是上层的 Application 却可能需要 Reliable Service。
+
+那么，中间的 Transport Layer 究竟是如何做到这一点的？
+
+**假设现在 TCP 还没有被发明，而你是一名 Network Engineer，你会如何从零开始设计一个 Reliable Data Transfer Protocol？**
+
+这就是这一节要带我们做的事情。
+
+作者会带着我们一步一步设计出五个版本的 Protocol，每一个版本都解决前一个版本存在的问题。
+
+| Protocol | 面临的问题           | 引入的解决方法                     |
+| -------- | -------------------- | ---------------------------------- |
+| rdt1.0   | Channel 完全可靠     | 基本的发送与接收                   |
+| rdt2.0   | Data packet 可能损坏 | Checksum、ACK、NAK、Retransmission |
+| rdt2.1   | ACK / NAK 也可能损坏 | Sequence Number                    |
+| rdt2.2   | 能不能不使用 NAK？   | Duplicate ACK                      |
+| rdt3.0   | Packet 可能直接丢失  | Timer、Timeout                     |
+
+这里的 `rdt` 就是 **Reliable Data Transfer** 的缩写。
+
+这些版本是教材为了帮助我们理解 Protocol Design 而设计的教学模型，并不是 Internet 中实际使用的五个标准 Protocol。
+
+------
+
+**1. 开始之前，需要理解的几个概念**
+
+**1.1 我们究竟要实现什么？**
+
+假设 Sender 的 Application 依次发送了三个数据。
+
+- A
+- B
+- C
+
+即使底层 Network 出现各种问题，Receiver 的 Application 最终也应该按照顺序收到 A、B、C。
+
+| Receiver 收到的数据 | 是否可靠 | 原因                  |
+| ------------------- | -------- | --------------------- |
+| A、B、C             | ✅        | 正确                  |
+| A、C                | ❌        | Data Loss             |
+| A、B、B、C          | ❌        | Duplicate Data        |
+| A、C、B             | ❌        | Out-of-order Delivery |
+| A、X、C             | ❌        | Data Corruption       |
+
+我们的目标是让两个 Application 感觉它们之间存在一条完全可靠的 Channel。
+
+即使下面实际上存在一条不可靠的 Channel。
+
+```mermaid
+
+flowchart TB
+    A[Sending Application]
+    B[rdt Sender]
+    C[Unreliable Channel]
+    D[rdt Receiver]
+    E[Receiving Application]
+
+    A -->|rdt_send| B
+    B -->|udt_send| C
+    C -->|rdt_rcv| D
+    D -->|deliver_data| E
+
+    D -.->|Feedback| C
+    C -.->|Feedback| B
+
+    style C fill:#FFCDD2,stroke:#C62828
+    style B fill:#C8E6C9,stroke:#2E7D32
+    style D fill:#C8E6C9,stroke:#2E7D32
+
+```
+
+这里我们沿用上一节 Figure 3.8 的设计。
+
+**1.2 这一节的假设**
+
+为了降低最开始的设计难度，作者做了两个重要的假设。
+
+*假设一：Unidirectional Data Transfer*
+
+Application Data 只会从 Sender 传输到 Receiver。
+
+但是 Receiver 仍然可以发送 Control Packet 给 Sender，例如 ACK。
+
+```mermaid
+
+sequenceDiagram
+    participant S as Sender
+    participant R as Receiver
+
+    S->>R: Application Data
+    R-->>S: Control Packet
+    S->>R: Application Data
+    R-->>S: Control Packet
+
+```
+
+所以 Unidirectional Data Transfer 并不代表整个 Network 只能单向通信。
+
+*假设二：Channel 不会发生 Packet Reordering*
+
+这一节假设底层 Channel 不会改变 Packet 原本的发送顺序。
+
+Packet 可以损坏，也可以丢失，但不会出现后发送的 Packet 超越先发送的 Packet 的情况。
+
+这个假设对于后面理解为什么 Sequence Number 只需要 0 和 1 非常重要。
+
+------
+
+**1.3 需要认识的 Functions**
+
+作者会使用一些类似 Programming Function 的方式描述 Protocol 的行为。
+
+| Function                | 作用                                              |
+| ----------------------- | ------------------------------------------------- |
+| `rdt_send(data)`        | Application 要求 rdt 发送数据                     |
+| `make_pkt(...)`         | 将 Data 和必要的 Header Information 封装成 Packet |
+| `udt_send(packet)`      | 将 Packet 交给底层 Unreliable Channel             |
+| `rdt_rcv(packet)`       | 底层有 Packet 到达 rdt                            |
+| `extract(packet, data)` | 从 Packet 提取 Data                               |
+| `deliver_data(data)`    | 将 Data 交给上层 Application                      |
+| `corrupt(packet)`       | 检查 Packet 是否损坏                              |
+| `notcorrupt(packet)`    | 检查 Packet 是否没有检测到损坏                    |
+| `isACK(packet)`         | 判断是不是 ACK                                    |
+| `isNAK(packet)`         | 判断是不是 NAK                                    |
+| `start_timer()`         | 启动 Timer                                        |
+| `stop_timer()`          | 停止 Timer                                        |
+
+其中 `udt` 是 **Unreliable Data Transfer**。
+
+你可以暂时将这些 Functions 理解为我们在设计一个 Java 程序时定义的不同 Method。
+
+------
+
+**2. 如何阅读书中的 FSM Diagram？**
+
+在正式进入 rdt1.0 之前，我们需要先学会阅读书中的 Diagram。
+
+因为从 Figure 3.9 开始，作者会大量使用一种叫作 **Finite-State Machine（FSM）** 的模型。
+
+**2.1 什么是 Finite-State Machine？**
+
+假设你正在设计一台自动售卖机。
+
+它可能存在以下三个 State。
+
+- Waiting for Money
+- Waiting for Selection
+- Dispensing Product
+
+当某个 Event 发生时，它就会执行某些 Action，然后进入另一个 State。
+
+```mermaid
+
+stateDiagram-v2
+    [*] --> WaitingForMoney
+
+    WaitingForMoney --> WaitingForSelection: Insert Money
+    WaitingForSelection --> DispensingProduct: Select Product
+    DispensingProduct --> WaitingForMoney: Product Delivered
+
+```
+
+这就是 FSM 的基本思想。
+
+**一个系统当前处于什么 State，以及发生了什么 Event，共同决定了它下一步应该做什么。**
+
+如果用 Java 来理解，可能类似这样。
+
+```
+enum State {
+    WAIT_FOR_DATA,
+    WAIT_FOR_ACK
+}
+switch (currentState) {
+    case WAIT_FOR_DATA -> {
+        // 处理 Application 发送的数据
+    }
+
+    case WAIT_FOR_ACK -> {
+        // 处理 Receiver 返回的 ACK
+    }
+}
+```
+
+Network Protocol 也非常适合使用 FSM 来描述。
+
+因为同一个 Packet 在不同 State 下，可能需要完全不同的处理方式。
+
+------
+
+**2.2 书中的 FSM 符号**
+
+书中每一条 Transition 都会使用类似下面的格式。
+
+\[ \frac{\text{Event}}{\text{Action}} \]
+
+上面代表发生了什么事情，下面代表需要执行什么操作。
+
+例如：
+
+\[ \frac{\text{rdt\_send(data)}}{ \begin{array}{c} \text{packet = make\_pkt(data)}\\ \text{udt\_send(packet)} \end{array}} \]
+
+意思就是，当 Application 调用 `rdt_send(data)` 时，执行以下操作。
+
+```
+packet = make_pkt(data);
+udt_send(packet);
+```
+
+此外还有几个符号需要认识。
+
+| 符号                        | 意义                                 |
+| --------------------------- | ------------------------------------ |
+| Circle                      | State                                |
+| Arrow                       | State Transition                     |
+| Dashed arrow 指向某个 State | Initial State                        |
+| 横线上方                    | Event                                |
+| 横线下方                    | Action                               |
+| Λ（Lambda）                 | 没有对应的 Event 或 Action           |
+| Arrow 指回自己              | 执行完 Action 后，保持在原来的 State |
+
+记住这些，你就能够阅读后面看似复杂的 FSM Diagram。
+
+------
+
+**3. rdt1.0 — Reliable Data Transfer over a Perfectly Reliable Channel**
+
+**对应课本 Figure 3.9，Page 177。**
+
+![CleanShot 2026-12-26 at 5.12.54 PM](./assets/CleanShot%202026-12-26%20at%205.12.54%20PM.png)
+
+**3.1 假设我们生活在一个完美的世界**
+
+现在假设底层 Channel 完全可靠。
+
+- Packet 不会丢失。
+- Packet 不会损坏。
+- Packet 不会改变顺序。
+
+那么，我们需要设计一个多复杂的 Protocol？
+
+其实非常简单。
+
+Sender 只需要发送，Receiver 只需要接收。
+
+```mermaid
+
+sequenceDiagram
+    participant A as Application A
+    participant S as rdt Sender
+    participant R as rdt Receiver
+    participant B as Application B
+
+    A->>S: rdt_send(Hello)
+    Note over S: make_pkt(Hello)
+    S->>R: Packet containing Hello
+    Note over R: extract(packet, data)
+    R->>B: deliver_data(Hello)
+
+```
+
+不需要确认，也不需要重发。
+
+因为 Sender 已经知道发送出去的 Packet 一定能够正确到达。
+
+**3.2 Sender 的 FSM**
+
+Sender 只有一个 State。
+
+**Wait for call from above**
+
+这里的 above 指的是上层 Application。
+
+```mermaid
+
+stateDiagram-v2
+    [*] --> WaitForData
+
+    state "Wait for call from above" as WaitForData
+
+    WaitForData --> WaitForData: rdt_send(data) / make_pkt and udt_send
+
+```
+
+对应的 Pseudocode：
+
+```
+void rdt_send(Data data) {
+    Packet packet = make_pkt(data);
+    udt_send(packet);
+}
+```
+
+发送完成后，继续等待 Application 提供下一份 Data。
+
+**3.3 Receiver 的 FSM**
+
+Receiver 也只有一个 State。
+
+**Wait for call from below**
+
+这里的 below 指的是底层 Channel。
+
+```mermaid
+
+stateDiagram-v2
+    [*] --> WaitForPacket
+
+    state "Wait for call from below" as WaitForPacket
+
+    WaitForPacket --> WaitForPacket: rdt_rcv(packet) / extract and deliver_data
+
+```
+
+对应的 Pseudocode：
+
+```
+void rdt_rcv(Packet packet) {
+    Data data = extract(packet);
+    deliver_data(data);
+}
+```
+
+**3.4 rdt1.0 的问题**
+
+现实世界中的 Channel 并不完美。
+
+假设 Sender 发送了以下 Binary Data。
+
+```
+10110010
+```
+
+在传输过程中，由于 Noise 或其他干扰，其中一个 Bit 发生了变化。
+
+```
+10110011
+```
+
+Receiver 完全不知道 Data 已经发生变化，直接将错误的 Data 交给 Application。
+
+rdt1.0 就失去了可靠性。
+
+因此，我们需要升级到 rdt2.0。
+
+------
+
+**4. rdt2.0 — Reliable Data Transfer over a Channel with Bit Errors**
+
+**对应课本 Figure 3.10，Page 179。**
+
+![CleanShot 2026-12-26 at 5.19.18 PM](./assets/CleanShot%202026-12-26%20at%205.19.18%20PM.png)
+
+现在我们放宽一个假设。
+
+| Channel 特性      | rdt1.0 | rdt2.0 |
+| ----------------- | ------ | ------ |
+| Bit Error         | 不会   | 可能   |
+| Packet Loss       | 不会   | 不会   |
+| Packet Reordering | 不会   | 不会   |
+
+现在的问题是 Packet 一定会到达，但是到达时里面的内容可能已经损坏。
+
+我们应该怎么办？
+
+**4.1 人类其实早就解决过类似的问题**
+
+想象一下，你正在和朋友通电话。
+
+你说：
+
+> 我的电话号码是 012-3456789。
+
+朋友听清楚了，回答：
+
+> OK，收到了。
+
+如果刚好有一辆 Motorcycle 经过，朋友没有听清楚。
+
+他可能会说：
+
+> 等一下，我刚才没有听清楚，可以再说一次吗？
+
+然后你重新说一次电话号码。
+
+这个看似普通的对话，其实已经包含了设计 Reliable Data Transfer Protocol 所需要的三个重要机制。
+
+| 人类的行为           | Network Protocol  |
+| -------------------- | ----------------- |
+| 判断有没有听清楚     | Error Detection   |
+| 告诉对方有没有听清楚 | Receiver Feedback |
+| 没有听清楚就再说一次 | Retransmission    |
+
+在 Computer Networking 中，基于这种机制设计的 Protocol 被称为 **Automatic Repeat reQuest（ARQ）Protocol**。
+
+------
+
+**4.2 Mechanism 1 — Error Detection**
+
+Receiver 首先需要能够判断 Packet 有没有损坏。
+
+还记得上一节 3.3.2 学过的 UDP Checksum 吗？
+
+这里就可以使用类似的机制。
+
+Sender 根据 Data 计算 Checksum，并将其一起放入 Packet。
+
+| Checksum     | Data  |
+| ------------ | ----- |
+| 计算出来的值 | Hello |
+
+Receiver 收到 Packet 后，执行 Checksum Verification。
+
+如果检查失败，就知道 Packet 在传输过程中发生了错误。
+
+这里需要注意，Checksum 存在无法检测某些错误组合的可能性 (**即使 Packet 在传输过程中发生了 Bit Error，Receiver 重新计算 Checksum 时，仍然有可能得到正确的结果。**)。在本节的教学模型中，我们先假设 Error Detection 能够识别需要处理的 Bit Error。
+
+但是，即使 Receiver 知道 Packet 损坏了，还有一个问题。
+
+**Sender 怎么知道？**
+
+于是我们需要第二个机制。
+
+------
+
+**4.3 Mechanism 2 — Receiver Feedback**
+
+Receiver 需要告诉 Sender 数据有没有正确收到。
+
+因此，我们引入两种 Control Packet。
+
+*ACK — Positive Acknowledgment*
+
+意思是：
+
+> 我已经正确收到这个 Packet 了，你可以继续发送下一个。
+
+*NAK — Negative Acknowledgment*
+
+意思是：
+
+> 我收到这个 Packet，但是它已经损坏了，请重新发送。
+
+有些资料也会写成 NACK。
+
+| Feedback | 意义            | Sender 的行为       |
+| -------- | --------------- | ------------------- |
+| ACK      | Packet 正确收到 | 发送下一份 Data     |
+| NAK      | Packet 损坏     | 重新发送当前 Packet |
+
+------
+
+**4.4 Mechanism 3 — Retransmission**
+
+当 Sender 收到 NAK 时，就需要重新发送之前的 Packet。
+
+这也意味着 Sender 不能在发送完成之后，马上删除之前的 Packet。
+
+它必须暂时保存一份副本。
+
+书中使用 `sndpkt` 这个 Variable 来保存它。
+
+```
+sndpkt = make_pkt(data, checksum);
+
+udt_send(sndpkt);
+```
+
+如果收到 NAK：
+
+```
+udt_send(sndpkt);
+```
+
+注意这里重新发送的是原来的 Packet。
+
+------
+
+**4.5 rdt2.0 的完整运行过程**
+
+*Scenario A — Packet 正常到达*
+
+```mermaid
+
+sequenceDiagram
+    participant S as Sender
+    participant R as Receiver
+
+    S->>R: Packet A
+    Note over R: Checksum OK
+    Note over R: Deliver A to Application
+    R-->>S: ACK
+
+    S->>R: Packet B
+    Note over R: Checksum OK
+    Note over R: Deliver B to Application
+    R-->>S: ACK
+
+```
+
+*Scenario B — Packet 发生 Bit Error*
+
+```mermaid
+
+sequenceDiagram
+    participant S as Sender
+    participant R as Receiver
+
+    S->>R: Packet A
+    Note over R: Corrupted Packet
+    R-->>S: NAK
+
+    Note over S: Retransmission
+    S->>R: Packet A
+    Note over R: Checksum OK
+    Note over R: Deliver A to Application
+    R-->>S: ACK
+
+    S->>R: Packet B
+    R-->>S: ACK
+
+```
+
+看起来问题已经解决了。
+
+------
+
+**4.6 rdt2.0 的 FSM**
+
+*Sender*
+
+现在 Sender 需要两个 State。
+
+| State                    | 意义                       |
+| ------------------------ | -------------------------- |
+| Wait for call from above | 等待 Application 提供 Data |
+| Wait for ACK or NAK      | 等待 Receiver 的 Feedback  |
+
+```mermaid
+
+stateDiagram-v2
+    [*] --> WaitForData
+
+    state "Wait for call from above" as WaitForData
+    state "Wait for ACK or NAK" as WaitForFeedback
+
+    WaitForData --> WaitForFeedback: rdt_send(data) / Create and send packet
+
+    WaitForFeedback --> WaitForFeedback: Receive NAK / Retransmit packet
+
+    WaitForFeedback --> WaitForData: Receive ACK
+
+```
+
+当 Sender 发送了一个 Packet 后，它必须进入 Wait for ACK or NAK。
+
+在这个 State 下，它不能继续发送下一份新的 Application Data。
+
+直到当前 Packet 被 ACK。
+
+这种工作方式被称为 **Stop-and-Wait Protocol**。
+
+*Receiver*
+
+Receiver 仍然只需要一个 State。
+
+```mermaid
+
+stateDiagram-v2
+    [*] --> WaitForPacket
+
+    state "Wait for call from below" as WaitForPacket
+
+    WaitForPacket --> WaitForPacket: Corrupted packet / Send NAK
+
+    WaitForPacket --> WaitForPacket: Correct packet / Deliver data and send ACK
+
+```
+
+因为 Receiver 只需要检查每次到达的 Packet 是否正确。
+
+------
+
+**4.7 rdt2.0 存在一个致命问题**
+
+现在请你思考一下。
+
+我们假设 Channel 可能发生 Bit Error。
+
+那么，为什么只有 Sender 发出的 Data Packet 会损坏？
+
+**Receiver 发回来的 ACK 和 NAK 不也是 Packet 吗？**
+
+它们同样需要经过不可靠的 Channel。
+
+所以它们也可能损坏。
+
+```mermaid
+
+sequenceDiagram
+    participant S as Sender
+    participant R as Receiver
+
+    S->>R: Packet A
+    Note over R: Packet A received correctly
+    Note over R: Deliver A to Application
+
+    R-->>S: Corrupted ACK
+
+    Note over S: Was that ACK or NAK?
+
+```
+
+Sender 收到了一个损坏的 Feedback。
+
+它不知道刚刚收到的究竟是 ACK 还是 NAK。
+
+这时应该怎么办？
+
+------
+
+**5. rdt2.1 — Handling Corrupted ACK and NAK**
+
+**对应课本 Figure 3.11 和 Figure 3.12，Pages 181–182。**
+
+![CleanShot 2026-12-26 at 5.31.19 PM](./assets/CleanShot%202026-12-26%20at%205.31.19%20PM.png)
+
+![CleanShot 2026-12-26 at 5.31.41 PM](./assets/CleanShot%202026-12-26%20at%205.31.41%20PM.png)
+
+**5.1 能不能给 ACK 和 NAK 也加上 Checksum？**
+
+当然可以，而且我们确实需要这样做。
+
+但是 Checksum 只能帮助 Sender 知道：
+
+> 这个 Feedback 已经损坏了。
+
+它无法直接告诉 Sender：
+
+> 损坏之前究竟是 ACK 还是 NAK？
+
+这就是 Error Detection 和恢复原始信息之间的区别。
+
+书中讨论了几种可能的解决方法。
+
+*Solution 1 — 要求 Receiver 重新发送 Feedback*
+
+Sender 可以发送一个新的 Control Packet。
+
+> 我没有看清楚你刚才发送的 ACK 或 NAK，请再发一次。
+
+但是如果这个新的 Control Packet 又损坏了呢？
+
+我们就需要更多的 Control Packet 和更复杂的处理逻辑。
+
+*Solution 2 — 使用 Error Correction*
+
+在 ACK 和 NAK 中加入足够的 Redundant Bits，让 Sender 可以检测并修复一定范围内的 Bit Error。
+
+这是一个可行的方向，但是需要额外的 Overhead，而且仍然无法直接解决后面要讨论的 Packet Loss。
+
+*Solution 3 — 直接重新发送 Data Packet*
+
+如果 Feedback 损坏了，就假设 Receiver 没有正确收到 Data。
+
+重新发送一次。
+
+这个方法听起来最简单。
+
+但是它又产生了一个新问题。
+
+------
+
+**5.2 Duplicate Packet Problem**
+
+假设 Application 想要发送三个数据。
+
+```
+A, B, C
+```
+
+Sender 发送 A。
+
+Receiver 正确收到 A，并交给 Application。
+
+但是 ACK 在回来的途中损坏了。
+
+Sender 决定重新发送 A。
+
+```mermaid
+
+sequenceDiagram
+    participant S as Sender
+    participant R as Receiver
+    participant A as Application
+
+    S->>R: Packet A
+    R->>A: Deliver A
+
+    R-->>S: Corrupted ACK
+
+    Note over S: Retransmit A
+
+    S->>R: Packet A
+    R->>A: Deliver A again
+
+    R-->>S: ACK
+
+    S->>R: Packet B
+    R->>A: Deliver B
+
+```
+
+结果 Application 收到：
+
+```
+A, A, B
+```
+
+出现了 Duplicate Data。
+
+假设这个 Application 是一个银行系统，而 A 代表一条转账 RM100 的指令。
+
+重复交付同一条指令，可能导致业务逻辑执行两次。
+
+因此，Receiver 必须有能力区分：
+
+- 这是一个新的 Packet。
+- 这是之前 Packet 的 Retransmission。
+
+------
+
+**5.3 为什么不能直接比较 Data？**
+
+你可能会想到一个很简单的方法。
+
+Receiver 保存之前收到的 Data，然后与当前 Data 进行比较。
+
+```
+if (currentData.equals(previousData)) {
+    // Ignore duplicate
+}
+```
+
+但是，如果 Application 本来就想发送两次相同的内容呢？
+
+例如你在 WhatsApp 发送：
+
+```
+Hello
+Hello
+```
+
+这可能是两条独立的 Message。
+
+它们的内容虽然完全一样，却都应该被交付。
+
+因此，我们需要一个能够识别 Packet 身份的机制。
+
+这就是 **Sequence Number**。
+
+------
+
+**5.4 引入 Sequence Number**
+
+我们在 Packet Header 中加入一个新的 Field。
+
+| Sequence Number | Checksum | Data |
+| --------------- | -------- | ---- |
+| 0               | ...      | A    |
+| 1               | ...      | B    |
+| 0               | ...      | C    |
+| 1               | ...      | D    |
+
+Sender 每次发送新的 Data 时，就切换 Sequence Number。
+
+如果是 Retransmission，则保持原来的 Sequence Number。
+
+| 发送行为     | Sequence Number | Data |
+| ------------ | --------------- | ---- |
+| 第一次发送 A | 0               | A    |
+| 重新发送 A   | 0               | A    |
+| 发送 B       | 1               | B    |
+| 重新发送 B   | 1               | B    |
+| 发送 C       | 0               | C    |
+
+**新 Data 使用下一个 Sequence Number，Retransmission 保留原来的 Sequence Number。**
+
+------
+
+**5.5 Receiver 如何利用 Sequence Number？**
+
+Receiver 需要记住一个信息。
+
+> 我现在期待收到哪个 Sequence Number？
+
+假设初始状态期待 Packet 0。
+
+| Expected | Received | Receiver Action                | Next Expected |
+| -------- | -------- | ------------------------------ | ------------- |
+| 0        | 0        | Deliver Data、发送 ACK         | 1             |
+| 1        | 0        | Duplicate，忽略 Data、发送 ACK | 1             |
+| 1        | 1        | Deliver Data、发送 ACK         | 0             |
+| 0        | 1        | Duplicate，忽略 Data、发送 ACK | 0             |
+
+以上假设收到的 Packet 均通过了 Checksum。
+
+如果 Packet 损坏，则发送 NAK，并保持原来的 Expected Sequence Number。
+
+现在让我们重新模拟之前 ACK 损坏的情况。
+
+```mermaid
+
+sequenceDiagram
+    participant S as Sender
+    participant R as Receiver
+    participant A as Application
+
+    Note over R: Expect Packet 0
+
+    S->>R: Packet 0 - A
+    R->>A: Deliver A
+    Note over R: Now expect Packet 1
+
+    R-->>S: Corrupted ACK
+
+    Note over S: Retransmit Packet 0
+
+    S->>R: Packet 0 - A
+
+    Note over R: Expected 1 but received 0
+    Note over R: Duplicate - Do not deliver
+
+    R-->>S: ACK
+
+    S->>R: Packet 1 - B
+    R->>A: Deliver B
+    Note over R: Now expect Packet 0
+
+    R-->>S: ACK
+
+```
+
+最终 Application 正确收到：
+
+```
+A, B
+```
+
+问题解决了。
+
+------
+
+**5.6 为什么收到 Duplicate Packet 还需要发送 ACK？**
+
+这是一个非常重要的细节。
+
+既然 Receiver 已经知道这个 Packet 是重复的，为什么不能直接丢弃，什么都不做？
+
+因为 Sender 之所以会重新发送 Packet，很可能是因为之前的 ACK 损坏了。
+
+如果 Receiver 什么都不做，Sender 就会一直等待 Feedback。
+
+所以 Receiver 需要：
+
+- 忽略重复的 Data，避免再次交给 Application。
+- 重新发送 ACK，让 Sender 知道可以继续发送下一份 Data。
+
+**Duplicate Packet 可以被接收多次，但其中的 Application Data 只能被交付一次。**
+
+------
+
+**5.7 为什么 Sequence Number 只需要 0 和 1？**
+
+这是这一节最值得理解的问题之一。
+
+为什么不用：
+
+```
+0, 1, 2, 3, 4, 5, 6 ...
+```
+
+反而使用：
+
+```
+0, 1, 0, 1, 0, 1 ...
+```
+
+原因在于我们现在使用的是 Stop-and-Wait Protocol。
+
+Sender 每次只能有一个尚未被确认的 Data Packet。
+
+假设 Receiver 刚刚正确收到了 Packet A。
+
+那么在当前的 Channel 假设下，它下一次收到一个没有损坏的 Data Packet，只需要区分两种可能。
+
+| 可能性          | 意义                |
+| --------------- | ------------------- |
+| Previous Packet | A 的 Retransmission |
+| Next Packet     | 新的 B              |
+
+它只需要区分两种身份。
+
+而 1 Bit 就能够表示两种不同的状态。
+
+\[ 2^1 = 2 \]
+
+因此，只需要一个 1-bit Sequence Number。
+
+| Data | Sequence Number |
+| ---- | --------------- |
+| A    | 0               |
+| B    | 1               |
+| C    | 0               |
+| D    | 1               |
+| E    | 0               |
+
+当然，这个结论依赖于当前的 Stop-and-Wait 设计以及 Channel 不会发生 Packet Reordering 的假设。
+
+如果允许同时发送多个尚未被确认的 Packet，就需要重新考虑 Sequence Number 的范围。
+
+这也是下一节会讨论的内容。
+
+------
+
+**5.8 rdt2.1 的 FSM**
+
+*Sender*
+
+还记得 rdt2.0 有两个 State 吗？
+
+现在因为需要分别处理 Sequence Number 0 和 1，所以变成四个 State。
+
+```mermaid
+
+stateDiagram-v2
+    [*] --> WaitData0
+
+    state "Wait for call 0 from above" as WaitData0
+    state "Wait for ACK or NAK 0" as WaitAck0
+    state "Wait for call 1 from above" as WaitData1
+    state "Wait for ACK or NAK 1" as WaitAck1
+
+    WaitData0 --> WaitAck0: Send Packet 0
+    WaitAck0 --> WaitAck0: NAK or corrupted feedback / Resend 0
+    WaitAck0 --> WaitData1: Valid ACK
+
+    WaitData1 --> WaitAck1: Send Packet 1
+    WaitAck1 --> WaitAck1: NAK or corrupted feedback / Resend 1
+    WaitAck1 --> WaitData0: Valid ACK
+
+```
+
+其实你不需要死记 Figure 3.11。
+
+它的上半部分和下半部分的逻辑是对称的，只是处理的 Sequence Number 不同。
+
+*Receiver*
+
+Receiver 现在需要两个 State。
+
+```mermaid
+
+stateDiagram-v2
+    [*] --> Wait0
+
+    state "Wait for 0 from below" as Wait0
+    state "Wait for 1 from below" as Wait1
+
+    Wait0 --> Wait0: Corrupted packet / Send NAK
+    Wait0 --> Wait0: Valid Packet 1 / Send ACK
+    Wait0 --> Wait1: Valid Packet 0 / Deliver and send ACK
+
+    Wait1 --> Wait1: Corrupted packet / Send NAK
+    Wait1 --> Wait1: Valid Packet 0 / Send ACK
+    Wait1 --> Wait0: Valid Packet 1 / Deliver and send ACK
+
+```
+
+只有正确收到自己期待的 Packet 时，Receiver 才会改变 State。
+
+------
+
+**6. rdt2.2 — A NAK-Free Protocol**
+
+**对应课本 Figure 3.13 和 Figure 3.14，Page 183。**
+
+现在 rdt2.1 已经能够处理：
+
+- Data Packet Corruption
+- ACK Corruption
+- NAK Corruption
+- Duplicate Packet
+
+但是作者又提出了一个有趣的问题。
+
+**我们真的需要 NAK 吗？**
+
+能不能只使用 ACK 来完成相同的工作？
+
+------
+
+**6.1 使用之前的 ACK 表达 NAK**
+
+假设你正在向朋友口述一组电话号码，每次说一个数字。
+
+你说：
+
+> 第一个数字是 5。
+
+朋友回答：
+
+> 第一个数字 5，我收到了。
+
+然后你说：
+
+> 第二个数字是 8。
+
+但是朋友没有听清楚。
+
+他可以直接说：
+
+> 第二个数字没有听清楚。
+
+这相当于 NAK。
+
+但他也可以说：
+
+> 我目前只确认收到了第一个数字 5。
+
+你同样能够理解，第二个数字需要重新说一次。
+
+这就是 rdt2.2 的核心思想。
+
+**Receiver 通过重复确认上一个正确收到的 Packet，来表达当前 Packet 没有被正确接收。**
+
+这种重复发送的 ACK 被称为 **Duplicate ACK**。
+
+------
+
+**6.2 rdt2.1 与 rdt2.2 的区别**
+
+*rdt2.1*
+
+```mermaid
+
+sequenceDiagram
+    participant S as Sender
+    participant R as Receiver
+
+    S->>R: Packet 0
+    R-->>S: ACK
+
+    S->>R: Packet 1 - Corrupted
+    R-->>S: NAK
+
+    S->>R: Packet 1
+    R-->>S: ACK
+
+```
+
+*rdt2.2*
+
+```mermaid
+
+sequenceDiagram
+    participant S as Sender
+    participant R as Receiver
+
+    S->>R: Packet 0
+    R-->>S: ACK 0
+
+    S->>R: Packet 1 - Corrupted
+    R-->>S: ACK 0
+
+    Note over S: Duplicate ACK 0
+    Note over S: Retransmit Packet 1
+
+    S->>R: Packet 1
+    R-->>S: ACK 1
+
+```
+
+在 rdt2.2 中，Sender 正在等待 ACK 1，却收到了 ACK 0。
+
+于是 Sender 就会重新发送 Packet 1。
+
+------
+
+**6.3 一个很容易忽略的重要变化**
+
+在 rdt2.1 中，Data Packet 已经有 Sequence Number，但是 ACK 只需要表达 ACK 或 NAK。
+
+到了 rdt2.2，ACK 本身也必须明确指出它正在确认哪一个 Packet。
+
+| Packet 类型 | rdt2.1                          | rdt2.2                          |
+| ----------- | ------------------------------- | ------------------------------- |
+| Data Packet | Sequence Number、Checksum、Data | Sequence Number、Checksum、Data |
+| Feedback    | ACK 或 NAK，带 Checksum         | ACK 0 或 ACK 1，带 Checksum     |
+
+否则 Sender 无法区分：
+
+- Receiver 正在确认当前 Packet。
+- Receiver 正在重复确认之前的 Packet。
+
+所以在课本的 FSM 中，你会看到：
+
+```
+make_pkt(ACK, 0, checksum);
+```
+
+以及：
+
+```
+make_pkt(ACK, 1, checksum);
+```
+
+Sender 也需要检查：
+
+```
+isACK(rcvpkt, 0);
+```
+
+或者：
+
+```
+isACK(rcvpkt, 1);
+```
+
+------
+
+**6.4 rdt2.2 的 Receiver Logic**
+
+假设 Receiver 当前正在等待 Packet 1。
+
+| 收到的 Packet    | Receiver Action          |
+| ---------------- | ------------------------ |
+| 正确的 Packet 1  | Deliver Data，发送 ACK 1 |
+| 正确的 Packet 0  | Duplicate，发送 ACK 0    |
+| Corrupted Packet | 发送 ACK 0               |
+
+你会发现，后面两种情况采取了相同的 Feedback。
+
+Receiver 只需要告诉 Sender，自己最后正确接收的是哪个 Packet。
+
+如果一开始正在等待 Packet 0，却收到一个损坏的 Packet，那么 Receiver 会发送 ACK 1。这里可以把 ACK 1 理解为初始化时约定的上一个 ACK。
+
+*Receiver FSM*
+
+```mermaid
+
+stateDiagram-v2
+    [*] --> Wait0
+
+    state "Wait for Packet 0" as Wait0
+    state "Wait for Packet 1" as Wait1
+
+    Wait0 --> Wait0: Corrupted or Packet 1 / Send ACK 1
+    Wait0 --> Wait1: Valid Packet 0 / Deliver and send ACK 0
+
+    Wait1 --> Wait1: Corrupted or Packet 0 / Send ACK 0
+    Wait1 --> Wait0: Valid Packet 1 / Deliver and send ACK 1
+
+```
+
+*Sender FSM*
+
+```mermaid
+
+stateDiagram-v2
+    [*] --> WaitData0
+
+    state "Wait for Data 0" as WaitData0
+    state "Wait for ACK 0" as WaitAck0
+    state "Wait for Data 1" as WaitData1
+    state "Wait for ACK 1" as WaitAck1
+
+    WaitData0 --> WaitAck0: Send Packet 0
+    WaitAck0 --> WaitAck0: Corrupted ACK or ACK 1 / Resend 0
+    WaitAck0 --> WaitData1: Valid ACK 0
+
+    WaitData1 --> WaitAck1: Send Packet 1
+    WaitAck1 --> WaitAck1: Corrupted ACK or ACK 0 / Resend 1
+    WaitAck1 --> WaitData0: Valid ACK 1
+
+```
+
+rdt2.2 使用一种 Feedback 类型，就能够实现 rdt2.1 的功能。
+
+------
+
+**6.5 rdt2.2 还有什么问题？**
+
+到目前为止，我们始终有一个很强的假设。
+
+Packet 即使损坏，也一定会到达。
+
+但在真实的 Network 中，Packet 可能直接消失。
+
+例如之前 Chapter 1 学过的 Router Buffer Overflow。
+
+当 Router 的 Buffer 已经满了，新到达的 Packet 可能会被直接丢弃。
+
+这时候会发生什么？
+
+```mermaid
+
+sequenceDiagram
+    participant S as Sender
+    participant R as Receiver
+
+    S-xR: Packet 0 - Lost
+
+    Note over S: Waiting for ACK 0
+    Note over R: Waiting for Packet 0
+
+```
+
+Sender 正在等待 ACK。
+
+Receiver 正在等待 Data Packet。
+
+双方都在等待对方。
+
+而且永远不会有新的 Event 发生来打破这个局面。
+
+这就是 rdt3.0 要解决的问题。
+
+------
+
+**7. rdt3.0 — Reliable Data Transfer over a Lossy Channel with Bit Errors**
+
+**对应课本 Figure 3.15 和 Figure 3.16，Pages 184–185。**
+
+现在我们进一步放宽 Channel 的假设。
+
+| Channel 特性      | rdt2.2 | rdt3.0 |
+| ----------------- | ------ | ------ |
+| Bit Error         | 可能   | 可能   |
+| Data Packet Loss  | 不会   | 可能   |
+| ACK Loss          | 不会   | 可能   |
+| Packet Reordering | 不会   | 不会   |
+
+我们需要解决两个问题。
+
+1. Sender 如何知道 Packet 可能已经丢失？
+2. 如果 Packet 丢失了，Sender 应该怎么办？
+
+第二个问题其实已经解决了。
+
+我们可以使用 Retransmission。
+
+真正困难的是第一个问题。
+
+------
+
+**7.1 Sender 如何知道 Packet 丢失了？**
+
+假设你通过 WhatsApp 发了一条 Message 给朋友。
+
+> 明天要不要一起吃饭？
+
+过了十分钟，对方没有回复。
+
+你能确定是什么原因吗？
+
+可能是：
+
+- Message 没有成功送达。
+- 对方已经收到，但是回复没有送达。
+- 对方还没有看到 Message。
+- Network 很慢。
+- 对方已经回复，但是 Message 还在传输中。
+
+你无法单凭没有收到回复，就确定究竟发生了什么。
+
+Network Protocol 面临完全一样的问题。
+
+**Sender 无法仅仅通过等待，准确区分 Packet Loss 和 Packet Delay。**
+
+那么应该怎么办？
+
+采用一个实际可行的方法。
+
+等待一段合理的时间，如果仍然没有收到正确的 ACK，就重新发送。
+
+于是我们引入了新的机制。
+
+**Timer 和 Timeout。**
+
+------
+
+**7.2 Timer 如何工作？**
+
+Sender 每次发送 Data Packet 时，同时启动一个 Timer。
+
+如果在规定时间内收到正确的 ACK，就停止 Timer。
+
+如果 Timer 到期仍然没有收到正确的 ACK，就重新发送 Packet，并重新启动 Timer。
+
+```mermaid
+
+flowchart TD
+    A[Receive Application Data] --> B[Create Packet]
+    B --> C[Send Packet]
+    C --> D[Start Timer]
+    D --> E[Wait for Event]
+
+    E --> F{Event Type}
+
+    F -->|Correct ACK| G[Stop Timer]
+    G --> H[Ready for Next Data]
+    H --> A
+
+    F -->|Timeout| I[Retransmit Packet]
+    I --> D
+
+    F -->|Corrupted or Wrong ACK| E
+
+    style G fill:#C8E6C9,stroke:#2E7D32
+    style I fill:#FFCDD2,stroke:#C62828
+
+```
+
+从 Programming 的角度，可以将它理解为以下 Pseudocode。
+
+*发送 Packet*
+
+```
+sndpkt = make_pkt(0, data, checksum);
+
+udt_send(sndpkt);
+
+start_timer();
+```
+
+*收到正确 ACK*
+
+```
+if (notcorrupt(rcvpkt) && isACK(rcvpkt, 0)) {
+    stop_timer();
+
+    // Ready to send Packet 1
+}
+```
+
+*发生 Timeout*
+
+```
+void onTimeout() {
+    udt_send(sndpkt);
+    start_timer();
+}
+```
+
+这里的 Timer 是由 Sender 负责管理的。
+
+Receiver 不需要通过 Timer 定期发送 ACK。
+
+------
+
+**8. Figure 3.16 — rdt3.0 的四种运行情况**
+
+这一张图非常重要。
+
+如果你能够完全理解 Figure 3.16，基本上就能够掌握 rdt3.0 的核心逻辑。
+
+![CleanShot 2026-12-26 at 8.16.00 PM](./assets/CleanShot%202026-12-26%20at%208.16.00%20PM.png)
+
+书中的 Sequence Diagram 从上往下代表时间的流动。
+
+我们逐个分析。
+
+------
+
+**8.1 Scenario A — No Loss**
+
+所有 Packet 和 ACK 都正常到达。
+
+```mermaid
+
+sequenceDiagram
+    participant S as Sender
+    participant R as Receiver
+
+    S->>R: Packet 0 - A
+    Note over S: Start Timer
+    Note over R: Deliver A
+    R-->>S: ACK 0
+    Note over S: Stop Timer
+
+    S->>R: Packet 1 - B
+    Note over S: Start Timer
+    Note over R: Deliver B
+    R-->>S: ACK 1
+    Note over S: Stop Timer
+
+    S->>R: Packet 0 - C
+    Note over S: Start Timer
+    Note over R: Deliver C
+    R-->>S: ACK 0
+    Note over S: Stop Timer
+
+```
+
+整个过程没有发生 Retransmission。
+
+Application 收到 A、B、C。
+
+------
+
+**8.2 Scenario B — Packet Loss**
+
+假设 Packet 1 在传输途中丢失。
+
+```mermaid
+
+sequenceDiagram
+    participant S as Sender
+    participant R as Receiver
+
+    S->>R: Packet 0 - A
+    Note over R: Deliver A
+    R-->>S: ACK 0
+
+    Note over S: Start Timer
+    S-xR: Packet 1 - B Lost
+
+    Note over R: Waiting for Packet 1
+
+    Note over S: Timeout
+    Note over S: Restart Timer
+
+    S->>R: Packet 1 - B
+    Note over R: Deliver B
+    R-->>S: ACK 1
+
+    Note over S: Stop Timer
+
+```
+
+整个过程：
+
+1. Sender 发送 Packet 1 并启动 Timer。
+2. Packet 1 在途中丢失。
+3. Receiver 什么都没有收到，因此也不会发送 ACK。
+4. Sender 的 Timer 到期。
+5. Sender 重新发送 Packet 1。
+6. Receiver 正确收到 Packet 1，交给 Application。
+7. Receiver 返回 ACK 1。
+8. Sender 停止 Timer。
+
+在这个情况下，Timer 和 Retransmission 一起解决了 Packet Loss。
+
+------
+
+**8.3 Scenario C — ACK Loss**
+
+现在假设 Data Packet 正确到达，但是 ACK 丢失了。
+
+```mermaid
+
+sequenceDiagram
+    participant S as Sender
+    participant R as Receiver
+    participant A as Application
+
+    Note over S: Start Timer
+
+    S->>R: Packet 1 - B
+    R->>A: Deliver B
+
+    Note over R: Now expect Packet 0
+
+    R--xS: ACK 1 Lost
+
+    Note over S: Timeout
+    Note over S: Restart Timer
+
+    S->>R: Packet 1 - B
+
+    Note over R: Duplicate Packet 1
+    Note over R: Do not deliver again
+
+    R-->>S: ACK 1
+
+    Note over S: Stop Timer
+
+```
+
+注意，Sender 并不知道丢失的是 Data Packet 还是 ACK。
+
+它只知道自己没有在期限内收到正确的 ACK。
+
+因此，它采取相同的行为。
+
+重新发送 Packet。
+
+这时候之前 rdt2.1 引入的 Sequence Number 就发挥了作用。
+
+Receiver 能够识别这是 Duplicate Packet，从而避免重复交付。
+
+这也是为什么我们之前设计的机制仍然需要保留。
+
+------
+
+**8.4 Scenario D — Premature Timeout / Delayed ACK**
+
+这是四种情况中最容易让人困惑的一种。
+
+假设 Network 并没有丢失任何 Packet。
+
+只是 Network 比平时慢了很多。
+
+例如：
+
+- Timeout Interval 为 100 ms。
+- 实际收到 ACK 需要 150 ms。
+
+那么，在第 100 ms 时，Sender 就会触发 Timeout。
+
+虽然原来的 ACK 仍然在路上，Sender 已经重新发送了 Packet。
+
+```mermaid
+
+sequenceDiagram
+    participant S as Sender
+    participant R as Receiver
+
+    Note over S: t = 0 ms
+    S->>R: Packet 0 - A
+
+    Note over R: Deliver A
+    Note over R: Send ACK 0 - Delayed
+
+    Note over S: t = 100 ms - Timeout
+    S->>R: Retransmit Packet 0
+
+    Note over R: Duplicate - Ignore Data
+
+    R-->>S: Original ACK 0 arrives
+    Note over S: t = 150 ms - Stop Timer
+
+    S->>R: Packet 1 - B
+
+    R-->>S: Duplicate ACK 0
+    Note over S: Waiting for ACK 1 - Ignore ACK 0
+
+    Note over R: Deliver B
+    R-->>S: ACK 1
+
+```
+
+这里出现了两个问题。
+
+*问题一：Receiver 收到了重复的 Packet*
+
+Sequence Number 能够解决。
+
+*问题二：Sender 收到了重复的 ACK*
+
+ACK 中的 Sequence Number 同样能够解决。
+
+Sender 当前正在等待 ACK 1，如果收到的是 ACK 0，就会忽略这个 ACK，继续等待。
+
+所以即使发生了 Premature Timeout，数据仍然能够被正确交付。
+
+只是产生了额外的 Retransmission，浪费了一部分 Network Resources。
+
+------
+
+**9. Timeout 应该设置多长？**
+
+现在我们知道 Timer 可以帮助处理 Packet Loss。
+
+但是 Timer 应该设置为多少？
+
+10 ms？
+
+100 ms？
+
+1 second？
+
+首先需要理解 **Round-Trip Time（RTT）**。
+
+RTT 表示从 Sender 发出 Packet，到对应的 Feedback 返回 Sender 所经历的时间。
+
+```mermaid
+
+sequenceDiagram
+    participant S as Sender
+    participant R as Receiver
+
+    Note over S: t = 0 ms
+    S->>R: Data Packet
+    Note over R: t = 40 ms
+    R-->>S: ACK
+    Note over S: t = 80 ms
+
+```
+
+这个例子中的 RTT 为：
+
+\[ RTT = 80 - 0 = 80\text{ ms} \]
+
+如果 Timeout Interval 设置成 50 ms，正常情况下也会发生 Timeout。
+
+**9.1 Timeout 太短**
+
+- 容易发生 Premature Timeout。
+- 产生不必要的 Retransmission。
+- 浪费 Bandwidth。
+- 可能增加 Network Congestion。
+
+**9.2 Timeout 太长**
+
+- 真正发生 Packet Loss 时，需要等待很久。
+- 降低 Data Transfer Efficiency。
+- 增加 Application 感受到的 Delay。
+
+| Timeout Interval | 实际 RTT    | 结果                |
+| ---------------- | ----------- | ------------------- |
+| 50 ms            | 80 ms       | Premature Timeout   |
+| 100 ms           | 80 ms       | 正常                |
+| 100 ms           | 150 ms      | Premature Timeout   |
+| 5000 ms          | Packet Lost | 需要等待 5 秒才重发 |
+
+问题在于，真实 Network 的 RTT 会不断变化。
+
+所以如何根据 Network 的实际情况动态调整 Timeout Interval，是一个值得单独研究的问题。
+
+后面 Section 3.5 会进一步讨论这个问题，目前先理解 Timer 存在的原因即可。
+
+------
+
+**10. rdt3.0 的 FSM**
+
+**对应课本 Figure 3.15。**
+
+![CleanShot 2026-12-26 at 8.23.27 PM](./assets/CleanShot%202026-12-26%20at%208.23.27%20PM.png)
+
+我们只需要分析 Wait for ACK 0 这个 State。
+
+因为 Wait for ACK 1 的逻辑完全对称。
+
+| Event              | Action                             | Next State      |
+| ------------------ | ---------------------------------- | --------------- |
+| 收到正确的 ACK 0   | Stop Timer                         | Wait for call 1 |
+| 收到 ACK 1         | Ignore                             | Wait for ACK 0  |
+| 收到 Corrupted ACK | Ignore                             | Wait for ACK 0  |
+| Timeout            | Retransmit Packet 0，Restart Timer | Wait for ACK 0  |
+
+**10.1 为什么 rdt3.0 收到错误 ACK 时不立即重发？**
+
+仔细观察课本，你会发现一个很容易被忽略的区别。
+
+| Event            | rdt2.2          | rdt3.0               |
+| ---------------- | --------------- | -------------------- |
+| Correct ACK      | 继续发送        | 停止 Timer，继续发送 |
+| Corrupted ACK    | 立即 Retransmit | Ignore               |
+| Wrong ACK Number | 立即 Retransmit | Ignore               |
+| Timeout          | 没有这个机制    | Retransmit           |
+
+为什么会这样？
+
+因为 rdt3.0 已经存在 Timer 机制，而且可能出现之前 Retransmission 产生的 Delayed Duplicate ACK。
+
+例如 Sender 正在等待 ACK 1，却收到了 ACK 0。
+
+这个 ACK 0 可能只是之前 Packet 0 所产生的延迟 Feedback。
+
+立即重新发送 Packet 1 不一定有必要。
+
+因此，在课本设计的 rdt3.0 中，Sender 可以继续等待正确的 ACK。
+
+如果最终没有收到，Timer 自然会触发 Retransmission。
+
+**10.2 为什么课本没有画出 rdt3.0 Receiver FSM？**
+
+因为 rdt3.0 可以直接沿用 rdt2.2 Receiver 的逻辑。
+
+Timer 主要改变的是 Sender 的行为。
+
+Receiver 仍然只需要：
+
+1. 检查 Checksum。
+2. 检查 Sequence Number。
+3. 正确且符合预期就 Deliver Data。
+4. 返回对应的 ACK。
+5. 如果发生 Corruption 或 Duplicate，就重复发送上一个 ACK。
+
+Receiver 甚至不需要知道 Sender 是否刚刚发生过 Timeout。
+
+------
+
+**11. 为什么 rdt3.0 又叫 Alternating-Bit Protocol？**
+
+因为它只使用一个 1-bit Sequence Number，并且在每次成功完成新 Data 的传输后，在 0 和 1 之间交替。
+
+Alternating 就是交替的意思。
+
+```mermaid
+
+flowchart LR
+    A[Packet 0] --> B[Packet 1]
+    B --> C[Packet 0]
+    C --> D[Packet 1]
+    D --> E[Packet 0]
+
+```
+
+如果需要 Retransmission，就继续使用同一个 Bit。
+
+例如：
+
+| Transmission | Data | Sequence Number | Result   |
+| ------------ | ---- | --------------- | -------- |
+| 1            | A    | 0               | Success  |
+| 2            | B    | 1               | Lost     |
+| 3            | B    | 1               | Success  |
+| 4            | C    | 0               | ACK Lost |
+| 5            | C    | 0               | Success  |
+| 6            | D    | 1               | Success  |
+
+因此，rdt3.0 也被称为 **Alternating-Bit Protocol（ABP）**。
+
+------
+
+**12. 将五个版本串联起来**
+
+现在回头看，你会发现整节课其实是一个非常有逻辑的设计过程。
+
+```mermaid
+
+flowchart TD
+    A[rdt1.0<br/>Perfectly Reliable Channel]
+
+    B{What if Data Packet<br/>is corrupted?}
+
+    C[rdt2.0<br/>Checksum + ACK + NAK<br/>+ Retransmission]
+
+    D{What if ACK or NAK<br/>is corrupted?}
+
+    E[rdt2.1<br/>Sequence Number]
+
+    F{Can we eliminate NAK?}
+
+    G[rdt2.2<br/>Numbered ACK<br/>+ Duplicate ACK]
+
+    H{What if Packet<br/>is lost?}
+
+    I[rdt3.0<br/>Timer + Timeout]
+
+    A --> B --> C --> D --> E --> F --> G --> H --> I
+
+    style A fill:#E3F2FD,stroke:#1565C0
+    style C fill:#E3F2FD,stroke:#1565C0
+    style E fill:#E3F2FD,stroke:#1565C0
+    style G fill:#E3F2FD,stroke:#1565C0
+    style I fill:#C8E6C9,stroke:#2E7D32
+
+```
+
+**12.1 Protocol Comparison**
+
+| Mechanism                  | rdt1.0 | rdt2.0 | rdt2.1 | rdt2.2 | rdt3.0 |
+| -------------------------- | ------ | ------ | ------ | ------ | ------ |
+| Checksum                   | ❌      | ✅      | ✅      | ✅      | ✅      |
+| ACK                        | ❌      | ✅      | ✅      | ✅      | ✅      |
+| NAK                        | ❌      | ✅      | ✅      | ❌      | ❌      |
+| Retransmission             | ❌      | ✅      | ✅      | ✅      | ✅      |
+| Data Sequence Number       | ❌      | ❌      | ✅      | ✅      | ✅      |
+| Numbered ACK               | ❌      | ❌      | ❌      | ✅      | ✅      |
+| Timer                      | ❌      | ❌      | ❌      | ❌      | ✅      |
+| Handle Data Corruption     | ❌      | ✅      | ✅      | ✅      | ✅      |
+| Handle Feedback Corruption | ❌      | ❌      | ✅      | ✅      | ✅      |
+| Handle Packet Loss         | ❌      | ❌      | ❌      | ❌      | ✅      |
+| Stop-and-Wait              | ❌      | ✅      | ✅      | ✅      | ✅      |
+
+**12.2 每一个 Mechanism 究竟解决什么问题？**
+
+这张表是我最建议你记住的。
+
+| Mechanism           | 它所解决的问题                                 |
+| ------------------- | ---------------------------------------------- |
+| **Checksum**        | 我收到的 Packet 有没有损坏？                   |
+| **ACK**             | 对方有没有正确收到我的 Packet？                |
+| **NAK**             | 对方有没有发现 Packet 损坏？                   |
+| **Sequence Number** | 这是新的 Packet，还是之前的 Duplicate Packet？ |
+| **Numbered ACK**    | 对方正在确认哪一个 Packet？                    |
+| **Retransmission**  | 如何恢复损坏或丢失的数据？                     |
+| **Timer**           | 如果对方一直没有回复，我应该等多久？           |
+| **Timeout**         | 等待时间已经结束，需要采取恢复操作             |
+| **Stop-and-Wait**   | 如何限制尚未被确认的 Packet 数量？             |
+
+------
+
+**13. 既然 rdt3.0 已经可靠了，为什么还需要下一节？**
+
+现在我们已经设计出一个能够在 Bit Error 和 Packet Loss 环境下实现 Reliable Data Transfer 的 Protocol。
+
+在本节假设成立、错误能够被检测，而且 Network 最终能够成功传递 Packet 和 ACK 的情况下，rdt3.0 可以正确工作。
+
+但是它存在一个非常严重的性能问题。
+
+**Stop-and-Wait。**
+
+假设你拥有一条速度非常快的 Network。
+
+- Bandwidth = 1 Gbps
+- Packet Size = 1,000 Bytes
+- RTT = 30 ms
+
+发送一个 Packet 所需要的 Transmission Delay 为：
+
+\[ d_{trans} = \frac{L}{R} = \frac{1000 \times 8\,\text{bits}}{10^9\,\text{bits/s}} = 8 \times 10^{-6}\,\text{s} = 0.008\,\text{ms} \]
+
+也就是说，Sender 只需要花费 0.008 ms 就能够将整个 Packet 放到 Link 上。
+
+但是接下来，它需要等待大约 30 ms 才能够继续发送下一份 Data。
+
+假设忽略 ACK 的 Transmission Delay，Sender Utilization 为：
+
+\[ U_{sender} = \frac{L/R}{RTT+L/R} = \frac{0.008}{30+0.008} \approx 0.000267 \]
+
+转换成 Percentage：
+
+\[ \boxed{U_{sender}\approx0.0267\%} \]
+
+意味着超过 99.97% 的时间，Sender 都没有在发送新的 Data。
+
+明明拥有 1 Gbps 的 Network，却只能实现大约 267 Kbps 的有效 Data Transfer Rate。
+
+这实在太浪费了。
+
+所以接下来一个非常自然的问题就是：
+
+> 为什么我一定要等 Packet 0 的 ACK 回来之后，才能发送 Packet 1？
+> 我能不能在等待 ACK 的同时，继续发送 Packet 1、Packet 2、Packet 3？
+
+这就引出了下一节 **3.4.2 Pipelined Reliable Data Transfer Protocols**。
+
+3.4.1 解决的是 **Reliability**，接下来我们还要进一步解决 **Efficiency**。
