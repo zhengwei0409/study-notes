@@ -2496,3 +2496,2847 @@ CommentService service =
 这就是 Spring AOP 最核心的工作原理。
 
 接下来的 **6.2 Implementing aspects with Spring AOP**，我们才会开始学习如何使用 `@Aspect`、`@Around`、`@EnableAspectJAutoProxy` 等 Annotation，将今天理解的这些概念真正实现出来。
+
+## **6.2 Implementing aspects with Spring AOP**
+
+在上一节 **6.1 How aspects work in Spring**，我们已经学习了 Spring AOP 的基本原理，尤其是 Spring 如何通过 Proxy 在 Method 执行前后加入额外的逻辑。
+
+这一节，作者开始带我们真正实现 AOP。
+
+整节可以分成四个部分。
+
+| Section | 内容                                                         | 核心问题                                  |
+| ------- | ------------------------------------------------------------ | ----------------------------------------- |
+| 6.2.1   | Implementing a simple aspect                                 | 如何创建一个 Aspect？                     |
+| 6.2.2   | Altering the intercepted method’s parameters and the returned value | Aspect 能不能修改 Method 的参数和返回值？ |
+| 6.2.3   | Intercepting annotated methods                               | 如何只拦截指定的 Method？                 |
+| 6.2.4   | Other advice annotations you can use                         | 除了 `@Around`，还有哪些选择？            |
+
+学习完这一节，你也会开始理解为什么 Spring 只需要一个 `@Transactional` 就可以帮我们管理 Transaction。
+
+------
+
+### **6.2.0 为什么我们需要 Aspect？**
+
+**从一个实际问题开始**
+
+延续 Chapter 4 的例子，假设我们正在开发一个 Comment Management System。
+
+系统提供以下功能：
+
+- Publish Comment
+- Delete Comment
+- Edit Comment
+
+```
+@Service
+public class CommentService {
+
+    public void publishComment(Comment comment) {
+        System.out.println("Publishing comment");
+    }
+
+    public void deleteComment(Comment comment) {
+        System.out.println("Deleting comment");
+    }
+
+    public void editComment(Comment comment) {
+        System.out.println("Editing comment");
+    }
+}
+```
+
+现在，公司提出一个新的需求。
+
+为了方便日后 Debug 和 Monitoring，每一个 Service Method 执行之前和之后，都需要记录 Log。
+
+例如，当用户发布 Comment 时，希望看到：
+
+```
+Method will execute
+Publishing comment
+Method executed
+```
+
+你会怎么实现？
+
+最直接的方法就是修改每一个 Method。
+
+```
+@Service
+public class CommentService {
+
+    public void publishComment(Comment comment) {
+        System.out.println("Method will execute");
+
+        System.out.println("Publishing comment");
+
+        System.out.println("Method executed");
+    }
+
+    public void deleteComment(Comment comment) {
+        System.out.println("Method will execute");
+
+        System.out.println("Deleting comment");
+
+        System.out.println("Method executed");
+    }
+
+    public void editComment(Comment comment) {
+        System.out.println("Method will execute");
+
+        System.out.println("Editing comment");
+
+        System.out.println("Method executed");
+    }
+}
+```
+
+虽然能够实现需求，但这里出现了几个问题。
+
+**Problem 1 — Code Duplication**
+
+假设系统有 100 个 Service，每一个 Service 有 20 个 Method。
+
+那么我们就需要在 2,000 个 Method 中加入相同的 Logging Logic。
+
+**Problem 2 — Maintainability**
+
+假设公司突然要求每一条 Log 都需要包含：
+
+- Execution Time
+- Username
+- Method Name
+- Request ID
+
+你可能需要重新修改大量 Method。
+
+**Problem 3 — Single Responsibility Principle**
+
+还记得 Chapter 4 学习的 Object Responsibilities 吗？
+
+`CommentService` 的主要职责应该是处理 Comment 相关的 Business Logic。
+
+现在它还需要负责 Logging。
+
+未来可能还需要负责：
+
+- Authentication
+- Authorization
+- Transaction Management
+- Performance Monitoring
+- Caching
+
+最终 Business Logic 会被大量其他逻辑包围。
+
+------
+
+**Cross-cutting Concerns**
+
+像 Logging 这种同时存在于多个 Module、Class 或 Method 的功能，我们称为 **Cross-cutting Concern**。
+
+为什么叫 Cross-cutting？
+
+因为它横跨了多个不同的业务功能。
+
+```mermaid
+
+flowchart TD
+    L["Logging"]
+    T["Transaction Management"]
+    S["Security"]
+
+    A["CommentService"]
+    B["UserService"]
+    C["OrderService"]
+
+    L --> A
+    L --> B
+    L --> C
+
+    T --> A
+    T --> B
+    T --> C
+
+    S --> A
+    S --> B
+    S --> C
+
+```
+
+AOP 提供了一种解决方法。
+
+我们可以将 Logging Logic 从各个 Service 中抽离出来，集中放在一个独立的 Class 中，然后告诉 Spring：
+
+> 每当有人调用 Service 的 Method 时，帮我执行这些 Logging Logic。
+
+这个独立的 Class 就可以成为一个 **Aspect**。
+
+------
+
+### **6.2.1 Implementing a simple aspect**
+
+作者首先带我们实现一个最简单的 LoggingAspect。
+
+目标是让原本的输出：
+
+```
+Publishing comment: Demo comment
+```
+
+变成：
+
+```
+Method will execute
+Publishing comment: Demo comment
+Method executed
+```
+
+同时保持 `CommentService` 的 Business Logic 不变。
+
+**准备 Maven Dependencies**
+
+书中使用以下两个 Dependencies。
+
+```
+<dependency>
+    <groupId>org.springframework</groupId>
+    <artifactId>spring-context</artifactId>
+    <version>5.2.8.RELEASE</version>
+</dependency>
+
+<dependency>
+    <groupId>org.springframework</groupId>
+    <artifactId>spring-aspects</artifactId>
+    <version>5.2.8.RELEASE</version>
+</dependency>
+```
+
+| Dependency       | 作用                                                         |
+| ---------------- | ------------------------------------------------------------ |
+| `spring-context` | 提供 Spring Context、IoC、DI 等功能，并间接引入 `spring-aop` |
+| `spring-aspects` | 提供 Spring 的 AspectJ Aspects，并间接引入本例需要的 `aspectjweaver` |
+
+这里使用的是书中的版本，方便对照原文。实际项目应根据自己的 Spring 版本选择相容的 Dependencies。
+
+**Spring AOP 和 AspectJ 是什么关系？**
+
+你可能会好奇，为什么学习 Spring AOP，却一直看到 AspectJ？
+
+AspectJ 是 Java 生态中一个独立的 AOP Framework。
+
+Spring AOP 借用了 AspectJ 的部分语法和工具，例如：
+
+- `@Aspect`
+- `@Around`
+- `@Before`
+- `@After`
+- Pointcut Expression
+- `ProceedingJoinPoint`
+
+但是两者实现 AOP 的机制有所不同。
+
+|              | Spring AOP       | AspectJ                                         |
+| ------------ | ---------------- | ----------------------------------------------- |
+| 核心机制     | Proxy            | Bytecode Weaving                                |
+| 生效方式     | Runtime Proxy    | Compile-time、Post-compile 或 Load-time Weaving |
+| 主要作用对象 | Spring Bean      | 可以包含普通 Java Object                        |
+| 支持范围     | Method Execution | Method、Constructor、Field Access 等            |
+| 配置复杂度   | 较低             | 通常较高                                        |
+
+目前我们学习的是 **Spring AOP 使用 AspectJ Annotation Syntax，通过 Spring Proxy 实现 AOP**。
+
+使用 AspectJ 的 Annotation 并不代表启动了 AspectJ Weaving。
+
+------
+
+**建立原本的 Application**
+
+在加入 AOP 之前，我们先看看原本的 Application。
+
+**Comment.java**
+
+```
+public class Comment {
+
+    private String text;
+    private String author;
+
+    // Getters and Setters
+}
+```
+
+**CommentService.java**
+
+```
+package services;
+
+import java.util.logging.Logger;
+import org.springframework.stereotype.Service;
+
+@Service
+public class CommentService {
+
+    private static final Logger logger =
+        Logger.getLogger(CommentService.class.getName());
+
+    public void publishComment(Comment comment) {
+
+        logger.info("Publishing comment: " + comment.getText());
+
+    }
+}
+```
+
+这里的 `Logger` 是 Java 提供的 Logging API。
+
+你现阶段可以将它理解成一个功能更完整的 `System.out.println()`。
+
+**ProjectConfig.java**
+
+```
+@Configuration
+@ComponentScan(basePackages = "services")
+public class ProjectConfig {
+
+}
+```
+
+**Main.java**
+
+```
+public class Main {
+
+    public static void main(String[] args) {
+
+        var context =
+            new AnnotationConfigApplicationContext(
+                ProjectConfig.class
+            );
+
+        var service =
+            context.getBean(CommentService.class);
+
+        Comment comment = new Comment();
+
+        comment.setText("Demo comment");
+        comment.setAuthor("Natasha");
+
+        service.publishComment(comment);
+    }
+}
+```
+
+执行结果：
+
+```
+INFO: Publishing comment: Demo comment
+```
+
+到这里，所有内容都是我们在 Chapter 2–5 学习过的。
+
+接下来正式加入 AOP。
+
+------
+
+**实现 Aspect 的四个步骤**
+
+作者将实现 Aspect 的过程分成四个步骤。
+
+```mermaid
+
+flowchart TD
+    A["Step 1<br/>Enable Spring AOP"]
+    B["Step 2<br/>Create and register an Aspect"]
+    C["Step 3<br/>Define Advice and Pointcut"]
+    D["Step 4<br/>Implement Aspect Logic"]
+
+    A --> B --> C --> D
+
+```
+
+------
+
+**Step 1 — Enable the aspects mechanism**
+
+首先，我们需要告诉 Spring 这个 Application 准备使用 AOP。
+
+在 Configuration Class 加上：
+
+```
+@EnableAspectJAutoProxy
+```
+
+完整代码：
+
+```
+@Configuration
+@ComponentScan(basePackages = "services")
+@EnableAspectJAutoProxy
+public class ProjectConfig {
+
+}
+```
+
+**为什么叫 @EnableAspectJAutoProxy？**
+
+我们可以将这个名字拆开理解。
+
+| 部分    | 含义                            |
+| ------- | ------------------------------- |
+| Enable  | 启用某个功能                    |
+| AspectJ | 支持 AspectJ 风格的 Aspect 定义 |
+| Auto    | Spring 自动处理                 |
+| Proxy   | 为符合条件的 Bean 创建 Proxy    |
+
+组合起来就是：
+
+> 启用 Spring 自动为符合 Aspect 条件的 Bean 创建 Proxy 的机制。
+
+**Spring 内部做了什么？**
+
+还记得 Chapter 5 学习的 Bean Life Cycle 吗？
+
+Spring 创建 Bean 的过程中，可以通过 `BeanPostProcessor` 对 Bean 进行额外处理。
+
+`@EnableAspectJAutoProxy` 会向 Spring 注册一个特殊的 Auto-proxy Creator，通常是：
+
+```
+AnnotationAwareAspectJAutoProxyCreator
+```
+
+它属于 `BeanPostProcessor` 体系。
+
+你可以将其工作过程简化理解为：
+
+```mermaid
+
+flowchart TD
+    A["Spring creates a Bean"]
+    B["Dependency Injection and Initialization"]
+    C["Auto-proxy Creator checks the Bean"]
+    D{"Does any Advice apply?"}
+    E["Create Proxy"]
+    F["Expose original Bean"]
+    G["Expose Proxy as Bean reference"]
+
+    A --> B --> C --> D
+    D -->|Yes| E --> G
+    D -->|No| F
+
+```
+
+因此，当你执行：
+
+```
+context.getBean(CommentService.class);
+```
+
+如果 `CommentService` 符合 Aspect 的条件，在这个例子中，你取到的就是 Proxy。
+
+Spring 会在后台保存 Proxy 与真正 Target Object 之间的关系。
+
+------
+
+**Step 2 — Create an Aspect and register it as a Bean**
+
+接下来创建一个 Class，专门负责 Logging。
+
+```
+@Aspect
+public class LoggingAspect {
+
+}
+```
+
+`@Aspect` 告诉 Spring，这个 Class 定义了 Aspect。
+
+但是这里有一个非常重要的细节。
+
+**@Aspect 本身不会注册 Bean**
+
+回顾之前学习的 Annotation。
+
+| Annotation       | Component Scan 能否通过它注册 Bean？ |
+| ---------------- | ------------------------------------ |
+| `@Component`     | ✅                                    |
+| `@Service`       | ✅                                    |
+| `@Repository`    | ✅                                    |
+| `@Controller`    | ✅                                    |
+| `@Configuration` | ✅                                    |
+| `@Aspect`        | ❌                                    |
+
+因为 `@Aspect` 本身并不是 Spring Stereotype Annotation。
+
+它主要负责描述这个 Class 是一个 Aspect。
+
+所以我们仍然需要将它注册到 Spring Context 中。
+
+有两种常见方法。
+
+**方法一：使用 @Bean**
+
+书中采用这种方法。
+
+```
+@Configuration
+@ComponentScan(basePackages = "services")
+@EnableAspectJAutoProxy
+public class ProjectConfig {
+
+    @Bean
+    public LoggingAspect aspect() {
+        return new LoggingAspect();
+    }
+}
+```
+
+**方法二：使用 @Component**
+
+```
+@Aspect
+@Component
+public class LoggingAspect {
+
+}
+```
+
+同时确保 Spring 扫描对应的 Package。
+
+```
+@Configuration
+@ComponentScan(basePackages = {"services", "aspects"})
+@EnableAspectJAutoProxy
+public class ProjectConfig {
+
+}
+```
+
+这两个 Annotation 分别负责不同的事情。
+
+```
+@Aspect      // 告诉 Spring 这是一个 Aspect
+@Component   // 将这个 Class 注册为 Spring Bean
+public class LoggingAspect {
+
+}
+```
+
+选择其中一种注册方法即可。
+
+这也意味着 Aspect 本身可以使用 Dependency Injection，例如注入一个负责保存 Log 的 Repository。
+
+------
+
+**Step 3 — Define Advice and Pointcut**
+
+现在我们需要告诉 Spring 两件事。
+
+1. 哪些 Method 需要被拦截？
+2. 什么时候执行 Logging Logic？
+
+作者使用了以下代码。
+
+```
+@Aspect
+public class LoggingAspect {
+
+    @Around("execution(* services.*.*(..))")
+    public void log(ProceedingJoinPoint joinPoint)
+            throws Throwable {
+
+        joinPoint.proceed();
+    }
+}
+```
+
+这一段是整节最重要的代码之一。
+
+我们逐个部分拆解。
+
+------
+
+**理解 @Around**
+
+```
+@Around("execution(* services.*.*(..))")
+```
+
+这里包含两个重要概念。
+
+| 部分                            | AOP Concept         | 作用                               |
+| ------------------------------- | ------------------- | ---------------------------------- |
+| `@Around`                       | Advice Type         | 什么时候以及以什么方式执行额外逻辑 |
+| `execution(* services.*.*(..))` | Pointcut Expression | 哪些 Method 需要应用额外逻辑       |
+
+回顾 6.1 的 Terminology。
+
+| Term          | 含义                                         | 当前例子                         |
+| ------------- | -------------------------------------------- | -------------------------------- |
+| Aspect        | 集中管理某个 Cross-cutting Concern 的 Module | `LoggingAspect`                  |
+| Advice        | 需要额外执行的逻辑                           | `log()` 中的逻辑                 |
+| Join Point    | 可以应用 Advice 的执行点                     | 某一次 `publishComment()` 的执行 |
+| Pointcut      | 用来筛选 Join Point 的条件                   | `execution(...)`                 |
+| Target Object | 真正执行业务逻辑的 Object                    | 原本的 `CommentService`          |
+| Proxy         | 负责拦截调用并执行 Advice 的 Object          | Spring 创建的 Proxy              |
+
+------
+
+**为什么叫 Around？**
+
+Around 的意思是围绕某个东西。
+
+假设原本的 Business Logic 是：
+
+```
+publishComment();
+```
+
+现在我们希望额外执行：
+
+```
+// Before
+logger.info("Method will execute");
+
+publishComment();
+
+// After
+logger.info("Method executed");
+```
+
+可以看到 Business Logic 被额外的逻辑包围起来。
+
+这就是 Around Advice。
+
+````mermaid
+
+flowchart TD
+    A["Caller"]
+    B["Proxy"]
+
+    subgraph C["Around Advice"]
+        D["Before Logic"]
+        E["Target Method"]
+        F["After Logic"]
+        D --> E --> F
+    end
+
+    G["Return to Caller"]
+
+    A --> B --> D
+    F --> G
+
+````
+
+`@Around` 是 Spring AOP 中控制能力最强的 Advice Type。
+
+它可以：
+
+- 在 Method 执行前运行逻辑。
+- 在 Method 执行后运行逻辑。
+- 读取和修改 Arguments。
+- 读取和修改 Return Value。
+- 处理 Exception。
+- 决定是否执行 Target Method。
+- 决定执行 Target Method 多少次。
+
+这些能力主要来自接下来要学习的 `ProceedingJoinPoint`。
+
+------
+
+**理解 Pointcut Expression**
+
+```
+execution(* services.*.*(..))
+```
+
+第一次看到这种语法可能会觉得非常奇怪。
+
+实际上，它就是一套用于匹配 Method 的规则。
+
+类似于你使用 Wildcard 来寻找文件。
+
+```
+*.java
+```
+
+代表所有以 `.java` 结尾的文件。
+
+Pointcut Expression 也有类似的概念。
+
+**execution()**
+
+`execution()` 是一种 Pointcut Designator。
+
+它表示我们希望匹配符合指定条件的 Method Execution。
+
+简化后的语法是：
+
+```
+execution(returnType package.className.methodName(parameters))
+```
+
+现在对照书中的例子。
+
+```
+execution(* services.*.*(..))
+```
+
+| 部分        | 含义                                          |
+| ----------- | --------------------------------------------- |
+| `execution` | 匹配 Method Execution                         |
+| 第一个 `*`  | 任意 Return Type                              |
+| `services`  | 名为 `services` 的 Package                    |
+| 第二个 `*`  | 任意 Class                                    |
+| 第三个 `*`  | 任意 Method Name                              |
+| `(..)`      | 任意数量、任意类型的 Parameters，包括没有参数 |
+
+组合起来就是：
+
+> 匹配 `services` Package 下，任意 Class 中拥有任意 Return Type、任意名称和任意 Parameters 的 Method Execution。
+
+当然，最终还需要符合 Spring Proxy 能够拦截的条件。
+
+------
+
+**举几个例子**
+
+假设我们有以下几个 Class。
+
+```
+package services;
+
+public class CommentService {
+
+    public void publishComment(Comment comment) {}
+
+    public void deleteComment(Comment comment) {}
+
+    public String getComment() {
+        return "Hello";
+    }
+}
+package services;
+
+public class UserService {
+
+    public void login() {}
+
+    public void logout() {}
+}
+package repositories;
+
+public class CommentRepository {
+
+    public void save() {}
+}
+```
+
+使用：
+
+```
+@Around("execution(* services.*.*(..))")
+```
+
+匹配结果：
+
+| Method                            | 是否匹配 |
+| --------------------------------- | -------- |
+| `CommentService.publishComment()` | ✅        |
+| `CommentService.deleteComment()`  | ✅        |
+| `CommentService.getComment()`     | ✅        |
+| `UserService.login()`             | ✅        |
+| `UserService.logout()`            | ✅        |
+| `CommentRepository.save()`        | ❌        |
+
+因为 `CommentRepository` 不在 `services` Package。
+
+------
+
+**常见的 Pointcut Expression**
+
+**只拦截 CommentService**
+
+```
+@Around("execution(* services.CommentService.*(..))")
+```
+
+**只拦截 publishComment()**
+
+```
+@Around(
+    "execution(* services.CommentService.publishComment(..))"
+)
+```
+
+**只拦截 Return Type 为 String 的 Method**
+
+```
+@Around("execution(java.lang.String services.*.*(..))")
+```
+
+**只拦截以 get 开头的 Method**
+
+```
+@Around("execution(* services.*.get*(..))")
+```
+
+**只拦截没有 Parameter 的 Method**
+
+```
+@Around("execution(* services.*.*())")
+```
+
+**只拦截有一个 Parameter 的 Method**
+
+```
+@Around("execution(* services.*.*(*))")
+```
+
+**包括所有 Subpackage**
+
+```
+@Around("execution(* services..*.*(..))")
+```
+
+注意这里的区别。
+
+| Expression          | 匹配范围                         |
+| ------------------- | -------------------------------- |
+| `services.*.*(..)`  | `services` 当前 Package          |
+| `services..*.*(..)` | `services` 以及其所有 Subpackage |
+
+例如：
+
+```
+services.CommentService
+services.user.UserService
+services.order.OrderService
+```
+
+第二种写法可以匹配以上全部三个 Class。
+
+现阶段你不需要背完所有 Pointcut Expression，但需要学会读懂它。
+
+------
+
+**理解 ProceedingJoinPoint**
+
+现在来到另外一个非常重要的概念。
+
+```
+public void log(ProceedingJoinPoint joinPoint)
+        throws Throwable {
+
+    joinPoint.proceed();
+}
+```
+
+你可能会有几个疑问。
+
+- `ProceedingJoinPoint` 是什么？
+- 谁创建了这个 Object？
+- 为什么需要调用 `proceed()`？
+- 为什么不能直接调用 `publishComment()`？
+
+我们从 Spring 面对的问题开始理解。
+
+**Spring 如何让同一个 Aspect 适用于不同 Method？**
+
+假设我们的 LoggingAspect 需要拦截以下 Method。
+
+```
+commentService.publishComment(comment);
+userService.login(username, password);
+orderService.createOrder(order);
+```
+
+这些 Method 有不同的：
+
+- Class
+- Method Name
+- Arguments
+- Return Type
+
+LoggingAspect 不应该写死任何一个 Method。
+
+否则它就失去了通用性。
+
+Spring 需要提供一个统一的 Object，让 Aspect 可以访问当前被拦截的 Method Execution，并决定如何继续执行。
+
+这个 Object 就是 `ProceedingJoinPoint`。
+
+------
+
+**ProceedingJoinPoint 的命名**
+
+| 部分       | 含义                 |
+| ---------- | -------------------- |
+| Join Point | 当前被拦截的执行点   |
+| Proceeding | 允许继续执行当前调用 |
+
+你可以将它理解成一个封装了当前 Method Invocation 信息，并且能够控制后续执行的 Object。
+
+它由 Spring AOP 在执行 Around Advice 时提供。
+
+```
+public Object log(ProceedingJoinPoint joinPoint)
+```
+
+这里的 Parameter 并不是普通的 Bean Dependency Injection。Spring 会针对当前被拦截的调用提供对应的执行信息。
+
+**常用 Methods**
+
+| Method                     | 功能                              |
+| -------------------------- | --------------------------------- |
+| `getArgs()`                | 获取当前 Method 的 Arguments      |
+| `getSignature()`           | 获取 Method Signature 信息        |
+| `getSignature().getName()` | 获取 Method Name                  |
+| `getTarget()`              | 获取 Target Object                |
+| `getThis()`                | 在 Spring AOP 中获取 Proxy Object |
+| `proceed()`                | 使用当前 Arguments 继续执行       |
+| `proceed(Object[] args)`   | 使用指定 Arguments 继续执行       |
+
+------
+
+**joinPoint.proceed() 到底做了什么？**
+
+```
+joinPoint.proceed();
+```
+
+可以将它理解成：
+
+> Spring，请继续执行当前被我拦截的调用。
+
+假设 Main 执行：
+
+```
+service.publishComment(comment);
+```
+
+Spring Proxy 拦截之后进入：
+
+```
+@Around("execution(* services.*.*(..))")
+public void log(ProceedingJoinPoint joinPoint)
+        throws Throwable {
+
+    joinPoint.proceed();
+}
+```
+
+在目前只有一个 Aspect 的例子中，`proceed()` 最终会调用：
+
+```
+commentService.publishComment(comment);
+```
+
+完整过程如下。
+
+````mermaid
+
+sequenceDiagram
+    participant M as Main
+    participant P as Spring Proxy
+    participant A as LoggingAspect
+    participant T as CommentService
+
+    M->>P: publishComment(comment)
+    P->>A: log(joinPoint)
+    A->>A: Before Logic
+    A->>T: joinPoint.proceed()
+    T->>T: Execute Business Logic
+    T-->>A: Return Result
+    A->>A: After Logic
+    A-->>P: Return Result
+    P-->>M: Return Result
+
+````
+
+更准确地说，如果存在多个 Advice，`proceed()` 会继续执行剩余的 Advice Chain，最后才到达 Target Method。
+
+这也是下一节 6.3 的内容。
+
+------
+
+**如果没有调用 proceed() 会怎么样？**
+
+这是作者特别强调的重点。
+
+```
+@Around("execution(* services.*.*(..))")
+public void log(ProceedingJoinPoint joinPoint)
+        throws Throwable {
+
+    System.out.println("Method will execute");
+
+    // 没有调用 joinPoint.proceed()
+
+    System.out.println("Method executed");
+}
+```
+
+执行：
+
+```
+service.publishComment(comment);
+```
+
+输出：
+
+```
+Method will execute
+Method executed
+```
+
+原本的：
+
+```
+Publishing comment: Demo comment
+```
+
+完全消失了。
+
+因为 Around Advice 没有让调用继续执行。
+
+````mermaid
+
+flowchart TD
+    A["Main calls publishComment"]
+    B["Spring Proxy"]
+    C["LoggingAspect"]
+    D{"Call proceed()?"}
+    E["Execute Target Method"]
+    F["Skip Target Method"]
+    G["Return to Caller"]
+
+    A --> B --> C --> D
+    D -->|Yes| E --> G
+    D -->|No| F --> G
+
+````
+
+这个设计非常有用。
+
+例如实现 Caching 时：
+
+```
+if (cache.containsKey(key)) {
+    return cache.get(key);
+}
+
+Object result = joinPoint.proceed();
+
+cache.put(key, result);
+
+return result;
+```
+
+如果 Cache 已经有数据，就可以直接返回，避免再次执行原本的 Database Query。
+
+同样，Around Advice 也允许多次调用 `proceed()`，这可以用来实现 Retry。
+
+不过对于付款、创建订单等操作，重复执行可能造成重复的 Business Side Effects，因此需要非常谨慎。
+
+------
+
+**为什么需要 throws Throwable？**
+
+```
+public Object log(ProceedingJoinPoint joinPoint)
+        throws Throwable
+```
+
+因为 `proceed()` 的 Method Declaration 是：
+
+```
+Object proceed() throws Throwable;
+```
+
+还记得 Java SE 中的 Exception Hierarchy 吗？
+
+````mermaid
+
+flowchart TD
+    A["Throwable"]
+    B["Exception"]
+    C["Error"]
+    D["RuntimeException"]
+    E["IOException"]
+    F["SQLException"]
+
+    A --> B
+    A --> C
+    B --> D
+    B --> E
+    B --> F
+
+````
+
+Aspect 可能拦截任何符合条件的 Method。
+
+有些 Method 可能抛出：
+
+```
+IOException
+```
+
+有些可能抛出：
+
+```
+SQLException
+```
+
+还有些可能抛出其他 Exception 或 Error。
+
+由于 `proceed()` 需要适用于各种 Method，因此使用了 `Throwable`。
+
+一般情况下，如果 Aspect 没有特殊的 Exception Handling 需求，可以直接将它继续向外抛出，让原本的 Caller 处理。
+
+------
+
+**Step 4 — Implement the Aspect Logic**
+
+现在所有概念都准备好了，我们可以正式实现 LoggingAspect。
+
+```
+@Aspect
+public class LoggingAspect {
+
+    private static final Logger logger =
+        Logger.getLogger(LoggingAspect.class.getName());
+
+    @Around("execution(* services.*.*(..))")
+    public void log(ProceedingJoinPoint joinPoint)
+            throws Throwable {
+
+        logger.info("Method will execute");
+
+        joinPoint.proceed();
+
+        logger.info("Method executed");
+    }
+}
+```
+
+执行：
+
+```
+service.publishComment(comment);
+```
+
+输出：
+
+```
+INFO: Method will execute
+INFO: Publishing comment: Demo comment
+INFO: Method executed
+```
+
+注意每一条 Log 的来源。
+
+| Output                           | 来源           |
+| -------------------------------- | -------------- |
+| Method will execute              | LoggingAspect  |
+| Publishing comment: Demo comment | CommentService |
+| Method executed                  | LoggingAspect  |
+
+现在我们已经成功地在没有修改 `CommentService` 的情况下，为它加入了 Logging 功能。
+
+这就是 AOP 的价值。
+
+不过，书中目前的写法只适合这个返回 `void` 的简单示例。如果 Target Method 需要返回数据，我们就需要进一步修改 Aspect。
+
+这正是下一小节要解决的问题。
+
+------
+
+### **6.2.2 Altering the intercepted method’s parameters and the returned value**
+
+上一小节，我们只是简单地在 Method 执行前后加入 Logging。
+
+但实际开发中，我们通常还希望知道：
+
+- 哪个 Method 被调用？
+- Caller 传入了什么 Arguments？
+- Method 返回了什么 Result？
+- Aspect 能否修改这些数据？
+
+作者首先修改 `CommentService`，让它返回一个 String。
+
+```
+@Service
+public class CommentService {
+
+    private static final Logger logger =
+        Logger.getLogger(CommentService.class.getName());
+
+    public String publishComment(Comment comment) {
+
+        logger.info("Publishing comment: " + comment.getText());
+
+        return "SUCCESS";
+    }
+}
+```
+
+Main 也进行相应修改。
+
+```
+String result = service.publishComment(comment);
+
+System.out.println(result);
+```
+
+------
+
+**如何获取 Method Name 和 Arguments？**
+
+通过 `ProceedingJoinPoint`。
+
+```
+String methodName =
+    joinPoint.getSignature().getName();
+```
+
+假设当前调用的是：
+
+```
+service.publishComment(comment);
+```
+
+那么：
+
+```
+methodName = "publishComment";
+```
+
+获取 Arguments：
+
+```
+Object[] arguments = joinPoint.getArgs();
+```
+
+为什么是 `Object[]`？
+
+因为 Aspect 事先不知道 Target Method 有多少个 Parameters，也不知道 Parameter 的类型。
+
+例如：
+
+```
+login("Alex", "123456");
+```
+
+对应的 Arguments 可以理解为：
+
+```
+Object[] arguments = {
+    "Alex",
+    "123456"
+};
+```
+
+又例如：
+
+```
+createOrder(1001, 29.90, true);
+```
+
+对应的 Arguments 可以理解为：
+
+```
+Object[] arguments = {
+    1001,
+    29.90,
+    true
+};
+```
+
+通过 `Object[]`，Spring 可以统一表示这些不同类型、不同数量的 Arguments。
+
+------
+
+**如何获取 Return Value？**
+
+之前我们只是执行：
+
+```
+joinPoint.proceed();
+```
+
+实际上，它还有返回值。
+
+```
+Object result = joinPoint.proceed();
+```
+
+假设 Target Method 是：
+
+```
+public String publishComment(Comment comment) {
+    return "SUCCESS";
+}
+```
+
+那么：
+
+```
+Object result = joinPoint.proceed();
+```
+
+执行之后：
+
+```
+result = "SUCCESS";
+```
+
+所以我们可以在 Aspect 中检查并记录这个 Result。
+
+------
+
+**完整的 LoggingAspect**
+
+```
+@Aspect
+public class LoggingAspect {
+
+    private static final Logger logger =
+        Logger.getLogger(LoggingAspect.class.getName());
+
+    @Around("execution(* services.*.*(..))")
+    public Object log(ProceedingJoinPoint joinPoint)
+            throws Throwable {
+
+        String methodName =
+            joinPoint.getSignature().getName();
+
+        String arguments =
+            Arrays.toString(joinPoint.getArgs());
+
+        logger.info(
+            "Method " + methodName
+            + " with parameters " + arguments
+            + " will execute"
+        );
+
+        Object result = joinPoint.proceed();
+
+        logger.info(
+            "Method executed and returned " + result
+        );
+
+        return result;
+    }
+}
+```
+
+假设 `Comment` 已经 Override `toString()`，执行结果类似：
+
+```
+INFO: Method publishComment with parameters
+      [Comment{text='Demo comment', author='Natasha'}]
+      will execute
+
+INFO: Publishing comment: Demo comment
+
+INFO: Method executed and returned SUCCESS
+
+INFO: SUCCESS
+```
+
+这里有一个非常重要的细节。
+
+```
+return result;
+```
+
+为什么必须写这一行？
+
+------
+
+**为什么 Aspect 需要 Return Result？**
+
+回忆 Proxy 的工作原理。
+
+```
+String result = service.publishComment(comment);
+```
+
+Main 实际上调用的是 Proxy。
+
+在存在 Around Advice 的情况下，Target Method 的返回值需要经过 Advice 才能回到 Caller。
+
+````mermaid
+
+sequenceDiagram
+    participant M as Main
+    participant P as Proxy
+    participant A as LoggingAspect
+    participant T as CommentService
+
+    M->>P: publishComment(comment)
+    P->>A: log(joinPoint)
+    A->>T: proceed()
+    T-->>A: "SUCCESS"
+    A-->>P: return result
+    P-->>M: "SUCCESS"
+
+````
+
+如果你写成：
+
+```
+Object result = joinPoint.proceed();
+
+return null;
+```
+
+即使 Target Method 返回了 `"SUCCESS"`，最终 Main 收到的仍然是 `null`。
+
+所以你可以把以下两行理解为 Around Advice 最基本的职责。
+
+```
+Object result = joinPoint.proceed();
+
+return result;
+```
+
+第一行负责继续执行原本的调用。
+
+第二行负责将执行结果传递回去。
+
+**为什么 Advice Return Type 使用 Object？**
+
+因为不同的 Target Method 可能返回不同类型。
+
+| Target Method Return Type | `proceed()` 得到的结果 |
+| ------------------------- | ---------------------- |
+| `String`                  | String Object          |
+| `User`                    | User Object            |
+| `List<Comment>`           | List Object            |
+| `int`                     | Integer Object         |
+| `boolean`                 | Boolean Object         |
+| `void`                    | `null`                 |
+
+使用 `Object` 可以让同一个 Around Advice 适用于这些不同的 Method。
+
+但是最终返回给 Caller 的值必须与 Target Method 原本声明的 Return Type 相容，否则可能出现 `ClassCastException` 等 Runtime Error。
+
+------
+
+**Aspect 可以修改 Arguments 和 Return Value**
+
+接下来作者做了一个很有意思的实验。
+
+原本 Main 传入：
+
+```
+comment.setText("Demo comment");
+```
+
+Target Method 原本返回：
+
+```
+return "SUCCESS";
+```
+
+但是作者要让：
+
+- Target Method 收到 `"Some other text!"`
+- Main 收到 `"FAILED"`
+
+整个过程中，Main 和 Target Method 都不需要知道 Aspect 修改了数据。
+
+------
+
+**修改 Arguments**
+
+原本我们使用：
+
+```
+joinPoint.proceed();
+```
+
+代表使用当前的 Arguments 继续执行。
+
+但是 `proceed()` 还有另一个 Overloaded Method。
+
+```
+joinPoint.proceed(Object[] args);
+```
+
+我们可以传入新的 Arguments。
+
+```
+Comment newComment = new Comment();
+
+newComment.setText("Some other text!");
+
+Object[] newArguments = {newComment};
+
+Object result = joinPoint.proceed(newArguments);
+```
+
+这样 Target Method 收到的就是新的 `Comment` Object。
+
+------
+
+**修改 Return Value**
+
+```
+Object result = joinPoint.proceed(newArguments);
+
+return "FAILED";
+```
+
+即使：
+
+```
+result = "SUCCESS";
+```
+
+Aspect 仍然可以选择返回其他值。
+
+------
+
+**完整示例**
+
+```
+@Aspect
+public class LoggingAspect {
+
+    private static final Logger logger =
+        Logger.getLogger(LoggingAspect.class.getName());
+
+    @Around(
+        "execution(* services.CommentService.publishComment(..))"
+    )
+    public Object log(ProceedingJoinPoint joinPoint)
+            throws Throwable {
+
+        logger.info(
+            "Original arguments: "
+            + Arrays.toString(joinPoint.getArgs())
+        );
+
+        Comment newComment = new Comment();
+
+        newComment.setText("Some other text!");
+
+        Object[] newArguments = {newComment};
+
+        Object result =
+            joinPoint.proceed(newArguments);
+
+        logger.info(
+            "Original return value: " + result
+        );
+
+        return "FAILED";
+    }
+}
+```
+
+这里我将 Pointcut 缩小到 `publishComment()`，因为这个 Aspect 假设 Target Method 接收一个 `Comment`，并返回 String。如果应用到其他 Signature 的 Method，就可能发生错误。
+
+执行结果：
+
+```
+Original arguments: [Comment{text='Demo comment', author='Natasha'}]
+
+Publishing comment: Some other text!
+
+Original return value: SUCCESS
+
+FAILED
+```
+
+**数据是如何流动的？**
+
+````mermaid
+
+sequenceDiagram
+    participant M as Main
+    participant A as Proxy + Aspect
+    participant T as CommentService
+
+    M->>A: "Demo comment"
+    A->>A: Replace Arguments
+    A->>T: "Some other text!"
+    T->>T: Publish Comment
+    T-->>A: "SUCCESS"
+    A->>A: Replace Return Value
+    A-->>M: "FAILED"
+
+````
+
+| 位置                 | 实际数据             |
+| -------------------- | -------------------- |
+| Main 传入            | `"Demo comment"`     |
+| Aspect 接收到        | `"Demo comment"`     |
+| Target Method 接收到 | `"Some other text!"` |
+| Target Method 返回   | `"SUCCESS"`          |
+| Main 最终接收到      | `"FAILED"`           |
+
+------
+
+**作者为什么要展示这个例子？**
+
+作者希望你理解 Aspect 拥有多大的控制能力，同时也提醒我们它可能带来的问题。
+
+假设未来你在 Debug 一个 Application。
+
+你打开 `CommentService`，看到：
+
+```
+public String publishComment(Comment comment) {
+    return "SUCCESS";
+}
+```
+
+但是运行之后却得到：
+
+```
+FAILED
+```
+
+你可能会非常疑惑。
+
+因为从 `CommentService` 本身的代码完全看不出原因。
+
+这就是 AOP 的一个潜在缺点。
+
+**AOP 可以降低 Code Duplication，但也可能让实际的 Execution Flow 变得不明显。**
+
+因此应该谨慎使用 Aspect，尤其是涉及改变 Business Logic 的行为。
+
+**比较适合使用 AOP 的场景**
+
+| 场景                   | Aspect 的职责                 |
+| ---------------------- | ----------------------------- |
+| Logging                | 记录 Method Execution         |
+| Performance Monitoring | 计算执行时间                  |
+| Transaction Management | 管理 Commit 和 Rollback       |
+| Authorization          | 检查访问权限                  |
+| Caching                | 避免重复计算或 Database Query |
+| Auditing               | 记录重要操作                  |
+
+通常应该尽量避免将核心 Business Rules 隐藏在 Aspect 中。
+
+另外，实际项目进行 Logging 时，也应该避免直接记录 Password、Token 等敏感 Arguments。
+
+------
+
+### **6.2.3 Intercepting annotated methods**
+
+目前我们通过 Pointcut Expression 来选择需要被拦截的 Method。
+
+```
+@Around("execution(* services.*.*(..))")
+```
+
+但现在出现了一个新需求。
+
+假设我们有以下三个 Method。
+
+```
+@Service
+public class CommentService {
+
+    public void publishComment(Comment comment) {}
+
+    public void deleteComment(Comment comment) {}
+
+    public void editComment(Comment comment) {}
+}
+```
+
+我们只想记录删除 Comment 的操作。
+
+因为删除属于重要操作，需要保留 Audit Log。
+
+你当然可以这样写：
+
+```
+@Around(
+    "execution(* services.CommentService.deleteComment(..))"
+)
+```
+
+但是如果系统中有几十个不同的 Method 都需要 Logging，而且它们分布在不同的 Package 和 Class 呢？
+
+难道我们要不断修改 Pointcut Expression 吗？
+
+作者提出了另一种更加灵活的方法。
+
+**使用 Custom Annotation 来标记需要被拦截的 Method。**
+
+例如：
+
+```
+@ToLog
+public void deleteComment(Comment comment) {
+
+}
+```
+
+Spring 只需要寻找带有 `@ToLog` 的 Method，然后为它应用 LoggingAspect。
+
+------
+
+**Step 1 — 创建 Custom Annotation**
+
+```
+@Retention(RetentionPolicy.RUNTIME)
+@Target(ElementType.METHOD)
+public @interface ToLog {
+
+}
+```
+
+这是 Java SE 提供的功能。
+
+Spring 只是利用了 Java Annotation 所提供的 Metadata。
+
+我们逐行理解。
+
+**@interface**
+
+```
+public @interface ToLog {
+
+}
+```
+
+Java 使用 `@interface` 来定义一个 Annotation Type。
+
+例如：
+
+```
+public @interface ToLog {}
+```
+
+定义之后就可以这样使用：
+
+```
+@ToLog
+public void deleteComment() {
+
+}
+```
+
+由于这个 Annotation 没有任何 Attribute，它也被称为 Marker Annotation。
+
+它的作用是标记某个 Method 具有特定的意义。
+
+------
+
+**@Retention**
+
+```
+@Retention(RetentionPolicy.RUNTIME)
+```
+
+Retention 决定 Annotation 会被保留到什么时候。
+
+Java 提供三种 Retention Policy。
+
+| Retention Policy | Source Code | .class File | Runtime Reflection |
+| ---------------- | ----------- | ----------- | ------------------ |
+| `SOURCE`         | ✅           | ❌           | ❌                  |
+| `CLASS`          | ✅           | ✅           | ❌                  |
+| `RUNTIME`        | ✅           | ✅           | ✅                  |
+
+例如：
+
+```
+@Override
+```
+
+主要是给 Compiler 使用，所以它采用 `SOURCE`。
+
+而我们的 `@ToLog` 需要在 Application 运行时被 Spring 识别，所以需要：
+
+```
+@Retention(RetentionPolicy.RUNTIME)
+```
+
+如果没有指定 `@Retention`，默认是 `CLASS`，Spring 在 Runtime 就无法通过一般的 Reflection 获取这个 Annotation。
+
+------
+
+**@Target**
+
+```
+@Target(ElementType.METHOD)
+```
+
+决定这个 Annotation 可以用在哪里。
+
+| ElementType   | 可以标记的位置      |
+| ------------- | ------------------- |
+| `TYPE`        | Class、Interface 等 |
+| `METHOD`      | Method              |
+| `FIELD`       | Field               |
+| `PARAMETER`   | Parameter           |
+| `CONSTRUCTOR` | Constructor         |
+
+由于我们只想标记 Method，所以选择：
+
+```
+@Target(ElementType.METHOD)
+```
+
+这样下面的写法是合法的。
+
+```
+@ToLog
+public void deleteComment() {
+
+}
+```
+
+但下面的写法会产生 Compile Error。
+
+```
+@ToLog
+public class CommentService {
+
+}
+```
+
+------
+
+**Step 2 — 标记需要 Logging 的 Method**
+
+```
+@Service
+public class CommentService {
+
+    public void publishComment(Comment comment) {
+        System.out.println("Publishing comment");
+    }
+
+    @ToLog
+    public void deleteComment(Comment comment) {
+        System.out.println("Deleting comment");
+    }
+
+    public void editComment(Comment comment) {
+        System.out.println("Editing comment");
+    }
+}
+```
+
+目前只有 `deleteComment()` 被标记。
+
+但你需要注意：
+
+**Annotation 本身只是 Metadata，它不会自动执行任何 Logging Logic。**
+
+我们还需要告诉 Spring 应该如何处理它。
+
+------
+
+**Step 3 — 使用 @annotation() Pointcut**
+
+之前的写法是：
+
+```
+@Around("execution(* services.*.*(..))")
+```
+
+现在改成：
+
+```
+@Around("@annotation(ToLog)")
+```
+
+书中使用的是简短名称。实际项目中，如果 `ToLog` 位于其他 Package，使用 Fully Qualified Class Name 会更加明确。
+
+例如 `ToLog` 位于 `annotations` Package。
+
+```
+@Aspect
+@Component
+public class LoggingAspect {
+
+    @Around("@annotation(annotations.ToLog)")
+    public Object log(ProceedingJoinPoint joinPoint)
+            throws Throwable {
+
+        String methodName =
+            joinPoint.getSignature().getName();
+
+        System.out.println(
+            "Before executing " + methodName
+        );
+
+        Object result = joinPoint.proceed();
+
+        System.out.println(
+            "After executing " + methodName
+        );
+
+        return result;
+    }
+}
+```
+
+这里的：
+
+```
+@annotation(annotations.ToLog)
+```
+
+表示匹配拥有 `@ToLog` Annotation 的 Method Execution。
+
+------
+
+**执行结果**
+
+Main：
+
+```
+service.publishComment(comment);
+
+service.deleteComment(comment);
+
+service.editComment(comment);
+```
+
+输出：
+
+```
+Publishing comment
+
+Before executing deleteComment
+Deleting comment
+After executing deleteComment
+
+Editing comment
+```
+
+只有 `deleteComment()` 执行了 LoggingAspect。
+
+````mermaid
+
+flowchart TD
+    A["Method Invocation"]
+    B["Spring Proxy"]
+    C{"Has @ToLog?"}
+    D["LoggingAspect"]
+    E["Target Method"]
+    F["Return Result"]
+
+    A --> B --> C
+    C -->|Yes| D
+    C -->|No| E
+    D -->|proceed| E
+    E --> F
+
+````
+
+上图简化了 Advice 的返回过程，重点是 Spring 如何选择需要应用 Aspect 的 Method。
+
+------
+
+**execution() vs @annotation()**
+
+|                     | `execution()`               | `@annotation()`          |
+| ------------------- | --------------------------- | ------------------------ |
+| 匹配依据            | Method Signature 和所属位置 | Method 上的 Annotation   |
+| 是否需要标记 Method | 不需要                      | 需要                     |
+| 适合场景            | 大范围、统一规则            | 指定的 Method            |
+| 例子                | 所有 Service 都要 Logging   | 只有重要操作需要 Logging |
+
+两者也可以组合使用。
+
+```
+@Around(
+    "execution(* services..*.*(..))"
+    + " && @annotation(annotations.ToLog)"
+)
+```
+
+表示必须同时满足两个条件：
+
+- 位于 `services` 或其 Subpackage。
+- Method 拥有 `@ToLog`。
+
+------
+
+**现在你应该能够理解 @Transactional 了**
+
+回想一下以前可能看过的 Spring Code。
+
+```
+@Service
+public class OrderService {
+
+    @Transactional
+    public void createOrder() {
+
+        orderRepository.save();
+
+        stockRepository.reduceStock();
+    }
+}
+```
+
+为什么只需要加入一个 Annotation，Spring 就能够管理 Transaction？
+
+因为 Spring 可以利用类似的 Proxy 和 Interceptor 机制，在 Method 执行前后管理 Transaction。
+
+下面是简化后的概念代码。
+
+````
+public Object manageTransaction(
+        ProceedingJoinPoint joinPoint)
+        throws Throwable {
+
+    beginTransaction();
+
+    try {
+
+        Object result = joinPoint.proceed();
+
+        commitTransaction();
+
+        return result;
+
+    } catch (Throwable e) {
+
+        rollbackTransaction();
+
+        throw e;
+    }
+}
+````
+
+```mermaid
+flowchart TD
+    A["Call createOrder()"]
+    B["Spring Proxy"]
+    C["Begin Transaction"]
+    D["Execute createOrder()"]
+    E{"Rollback required?"}
+    F["Rollback"]
+    G["Commit"]
+    H["Propagate Exception"]
+    I["Return Result"]
+
+    A --> B --> C --> D --> E
+    E -->|Yes| F --> H
+    E -->|No exception| G --> I
+```
+
+实际的 Spring Transaction Management 使用 `TransactionInterceptor`，还需要考虑 Transaction Propagation、Rollback Rules 等。
+
+例如默认情况下，`RuntimeException` 和 `Error` 通常会触发 Rollback，而 Checked Exception 默认不会。
+
+这里主要是帮助你建立 AOP 与 `@Transactional` 之间的联系。
+
+以后你学习以下功能时，也会发现类似的设计思想。
+
+| Annotation       | 额外功能               |
+| ---------------- | ---------------------- |
+| `@Transactional` | Transaction Management |
+| `@Cacheable`     | Caching                |
+| `@Async`         | Asynchronous Execution |
+| `@PreAuthorize`  | Authorization          |
+
+------
+
+### **6.2.4 Other advice annotations you can use**
+
+到目前为止，我们一直使用：
+
+```
+@Around
+```
+
+因为它给予我们非常完整的控制能力。
+
+但有时候我们根本不需要这么大的控制权。
+
+例如，我只希望在 Method 执行前打印一条 Log。
+
+如果使用 `@Around`：
+
+```
+@Around("execution(* services.*.*(..))")
+public Object log(ProceedingJoinPoint joinPoint)
+        throws Throwable {
+
+    System.out.println("Method will execute");
+
+    return joinPoint.proceed();
+}
+```
+
+我需要手动调用 `proceed()`，还需要负责返回 Result。
+
+万一忘记了其中一个步骤，就可能影响原本的 Application Behavior。
+
+所以 Spring 还提供了另外四种 Advice Type。
+
+| Annotation        | 执行时机                                |
+| ----------------- | --------------------------------------- |
+| `@Before`         | Target Method 执行之前                  |
+| `@AfterReturning` | Target Method 正常返回之后              |
+| `@AfterThrowing`  | Target Method 抛出匹配的 Exception 之后 |
+| `@After`          | 无论正常返回还是抛出 Exception          |
+| `@Around`         | 包围整个 Method Execution               |
+
+作者建议，当功能需求允许时，优先使用能够完成任务、控制范围最小的 Advice Type。
+
+------
+
+**@Before**
+
+在 Target Method 执行之前运行。
+
+```
+@Before("execution(* services.*.*(..))")
+public void logBefore() {
+
+    System.out.println("Method will execute");
+}
+```
+
+Target Method：
+
+```
+public void publishComment(Comment comment) {
+
+    System.out.println("Publishing comment");
+}
+```
+
+输出：
+
+```
+Method will execute
+Publishing comment
+```
+
+注意这里不需要：
+
+```
+joinPoint.proceed();
+```
+
+Spring 会负责继续执行后续调用。
+
+如果需要获取 Method 信息，可以使用 `JoinPoint`。
+
+```
+@Before("execution(* services.*.*(..))")
+public void logBefore(JoinPoint joinPoint) {
+
+    String methodName =
+        joinPoint.getSignature().getName();
+
+    System.out.println("Executing " + methodName);
+}
+```
+
+`@Before` 也可以通过抛出 Exception 阻止后续执行，但不能像 `@Around` 那样直接选择跳过 Method 并提供一个替代的正常返回值。
+
+------
+
+**@AfterReturning**
+
+在 Target Method 正常完成之后运行。
+
+这是书中最后一个主要的代码示例。
+
+```
+@AfterReturning(
+    value = "@annotation(annotations.ToLog)",
+    returning = "returnedValue"
+)
+public void log(Object returnedValue) {
+
+    System.out.println(
+        "Method returned " + returnedValue
+    );
+}
+```
+
+Target Method：
+
+```
+@ToLog
+public String publishComment(Comment comment) {
+
+    System.out.println("Publishing comment");
+
+    return "SUCCESS";
+}
+```
+
+输出：
+
+```
+Publishing comment
+Method returned SUCCESS
+```
+
+**returning 是什么？**
+
+```
+returning = "returnedValue"
+```
+
+告诉 Spring，将 Target Method 的 Return Value 绑定到 Advice 中名为 `returnedValue` 的 Parameter。
+
+```
+public void log(Object returnedValue)
+```
+
+两者名称需要对应。
+
+```
+@AfterReturning(
+    value = "execution(* services.*.*(..))",
+    returning = "result"
+)
+public void log(Object result) {
+
+}
+```
+
+如果你只想知道 Method 成功执行，无需获取 Return Value，也可以简写为：
+
+```
+@AfterReturning("execution(* services.*.*(..))")
+public void logSuccess() {
+
+    System.out.println("Method completed successfully");
+}
+```
+
+**能否修改 Return Value？**
+
+`@AfterReturning` 无法通过自己的 Return Statement 替换 Target Method 返回给 Caller 的值。
+
+如果 Result 是一个 Mutable Object，你可以修改该 Object 内部的状态，但如果希望完全替换 Return Value，就应该使用 `@Around`。
+
+另外，`@AfterReturning` 中的 Returning 指的是正常返回。
+
+即使 Target Method 返回：
+
+```
+return "FAILED";
+```
+
+只要没有抛出 Exception，`@AfterReturning` 仍然会执行。
+
+Spring 并不知道 `"FAILED"` 在你的 Business Logic 中代表失败。
+
+------
+
+**@AfterThrowing**
+
+只有当 Method 抛出匹配的 Exception 时才执行。
+
+```
+@AfterThrowing(
+    value = "execution(* services.*.*(..))",
+    throwing = "exception"
+)
+public void logError(Throwable exception) {
+
+    System.out.println(
+        "Error: " + exception.getMessage()
+    );
+}
+```
+
+Target Method：
+
+```
+public void publishComment(Comment comment) {
+
+    throw new RuntimeException("Invalid comment");
+}
+```
+
+输出：
+
+```
+Error: Invalid comment
+```
+
+之后 Exception 仍然会继续传播给 Caller。
+
+`@AfterThrowing` 适合用于：
+
+- Error Logging
+- Error Monitoring
+- Failure Notification
+
+它不会自动吞掉原本的 Exception。
+
+如果 Target Method 在内部已经 Catch 了 Exception，并正常返回，那么 `@AfterThrowing` 也不会被触发。
+
+------
+
+**@After**
+
+无论 Method 正常完成还是抛出 Exception，都会执行。
+
+```
+@After("execution(* services.*.*(..))")
+public void logAfter() {
+
+    System.out.println("Method execution finished");
+}
+```
+
+可以将它理解成 Java SE 中的 `finally`。
+
+```
+try {
+
+    targetMethod();
+
+} finally {
+
+    System.out.println("Method execution finished");
+}
+```
+
+**正常执行**
+
+```
+Publishing comment
+Method execution finished
+```
+
+**发生 Exception**
+
+```
+Method execution finished
+Exception: Invalid comment
+```
+
+典型用途包括 Cleanup 和结束记录等操作。
+
+------
+
+**@Around**
+
+最后回到我们已经学习过的 `@Around`。
+
+```
+@Around("execution(* services.*.*(..))")
+public Object log(ProceedingJoinPoint joinPoint)
+        throws Throwable {
+
+    System.out.println("Before");
+
+    try {
+
+        Object result = joinPoint.proceed();
+
+        System.out.println("After Returning");
+
+        return result;
+
+    } catch (Throwable e) {
+
+        System.out.println("After Throwing");
+
+        throw e;
+
+    } finally {
+
+        System.out.println("After");
+    }
+}
+```
+
+通过这一段代码，你可以理解其他四种 Advice 的执行时机。
+
+| Java Code 所处位置       | 对应 Advice       |
+| ------------------------ | ----------------- |
+| `proceed()` 之前         | `@Before`         |
+| `proceed()` 正常返回之后 | `@AfterReturning` |
+| `catch`                  | `@AfterThrowing`  |
+| `finally`                | `@After`          |
+| 整体控制过程             | `@Around`         |
+
+这也解释了为什么 `@Around` 是功能最强大的 Advice Type。
+
+------
+
+### **6.2.5 JoinPoint vs ProceedingJoinPoint**
+
+你可能已经注意到，前面有时候使用：
+
+```
+JoinPoint
+```
+
+有时候使用：
+
+```
+ProceedingJoinPoint
+```
+
+它们其实存在 Inheritance Relationship。
+
+```
+public interface ProceedingJoinPoint
+        extends JoinPoint {
+
+    Object proceed() throws Throwable;
+
+    Object proceed(Object[] args) throws Throwable;
+}
+```
+
+简化理解：
+
+````mermaid
+
+flowchart TD
+    A["JoinPoint"]
+    B["ProceedingJoinPoint"]
+    C["getArgs()"]
+    D["getSignature()"]
+    E["getTarget()"]
+    F["proceed()"]
+    G["proceed(Object[] args)"]
+
+    A --> C
+    A --> D
+    A --> E
+    B -->|extends| A
+    B --> F
+    B --> G
+
+````
+
+| 功能                      | JoinPoint | ProceedingJoinPoint |
+| ------------------------- | --------- | ------------------- |
+| 获取 Method Name          | ✅         | ✅                   |
+| 获取 Arguments            | ✅         | ✅                   |
+| 获取 Target Object        | ✅         | ✅                   |
+| 获取 Proxy Object         | ✅         | ✅                   |
+| 调用 `proceed()`          | ❌         | ✅                   |
+| 替换 Arguments 后继续执行 | ❌         | ✅                   |
+| 控制是否继续执行          | ❌         | ✅                   |
+
+所以：
+
+```
+@Before(...)
+public void before(JoinPoint joinPoint)
+```
+
+而：
+
+```
+@Around(...)
+public Object around(ProceedingJoinPoint joinPoint)
+```
+
+只有 Around Advice 需要承担继续执行调用的责任。
+
+------
+
+### **6.2.6 五种 Advice 的执行流程**
+
+假设在同一个 Aspect 中，我们为同一个 Method 配置了这五种 Advice，每种各一个。
+
+在书中使用的 Spring 5.2.8 下，可以这样理解它们的嵌套顺序。
+
+````mermaid
+
+flowchart TD
+    A["Caller"]
+    B["@Around - Before proceed()"]
+    C["@Before"]
+    D["Target Method"]
+    E{"Normal Return?"}
+    F["@AfterReturning"]
+    G["@AfterThrowing"]
+    H["@After"]
+    I["@Around - Normal Return"]
+    J["@Around - Exception Handling"]
+    K["Return Result"]
+    L["Propagate Exception"]
+
+    A --> B --> C --> D --> E
+    E -->|Yes| F --> H
+    E -->|No| G --> H
+    H -->|Normal path| I --> K
+    H -->|Exception path| J --> L
+
+````
+
+这里假设各个 Advice 本身都没有另外抛出 Exception，且 Around Advice 正常调用一次 `proceed()`，并保留原本的结果或 Exception。
+
+如果涉及多个 Aspect，执行顺序还需要考虑下一节的 Aspect Execution Chain 和 `@Order`。
+
+------
+
+**五种 Advice 完整比较**
+
+| 功能                  | @Before | @AfterReturning | @AfterThrowing | @After | @Around |
+| --------------------- | ------- | --------------- | -------------- | ------ | ------- |
+| 执行前运行            | ✅       | ❌               | ❌              | ❌      | ✅       |
+| 正常返回后运行        | ❌       | ✅               | ❌              | ✅      | ✅       |
+| 抛出 Exception 后运行 | ❌       | ❌               | ✅              | ✅      | ✅       |
+| 获取 Return Value     | ❌       | ✅               | ❌              | ❌      | ✅       |
+| 获取抛出的 Exception  | ❌       | ❌               | ✅              | ❌      | ✅       |
+| 替换调用 Arguments    | ❌       | ❌               | ❌              | ❌      | ✅       |
+| 替换 Return Value     | ❌       | ❌               | ❌              | ❌      | ✅       |
+| 手动调用 `proceed()`  | ❌       | ❌               | ❌              | ❌      | ✅       |
+
+------
+
+### **6.2.7 实际开发例子：计算 Method Execution Time**
+
+现在假设你正在开发一个 Java Backend Application。
+
+某天你发现 API Response 很慢，希望知道每个 Service Method 花费了多少时间。
+
+你应该选择哪一种 Advice？
+
+答案是 `@Around`。
+
+因为我们需要在 Method 执行前记录开始时间，执行后记录结束时间。
+
+```
+@Aspect
+@Component
+public class PerformanceAspect {
+
+    @Around("execution(* services..*.*(..))")
+    public Object measureTime(
+            ProceedingJoinPoint joinPoint)
+            throws Throwable {
+
+        long start = System.nanoTime();
+
+        try {
+
+            return joinPoint.proceed();
+
+        } finally {
+
+            long end = System.nanoTime();
+
+            double durationMs =
+                (end - start) / 1_000_000.0;
+
+            String methodName =
+                joinPoint.getSignature().toShortString();
+
+            System.out.printf(
+                "%s took %.2f ms%n",
+                methodName,
+                durationMs
+            );
+        }
+    }
+}
+```
+
+假设执行：
+
+```
+userService.login();
+
+orderService.createOrder();
+
+commentService.publishComment(comment);
+```
+
+可能得到以下输出：
+
+```
+UserService.login() took 12.35 ms
+
+OrderService.createOrder() took 253.62 ms
+
+CommentService.publishComment(..) took 8.21 ms
+```
+
+**为什么这里使用 try-finally？**
+
+如果写成：
+
+```
+long start = System.nanoTime();
+
+Object result = joinPoint.proceed();
+
+long end = System.nanoTime();
+
+return result;
+```
+
+一旦 Target Method 抛出 Exception，后面的时间记录就不会执行。
+
+使用 `finally` 可以让我们在正常完成和发生 Exception 时都记录执行时间，同时保留原本的 Return Value 和 Exception。
+
+这是一个非常典型的 AOP Application。
+
+------
+
+### **6.2.8 使用 Spring AOP 时容易犯的错误**
+
+这部分是对书中内容的补充，也是之后使用 Spring Boot 时非常容易遇到的问题。
+
+**忘记注册 Aspect Bean**
+
+错误：
+
+```
+@Aspect
+public class LoggingAspect {
+
+}
+```
+
+如果没有其他注册方式，Spring Context 中就不会存在这个 Aspect Bean。
+
+正确：
+
+```
+@Aspect
+@Component
+public class LoggingAspect {
+
+}
+```
+
+并确保 Component Scan 能够扫描到它。
+
+------
+
+**自己使用 new 创建 Target Object**
+
+```
+CommentService service = new CommentService();
+
+service.publishComment(comment);
+```
+
+这种情况下，Object 没有经过 Spring 的 Bean Management 和 Proxy 创建过程。
+
+因此 Spring AOP 不会生效。
+
+应该通过 Spring 获取：
+
+```
+CommentService service =
+    context.getBean(CommentService.class);
+```
+
+或者使用 Constructor Injection。
+
+------
+
+**忘记调用 proceed()**
+
+```
+@Around("execution(* services.*.*(..))")
+public Object log(ProceedingJoinPoint joinPoint) {
+
+    System.out.println("Logging");
+
+    return null;
+}
+```
+
+Target Method 根本不会被执行。
+
+------
+
+**忘记返回原本的 Result**
+
+```
+@Around("execution(* services.*.*(..))")
+public Object log(ProceedingJoinPoint joinPoint)
+        throws Throwable {
+
+    joinPoint.proceed();
+
+    return null;
+}
+```
+
+Target Method 虽然执行了，但是原本的 Return Value 被丢弃了。
+
+通常应该写成：
+
+```
+Object result = joinPoint.proceed();
+
+return result;
+```
+
+------
+
+**Self-invocation**
+
+这是非常重要的一个问题，尤其是在以后学习 `@Transactional` 时。
+
+```
+@Service
+public class CommentService {
+
+    public void processComment() {
+
+        this.deleteComment();
+    }
+
+    @ToLog
+    public void deleteComment() {
+
+        System.out.println("Deleting comment");
+    }
+}
+```
+
+假设外部调用：
+
+```
+service.processComment();
+```
+
+`deleteComment()` 的 LoggingAspect 会执行吗？
+
+**在普通 Spring Proxy-based AOP 中，不会。**
+
+因为：
+
+```
+this.deleteComment();
+```
+
+是 Target Object 内部直接调用自己的 Method，没有重新经过 Spring Proxy。
+
+````mermaid
+
+flowchart TD
+    A["External Caller"]
+    B["Spring Proxy"]
+    C["processComment()"]
+    D["this.deleteComment()"]
+    E["LoggingAspect"]
+
+    A --> B
+    B --> C
+    C -->|Direct internal call| D
+    B -.->|External call to deleteComment| E
+    E --> D
+
+````
+
+如果直接从外部调用：
+
+```
+service.deleteComment();
+```
+
+就会经过 Proxy，Aspect 才有机会生效。
+
+这也是为什么理解 6.1 的 Proxy 原理非常重要。
+
+------
+
+### **6.2.9 总结**
+
+**整节的知识结构**
+
+````mermaid
+
+flowchart TD
+    A["6.2 Implementing Aspects with Spring AOP"]
+
+    A --> B["6.2.1 Simple Aspect"]
+    A --> C["6.2.2 Arguments and Return Value"]
+    A --> D["6.2.3 Annotated Methods"]
+    A --> E["6.2.4 Advice Types"]
+
+    B --> B1["@EnableAspectJAutoProxy"]
+    B1 --> B2["@Aspect + Bean Registration"]
+    B2 --> B3["Advice + Pointcut"]
+    B3 --> B4["proceed()"]
+
+    C --> C1["getArgs()"]
+    C1 --> C2["proceed(newArguments)"]
+    C2 --> C3["Return Result"]
+
+    D --> D1["Custom Annotation"]
+    D1 --> D2["@Retention and @Target"]
+    D2 --> D3["@annotation()"]
+
+    E --> E1["@Before"]
+    E --> E2["@AfterReturning"]
+    E --> E3["@AfterThrowing"]
+    E --> E4["@After"]
+    E --> E5["@Around"]
+
+````
+
+**最重要的一段代码**
+
+如果这一节只能记住一段代码，我希望你记住以下这段，并且理解每一行存在的原因。
+
+```
+@Aspect
+@Component
+public class LoggingAspect {
+
+    @Around("execution(* services..*.*(..))")
+    public Object log(ProceedingJoinPoint joinPoint)
+            throws Throwable {
+
+        // Before Logic
+
+        Object result = joinPoint.proceed();
+
+        // After Returning Logic
+
+        return result;
+    }
+}
+```
+
+| Code                      | 解决的问题                                   |
+| ------------------------- | -------------------------------------------- |
+| `@EnableAspectJAutoProxy` | 如何在本例的 Spring Configuration 启用 AOP？ |
+| `@Aspect`                 | 哪个 Class 定义了 Aspect？                   |
+| `@Component`              | 如何让 Spring 管理这个 Aspect？              |
+| `@Around`                 | 什么时候以及如何执行额外逻辑？               |
+| `execution(...)`          | 哪些 Method 需要被拦截？                     |
+| `ProceedingJoinPoint`     | 如何访问和控制当前 Method Invocation？       |
+| `proceed()`               | 如何继续执行原本的调用？                     |
+| `return result`           | 如何将结果传递回 Caller？                    |
+| `throws Throwable`        | 如何保留原本的 Exception Propagation？       |
+
+**与前面 Chapter 的联系**
+
+学到这里，你应该能够慢慢看到 Spring 各个功能之间的关系。
+
+| Chapter   | 学习的概念                  | 在 AOP 中的作用                                   |
+| --------- | --------------------------- | ------------------------------------------------- |
+| Chapter 2 | Spring Context、Bean        | Spring 必须能够管理相关 Object                    |
+| Chapter 3 | Dependency Injection        | Spring 可以将 Proxy 注入其他 Bean                 |
+| Chapter 4 | Abstraction、Responsibility | 将 Cross-cutting Concern 从 Business Logic 中抽离 |
+| Chapter 5 | Bean Life Cycle             | Spring 可以在 Bean 创建过程中生成 Proxy           |
+| Chapter 6 | AOP                         | Spring 可以控制经过 Proxy 的 Method Invocation    |
+
+**IoC 让 Spring 管理 Object 的创建，DI 让 Spring 管理 Object 之间的依赖关系，而 AOP 进一步让 Spring 能够介入 Object 的 Method Execution。**
+
+这三个概念结合起来，就是 Spring Framework 许多高级功能的基础。
