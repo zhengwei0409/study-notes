@@ -8671,3 +8671,1190 @@ flowchart TD
 这就引出了下一节 **3.4.2 Pipelined Reliable Data Transfer Protocols**。
 
 3.4.1 解决的是 **Reliability**，接下来我们还要进一步解决 **Efficiency**。
+
+
+
+### 3.4.2 Pipelined Reliable Data Transfer Protocols
+
+在上一节 **3.4.1 Building a Reliable Data Transfer Protocol**，我们花了很长的时间，从 rdt1.0 一步一步发展到 rdt3.0。
+
+我们终于设计出了一个能够在不可靠的 channel 上实现 Reliable Data Transfer 的 protocol。
+
+但是，作者现在要告诉你一个坏消息。
+
+**虽然 rdt3.0 能够正确地工作，但是它的 performance 非常差。**
+
+差到什么程度？
+
+假设你花了很多钱购买一个 **1 Gbps** 的 Internet connection，结果使用 rdt3.0 传输数据时，你实际得到的 throughput 只有 **267 kbps**。
+
+连 1 Mbps 都不到。
+
+而且，这还是在完全没有 packet loss、没有 bit error 的理想情况下。
+
+为什么会这样？
+
+这就是这一节要解决的问题。
+
+------
+
+**1. 回顾 rdt3.0**
+
+我们先回顾一下上一节所学的内容。
+
+| Protocol | 新增的机制                         | 解决的问题                                 |
+| -------- | ---------------------------------- | ------------------------------------------ |
+| rdt1.0   | 基本的发送与接收                   | 假设 channel 完全可靠                      |
+| rdt2.0   | Checksum、ACK、NAK、Retransmission | Bit error                                  |
+| rdt2.1   | Sequence number                    | ACK/NAK corruption 导致的 duplicate packet |
+| rdt2.2   | Duplicate ACK                      | 消除对 NAK 的依赖                          |
+| rdt3.0   | Timer、Timeout                     | Packet loss 和 ACK loss                    |
+
+到了 rdt3.0，我们已经拥有了以下机制。
+
+- Checksum
+- Sequence number
+- ACK
+- Timer
+- Retransmission
+
+它们共同保证了 Reliable Data Transfer。
+
+但是，rdt3.0 有一个非常重要的特点。
+
+**每发送一个 packet，sender 都必须等待对应的 ACK 回来，才能发送下一个 packet。**
+
+这种运作方式叫作 **Stop-and-Wait Protocol**。
+
+```mermaid
+
+sequenceDiagram
+    participant S as Sender
+    participant R as Receiver
+
+    S->>R: Packet 0
+    Note over S: Waiting for ACK
+    R-->>S: ACK 0
+
+    S->>R: Packet 1
+    Note over S: Waiting for ACK
+    R-->>S: ACK 1
+
+    S->>R: Packet 0
+    Note over S: Waiting for ACK
+    R-->>S: ACK 0
+
+```
+
+注意，在等待 ACK 的过程中，即使 sender 还有大量的数据需要发送，它也不能发送下一个 packet。
+
+这就是整个 performance 问题的根源。
+
+------
+
+**2. 为什么 Stop-and-Wait 的 performance 这么差？**
+
+**2.1 从一个生活例子开始**
+
+想象你经营一家 Shopee 商店。
+
+你的仓库位于 Kuala Lumpur，顾客住在 Penang。
+
+假设：
+
+- 每包装并寄出一个包裹只需要 1 分钟。
+- 包裹送到顾客手上需要 1 天。
+- 顾客的收货确认寄回给你也需要 1 天。
+- 你有 1,000 个包裹需要寄出。
+
+但是，你的公司制定了一个规定。
+
+> 每寄出一个包裹，必须等顾客确认收到后，才能寄出下一个包裹。
+
+那么你的工作情况会变成这样。
+
+| 时间    | 做什么                  |
+| ------- | ----------------------- |
+| Day 1   | 花 1 分钟寄出第一个包裹 |
+| Day 1–3 | 等待确认                |
+| Day 3   | 花 1 分钟寄出第二个包裹 |
+| Day 3–5 | 等待确认                |
+| Day 5   | 花 1 分钟寄出第三个包裹 |
+| Day 5–7 | 等待确认                |
+
+明明你的仓库每分钟就可以寄出一个包裹，结果却要大约两天才能寄出一个。
+
+现在，如果老板购买了一台更先进的机器，让你只需要 **1 秒钟** 就能寄出一个包裹。
+
+你的整体效率会显著提升吗？
+
+几乎不会。
+
+因为你依然需要等待两天。
+
+这就是 rdt3.0 面对的问题。
+
+| 生活例子               | Computer Networking                |
+| ---------------------- | ---------------------------------- |
+| 仓库                   | Sender                             |
+| 顾客                   | Receiver                           |
+| 包裹                   | Packet                             |
+| 收货确认               | ACK                                |
+| 寄出包裹所需时间       | Transmission delay                 |
+| 包裹在路上所需时间     | Propagation delay                  |
+| 等待收货确认           | Waiting for ACK                    |
+| 每分钟能够寄出多少包裹 | Transmission rate 所决定的发送能力 |
+
+接下来，我们看看作者如何通过数学证明这个问题。
+
+------
+
+**3. 教材的例子（Figure 3.17）**
+
+![CleanShot 2026-12-27 at 9.52.52 AM](./assets/CleanShot%202026-12-27%20at%209.52.52%20AM.png)
+
+假设有两台 computers，分别位于美国的 West Coast 和 East Coast。
+
+它们之间通过一个高速 channel 连接。
+
+作者给出了以下条件。
+
+| Parameter                          | Symbol    | Value       |
+| ---------------------------------- | --------- | ----------- |
+| Transmission rate                  | \(R\)     | 1 Gbps      |
+| Packet size（包括 header 和 data） | \(L\)     | 1,000 bytes |
+| Round-Trip Time                    | \(RTT\)   | 30 ms       |
+| One-way propagation delay          | \(RTT/2\) | 15 ms       |
+
+为了简化计算，我们先假设：
+
+- 没有 packet loss。
+- 没有 bit error。
+- 忽略 processing delay。
+- 忽略 queuing delay。
+- ACK 非常小，可以忽略它的 transmission delay。
+- Receiver 收到完整的 packet 后立即发送 ACK。
+
+换句话说，这是一个非常理想的环境。
+
+**3.1 回顾 Transmission Delay 和 Propagation Delay**
+
+在 Chapter 1，我们已经学习过这两个概念。理解它们的区别对于这一节非常重要。
+
+*Transmission Delay*
+
+Sender 需要花多少时间，才能将整个 packet 的所有 bits 放入 link？
+
+公式为：
+
+\[ d_{trans}=\frac{L}{R} \]
+
+它取决于：
+
+- Packet size
+- Transmission rate
+
+*Propagation Delay*
+
+一个 bit 进入 link 后，需要花多少时间才能到达另一端？
+
+公式为：
+
+\[ d_{prop}=\frac{d}{s} \]
+
+其中：
+
+- \(d\) 是距离。
+- \(s\) 是 signal 的 propagation speed。
+
+你可以把它想象成高速公路。
+
+- Transmission delay 是所有汽车进入高速公路所需要的时间。
+- Propagation delay 是一辆汽车从高速公路起点开到终点所需要的时间。
+
+即使所有汽车都已经进入高速公路，也不代表它们已经到达目的地。
+
+同样的道理，**sender 完成发送一个 packet 时，receiver 可能连第一个 bit 都还没收到。**
+
+------
+
+**4. 发送一个 Packet 需要多久？**
+
+已知：
+
+$$
+\begin{aligned}
+R &= 1\,\mathrm{Gbps} = 10^9\,\mathrm{bits/sec} \\
+L &= 1{,}000\,\mathrm{bytes} = 8{,}000\,\mathrm{bits}
+\end{aligned}
+$$
+
+代入 transmission delay 的公式：
+
+$$
+\begin{aligned}
+d_{\mathrm{trans}} &= \frac{L}{R} \\
+&= \frac{8{,}000}{10^9} \\
+&= 0.000008\,\mathrm{seconds} \\
+&= \boxed{8\,\mu\mathrm{s}}
+\end{aligned}
+$$
+
+也就是：
+
+$$
+\boxed{0.008\,\mathrm{ms}}
+$$
+
+这里注意时间单位。
+
+| Unit               | Seconds    |
+| ------------------ | ---------- |
+| 1 second           | 1 s        |
+| 1 millisecond (ms) | 0.001 s    |
+| 1 microsecond (μs) | 0.000001 s |
+
+这意味着，在一个 1 Gbps 的 link 上，sender 只需要 **8 microseconds** 就能够将一个 1,000 bytes 的 packet 完整地放入 link。
+
+非常快。
+
+但是接下来呢？
+
+它必须等待 ACK。
+
+------
+
+**5. Stop-and-Wait 的完整时间线（Figure 3.18a）**
+
+让我们一步一步追踪整个过程。
+
+![CleanShot 2026-12-27 at 9.56.21 AM](./assets/CleanShot%202026-12-27%20at%209.56.21%20AM.png)
+
+**Step 1 — Sender 开始发送**
+
+\[ t=0\ ms \]
+
+Sender 开始将 Packet 0 的第一个 bit 放入 link。
+
+**Step 2 — Sender 完成发送**
+
+\[ t=0.008\ ms \]
+
+Packet 0 的最后一个 bit 进入 link。
+
+此时 sender 已经完成了发送工作。
+
+但是，由于使用 Stop-and-Wait，它必须停止发送新数据，等待 ACK。
+
+**Step 3 — Receiver 收到完整的 Packet**
+
+由于 one-way propagation delay 是 15 ms，因此最后一个 bit 到达 receiver 的时间为：
+
+$$
+\begin{aligned}
+t &= \frac{L}{R} + \frac{RTT}{2} \\
+&= (0.008 + 15)\,\mathrm{ms} \\
+&= \boxed{15.008\,\mathrm{ms}}
+\end{aligned}
+$$
+
+Receiver 检查 packet，发现没有问题，立即发送 ACK 0。
+
+**Step 4 — Sender 收到 ACK**
+
+ACK 也需要经过 15 ms 的 propagation delay 才能回到 sender。
+
+$$
+\begin{aligned}
+t &= (15.008 + 15)\,\mathrm{ms} \\
+&= \boxed{30.008\,\mathrm{ms}}
+\end{aligned}
+$$
+
+现在，sender 终于可以发送下一个 packet 了。
+
+````mermaid
+
+sequenceDiagram
+    participant S as Sender
+    participant R as Receiver
+
+    Note over S: t = 0 ms<br/>Start sending Packet 0
+    S->>R: First bit of Packet 0
+    Note over S: t = 0.008 ms<br/>Finish sending Packet 0
+    S->>R: Last bit of Packet 0
+    Note over R: t = 15.008 ms<br/>Complete packet received
+    R-->>S: ACK 0
+    Note over S: t = 30.008 ms<br/>ACK received
+    S->>R: Packet 1
+
+````
+
+上面的 diagram 用来表示事件顺序，时间间距没有按照实际比例绘制。
+
+我们整理一下。
+
+| Time      | Event                                  |
+| --------- | -------------------------------------- |
+| 0 ms      | Sender 开始发送 Packet 0               |
+| 0.008 ms  | Sender 完成发送 Packet 0               |
+| 15 ms     | Receiver 收到第一个 bit                |
+| 15.008 ms | Receiver 收到最后一个 bit，并发送 ACK  |
+| 30.008 ms | Sender 收到 ACK，允许发送下一个 packet |
+
+现在你应该发现问题了。
+
+整个 cycle 花费了 **30.008 ms**，但是 sender 真正用来发送数据的时间只有 **0.008 ms**。
+
+剩下的 30 ms 都在等待。
+
+------
+
+**6. Sender Utilization**
+
+为了衡量这个问题，作者引入了一个概念，叫作 **Sender Utilization**，用 \(U_{sender}\) 表示。
+
+它衡量的是：
+
+> 在一段时间内，sender 有多少比例的时间真正忙着将 bits 发送到 channel 中？
+
+例如，一个员工每天上班 8 小时，其中只有 2 小时在工作，其余 6 小时都在等待客户回复。
+
+那么他的 utilization 就是：
+
+\[ U=\frac{2}{8}=25\% \]
+
+同样的道理：
+
+\[ U_{sender} = \frac{\text{Time spent transmitting}} {\text{Total time}} \]
+
+对于 Stop-and-Wait：
+
+- 真正发送数据的时间是 \(L/R\)。
+- 等待 ACK 的时间是 \(RTT\)。
+- 整个 cycle 的时间是 \(RTT+L/R\)。
+
+因此得到教材中的公式。
+
+\[ \boxed{ U_{sender}= \frac{L/R}{RTT+L/R} } \]
+
+代入刚才的例子：
+
+$$
+\begin{aligned}
+U_{\mathrm{sender}} &= \frac{0.008}{30 + 0.008} \\
+&= \frac{0.008}{30.008} \\
+&\approx 0.00027
+\end{aligned}
+$$
+
+转换成百分比：
+
+\[ \boxed{U_{sender}\approx0.027\%} \]
+
+意味着：
+
+| 状态      | 时间占比 |
+| --------- | -------- |
+| 🟢 Sending | 0.027%   |
+| 🔴 Waiting | 99.973%  |
+
+Sender 有超过 99.97% 的时间都在等待 ACK。
+
+这就是为什么作者认为 rdt3.0 的 performance 非常差。
+
+这里的 waiting 指的是 sender 无法继续发送新的 data packet。之前发送的 bits 仍然可能正在 channel 中传播。
+
+------
+
+**7. 为什么 1 Gbps 最后只得到 267 kbps？**
+
+接下来，作者从另一个角度来看这个问题，也就是 **Throughput**。
+
+**7.1 Transmission Rate vs Throughput**
+
+| Concept            | Meaning                                  |
+| ------------------ | ---------------------------------------- |
+| Transmission rate  | Link 在持续发送时，每秒可以传输多少 bits |
+| Throughput         | 实际平均每秒成功传输了多少 bits          |
+| Sender utilization | Sender 有多少比例的时间正在发送 bits     |
+
+在这个例子中，每经过 30.008 ms，sender 只能发送一个 1,000 bytes 的 packet。
+
+因此：
+
+$$
+\begin{aligned}
+\text{Throughput} &= \frac{\text{Amount of data transferred}}{\text{Time taken}} \\
+&= \frac{8{,}000\,\mathrm{bits}}{0.030008\,\mathrm{seconds}} \\
+&\approx 266{,}596\,\mathrm{bits/sec} \\
+&\approx \boxed{267\,\mathrm{kbps}}
+\end{aligned}
+$$
+
+也可以通过 Sender Utilization 来计算。
+
+$$
+\begin{aligned}
+\text{Throughput} &= U_{\mathrm{sender}} \times R \\
+&\approx 0.0002666 \times 10^9\,\mathrm{bits/sec} \\
+&\approx 267\,\mathrm{kbps}
+\end{aligned}
+$$
+
+这里按照教材的计算方式，包含了 packet header。如果只计算 application data，实际的 goodput 还会更低。
+
+对比一下：
+
+| Metric                 | Value      |
+| ---------------------- | ---------- |
+| Link transmission rate | 1,000 Mbps |
+| Actual throughput      | 0.267 Mbps |
+| Sender utilization     | 0.027%     |
+
+你购买了 1 Gbps 的 link，结果却只发挥了这么一点能力。
+
+而且我们甚至还没有考虑现实世界中的 processing delay、queuing delay、packet loss 等因素。
+
+这也说明了一个非常重要的 Computer Networking 概念。
+
+**Network protocol 的设计可以直接限制底层 hardware 所能发挥的 performance。**
+
+------
+
+**8. 为什么升级到更快的 Internet 也解决不了问题？**
+
+这是一个值得深入思考的问题。
+
+假设我们将刚才的 link 从 1 Gbps 升级到 10 Gbps，同时保持 packet size 和 RTT 不变。
+
+那么 transmission delay 就会变成：
+
+\[ \frac{8,000}{10^{10}}=0.0008\ ms \]
+
+但是 RTT 依然是 30 ms。
+
+我们看看不同 transmission rate 的结果。
+
+| Transmission rate | Transmission delay | Sender utilization | Throughput  |
+| ----------------- | ------------------ | ------------------ | ----------- |
+| 1 Mbps            | 8 ms               | 21.05%             | 210.53 kbps |
+| 10 Mbps           | 0.8 ms             | 2.60%              | 259.74 kbps |
+| 100 Mbps          | 0.08 ms            | 0.266%             | 265.96 kbps |
+| 1 Gbps            | 0.008 ms           | 0.0267%            | 266.60 kbps |
+| 10 Gbps           | 0.0008 ms          | 0.00267%           | 266.66 kbps |
+
+你会发现一个非常有趣的现象。
+
+**Transmission rate 越高，Stop-and-Wait 的 sender utilization 反而越低。**
+
+因为发送一个 packet 所需的时间越来越短，但是等待 ACK 的时间几乎没有改变。
+
+从数学上来看：
+
+\[ Throughput=\frac{L}{RTT+L/R} \]
+
+当 \(R\) 越来越大时：
+
+\[ \frac{L}{R}\rightarrow0 \]
+
+因此：
+
+$$
+\begin{aligned}
+\text{Throughput} &\rightarrow \frac{L}{RTT} \\
+&= \frac{8{,}000}{0.03}\,\mathrm{bits/sec} \\
+&\approx 266.67\,\mathrm{kbps}
+\end{aligned}
+$$
+
+即使你拥有无限大的 transmission rate，在这个固定 packet size 和 RTT 的 Stop-and-Wait 模型下，throughput 依然无法突破约 267 kbps。
+
+所以，我们必须改变 protocol 的运作方式。
+
+------
+
+**9. 解决方案 — Pipelining**
+
+回到刚才 Shopee 仓库的例子。
+
+既然寄出一个包裹只需要 1 分钟，为什么一定要等待顾客确认收到第一个包裹后，才能寄出第二个包裹？
+
+我们完全可以这样做。
+
+| Time     | Action         |
+| -------- | -------------- |
+| 10:00 AM | 寄出 Package 1 |
+| 10:01 AM | 寄出 Package 2 |
+| 10:02 AM | 寄出 Package 3 |
+| 10:03 AM | 寄出 Package 4 |
+| 10:04 AM | 寄出 Package 5 |
+
+虽然 Package 1 仍然在前往 Penang 的途中，我们已经可以继续寄出其他包裹。
+
+之后每个顾客的确认陆续回来，我们再根据确认记录判断哪些包裹已经成功送达。
+
+Computer Networking 也可以使用同样的思路。
+
+**允许 sender 在收到前面 packet 的 ACK 之前，继续发送多个 packets。**
+
+这种技术就叫作 **Pipelining**。
+
+**9.1 Stop-and-Wait vs Pipelining**
+
+*Stop-and-Wait*
+
+````mermaid
+
+sequenceDiagram
+    participant S as Sender
+    participant R as Receiver
+
+    S->>R: Packet 0
+    R-->>S: ACK 0
+
+    S->>R: Packet 1
+    R-->>S: ACK 1
+
+    S->>R: Packet 2
+    R-->>S: ACK 2
+
+````
+
+每发送一个 packet，就必须等待一次 ACK。
+
+*Pipelining*
+
+````mermaid
+
+sequenceDiagram
+    participant S as Sender
+    participant R as Receiver
+
+    S->>R: Packet 0
+    S->>R: Packet 1
+    S->>R: Packet 2
+
+    R-->>S: ACK 0
+    S->>R: Packet 3
+
+    R-->>S: ACK 1
+    S->>R: Packet 4
+
+    R-->>S: ACK 2
+    S->>R: Packet 5
+
+````
+
+现在，sender 不需要等待 ACK 0 就能发送 Packet 1 和 Packet 2。
+
+当 ACK 0 回来时，又可以继续发送 Packet 3。
+
+这里有两个容易产生的误解。
+
+*误解一：Pipelining 不需要 ACK 了？*
+
+仍然需要。
+
+ACK 依然负责告诉 sender 哪些 packets 已经成功到达。
+
+Pipelining 改变的是 sender **什么时候必须停下来等待 ACK**。
+
+*误解二：Pipelining 是同时发送多个 Packets？*
+
+在这里讨论的单一 link 模型中，packets 依然是一个接一个地进入 link。
+
+例如：
+
+| Time     | Sender 正在发送 |
+| -------- | --------------- |
+| 0–8 μs   | Packet 0        |
+| 8–16 μs  | Packet 1        |
+| 16–24 μs | Packet 2        |
+| 24–32 μs | Packet 3        |
+
+它们的 transmission 依次进行，但是它们的 propagation 可以在时间上重叠。
+
+因此，channel 中可以同时存在多个正在传播的 packets。
+
+这就是 Pipelining 的核心思想。
+
+------
+
+**10. 为什么叫作 Pipelining？**
+
+作者在这一节特别解释了这个名字的由来。
+
+想象一条很长的水管（Pipe）。
+
+如果每次只允许一滴水进入水管，必须等这滴水从另一端出来，才能放入下一滴水。
+
+那么即使水管非常粗，能够输送大量的水，它的实际效率也会非常低。
+
+更合理的做法是持续地将水注入水管，让水管里面充满正在移动的水。
+
+Computer Networking 也是一样。
+
+| 水管                   | Computer Networking        |
+| ---------------------- | -------------------------- |
+| Pipe                   | Communication channel      |
+| 水滴                   | Packet                     |
+| 水管的输送能力         | Transmission rate          |
+| 水滴经过水管所需的时间 | Propagation delay          |
+| 多滴水同时在水管内移动 | Multiple packets in flight |
+
+这些正在传输途中的 packets 可以想象成填充了一条 pipeline。
+
+因此，这种技术被称为 **Pipelining**。
+
+这里也需要认识两个常见的 technical terms。
+
+| Term               | Meaning                                                      |
+| ------------------ | ------------------------------------------------------------ |
+| In-flight packet   | 在传输过程中，通常从 sender 的角度指已经发送但尚未获得确认的 packet |
+| Outstanding packet | 已经发送，但 sender 仍未收到相应确认的 packet                |
+
+注意，outstanding packet 可能已经到达 receiver，只是 ACK 还没有回来。
+
+------
+
+**11. Pipelining 能够提升多少 Performance？**
+
+**11.1 允许连续发送三个 Packets（Figure 3.18b）**
+
+教材接下来假设 sender 可以在等待 ACK 之前连续发送三个 packets。
+
+我们继续使用之前的条件。
+
+- \(R=1\ Gbps\)
+- \(L=8,000\ bits\)
+- \(RTT=30\ ms\)
+- \(L/R=0.008\ ms\)
+
+现在时间线变成：
+
+| Time      | Event                                |
+| --------- | ------------------------------------ |
+| 0 ms      | 开始发送 Packet 0                    |
+| 0.008 ms  | 完成 Packet 0，开始发送 Packet 1     |
+| 0.016 ms  | 完成 Packet 1，开始发送 Packet 2     |
+| 0.024 ms  | 完成 Packet 2，开始等待              |
+| 15.008 ms | Receiver 收到完整的 Packet 0         |
+| 15.016 ms | Receiver 收到完整的 Packet 1         |
+| 15.024 ms | Receiver 收到完整的 Packet 2         |
+| 30.008 ms | Sender 收到 ACK 0，可以发送 Packet 3 |
+| 30.016 ms | Sender 收到 ACK 1，可以发送 Packet 4 |
+| 30.024 ms | Sender 收到 ACK 2，可以发送 Packet 5 |
+
+在第一个 ACK 回来之前，sender 一共工作了：
+
+\[ 3\times0.008=0.024\ ms \]
+
+因此：
+
+$$
+\begin{aligned}
+U_{\mathrm{sender}} &= \frac{3L/R}{RTT + L/R} \\
+&= \frac{3 \times 0.008}{30.008} \\
+&\approx 0.0008 \\
+&\approx \boxed{0.08\%}
+\end{aligned}
+$$
+
+Throughput 则是：
+
+\[ Throughput\approx800\ kbps \]
+
+| Metric                      | Stop-and-Wait | Pipelining (3 packets) |
+| --------------------------- | ------------- | ---------------------- |
+| Maximum outstanding packets | 1             | 3                      |
+| Sending time                | 0.008 ms      | 0.024 ms               |
+| First ACK arrival           | 30.008 ms     | 30.008 ms              |
+| Sender utilization          | 0.0267%       | 0.0800%                |
+| Throughput                  | 267 kbps      | 800 kbps               |
+
+Performance 提升了约 **3 倍**。
+
+我们没有升级任何 hardware，也没有改变 propagation speed，仅仅改变了 protocol 的规则。
+
+**11.2 为什么分母不是 RTT + 3L/R？**
+
+你可能会有这个疑问。
+
+既然我们发送了三个 packets，为什么公式是：
+
+\[ \frac{3L/R}{RTT+L/R} \]
+
+而不是：
+
+\[ \frac{3L/R}{RTT+3L/R} \]
+
+原因是，第一个 packet 在发送完成后就已经独立地向 receiver 传播了。
+
+它不需要等待后面的两个 packets 发送完成。
+
+| Packet   | 完成发送时间 | ACK 回来时间 |
+| -------- | ------------ | ------------ |
+| Packet 0 | 0.008 ms     | 30.008 ms    |
+| Packet 1 | 0.016 ms     | 30.016 ms    |
+| Packet 2 | 0.024 ms     | 30.024 ms    |
+
+只要 ACK 0 回来，sender 就可以继续发送 Packet 3。
+
+它不需要等待三个 ACK 全部回来。
+
+因此，我们计算的是从开始发送 Packet 0，到可以再次开始发送 Packet 3 的这一段时间。
+
+------
+
+**12. 如果允许发送更多的 Packets 呢？**
+
+这是根据教材例子进一步推导的内容，可以帮助你理解下一节的 Window Size。
+
+假设我们允许 sender 最多拥有 \(N\) 个尚未获得确认的 packets。
+
+那么，在没有 packet loss、持续有数据可发送、RTT 固定等理想条件下：
+
+\[ \boxed{ U_{sender} = \min\left(1,\frac{N\times L/R}{RTT+L/R}\right) } \]
+
+为什么要有 \(\min(1,\dots)\)？
+
+因为 utilization 最大只能是 100%。
+
+Sender 不可能在一秒钟内工作两秒钟。
+
+让我们继续使用刚才的例子。
+
+| Maximum outstanding packets (\(N\)) | Sender utilization | Throughput  |
+| ----------------------------------- | ------------------ | ----------- |
+| 1                                   | 0.027%             | 0.267 Mbps  |
+| 3                                   | 0.080%             | 0.800 Mbps  |
+| 10                                  | 0.267%             | 2.666 Mbps  |
+| 100                                 | 2.666%             | 26.66 Mbps  |
+| 500                                 | 13.33%             | 133.30 Mbps |
+| 1,000                               | 26.66%             | 266.60 Mbps |
+| 2,000                               | 53.32%             | 533.19 Mbps |
+| 3,000                               | 79.98%             | 799.79 Mbps |
+| 3,751                               | 100%               | 1 Gbps      |
+
+你可以看到，只要允许足够多的 packets 同时处于 outstanding 状态，就有可能充分利用整个 link 的 transmission capacity。
+
+**12.1 需要多少 Packets 才能达到 100% Utilization？**
+
+我们希望：
+
+\[ U_{sender}=1 \]
+
+因此需要：
+
+\[ \frac{N\times L/R}{RTT+L/R}\geq1 \]
+
+整理：
+
+$$
+\begin{aligned}
+N &\geq \frac{RTT + L/R}{L/R} \\
+N &\geq 1 + \frac{RTT \times R}{L}
+\end{aligned}
+$$
+
+代入：
+
+$$
+\begin{aligned}
+N &\geq 1 + \frac{0.03 \times 10^9}{8{,}000} \\
+N &\geq 1 + 3{,}750 \\
+&\boxed{N \geq 3{,}751}
+\end{aligned}
+$$
+
+为什么是 3,751？
+
+因为发送 3,751 个 packets 刚好需要：
+
+\[ 3,751\times0.008=30.008\ ms \]
+
+此时，第一个 ACK 刚好回来。
+
+Sender 发送完第 3,751 个 packet 后，可以立即发送第 3,752 个 packet。
+
+完全不需要停下来等待。
+
+这就是理想情况下 Pipelining 想要达到的效果。
+
+------
+
+**13. Pipelining 带来的新问题**
+
+到目前为止，Pipelining 看起来非常简单。
+
+只需要修改 rdt3.0，让它可以连续发送多个 packets 就可以了。
+
+真的这么简单吗？
+
+回想一下，上一节我们为了保证 Reliable Data Transfer，已经处理了很多复杂的情况。
+
+- Packet corruption
+- ACK corruption
+- Packet loss
+- ACK loss
+- Duplicate packet
+- Premature timeout
+
+现在多个 packets 同时处于 outstanding 状态，这些问题会变得更加复杂。
+
+作者在这一节最后提出了三个重要的设计问题。
+
+------
+
+**13.1 必须扩大 Sequence Number 的范围**
+
+还记得为什么 rdt3.0 只需要 1-bit sequence number 吗？
+
+因为它最多只有一个尚未获得确认的 packet。
+
+所以只需要两个 sequence numbers：
+
+\[ 0,\ 1 \]
+
+Receiver 就能够区分当前期待的 packet 和上一次收到的 duplicate packet。
+
+发送顺序可以是：
+
+| Data | Sequence Number |
+| ---- | --------------- |
+| A    | 0               |
+| B    | 1               |
+| C    | 0               |
+| D    | 1               |
+| E    | 0               |
+
+但是，如果使用 Pipelining，允许 sender 连续发送四个 packets，仍然使用 1-bit sequence number，会发生什么事情？
+
+| Packet   | Data | Sequence Number |
+| -------- | ---- | --------------- |
+| Packet A | A    | 0               |
+| Packet B | B    | 1               |
+| Packet C | C    | 0               |
+| Packet D | D    | 1               |
+
+现在假设 sender 收到一个 ACK 0。
+
+它代表什么？
+
+- Packet A 已经成功到达？
+- Packet C 已经成功到达？
+- 还是之前某个 packet 的延迟 ACK？
+
+Sender 很难正确区分。
+
+因此，我们需要更大的 Sequence Number Space。
+
+例如使用 3 bits：
+
+\[ 2^3=8 \]
+
+可以表示：
+
+\[ 0,1,2,3,4,5,6,7 \]
+
+| Packet   | Data | Sequence Number |
+| -------- | ---- | --------------- |
+| Packet A | A    | 0               |
+| Packet B | B    | 1               |
+| Packet C | C    | 2               |
+| Packet D | D    | 3               |
+
+现在就能够区分这些 outstanding packets。
+
+不过，sequence number 并不需要无限增长。它可以循环使用，具体需要多大的范围，取决于后面采用的 protocol 以及 window size。
+
+------
+
+**13.2 Sender 和 Receiver 可能需要更大的 Buffer**
+
+*什么是 Buffer？*
+
+Buffer 是一块用来暂时存放数据的 memory。
+
+*为什么 Sender 需要 Buffer？*
+
+在 rdt3.0 中，sender 只需要保存当前正在等待 ACK 的一个 packet。
+
+如果发生 timeout，就拿出这个 packet 重新发送。
+
+但是在 Pipelining 中，假设 sender 已经连续发送五个 packets。
+
+| Packet   | Status          | 是否需要保留 |
+| -------- | --------------- | ------------ |
+| Packet 0 | Acknowledged    | ❌            |
+| Packet 1 | Acknowledged    | ❌            |
+| Packet 2 | Waiting for ACK | ✅            |
+| Packet 3 | Waiting for ACK | ✅            |
+| Packet 4 | Waiting for ACK | ✅            |
+
+如果 Packet 2 丢失，sender 必须能够重新发送 Packet 2。
+
+所以 sender 不能在发送完 packet 后立即将它从 memory 中删除。
+
+**Sender 至少需要保存所有已经发送但尚未获得确认的 packets，以便进行 retransmission。**
+
+*为什么 Receiver 也可能需要 Buffer？*
+
+假设 sender 连续发送以下五个 packets。
+
+````mermaid
+
+sequenceDiagram
+    participant S as Sender
+    participant R as Receiver
+
+    S->>R: Packet 0
+    S->>R: Packet 1
+    S--xR: Packet 2 lost
+    S->>R: Packet 3
+    S->>R: Packet 4
+
+    Note over R: Packet 2 is missing
+    Note over R: What should we do with Packets 3 and 4?
+
+````
+
+Receiver 收到的顺序为：
+
+\[ 0,\ 1,\ 3,\ 4 \]
+
+但是 application 期待的顺序为：
+
+\[ 0,\ 1,\ 2,\ 3,\ 4 \]
+
+Packet 3 和 Packet 4 虽然都正确到达，但是 Packet 2 还没有到达。
+
+这种情况称为 **Out-of-Order Arrival**。
+
+现在 receiver 有两个选择。
+
+**Option A：丢弃 Packet 3 和 Packet 4**
+
+等待 sender 重新发送 Packet 2、3 和 4。
+
+优点是 receiver 的设计比较简单。
+
+缺点是已经正确收到的 packets 也需要重新传输。
+
+**Option B：暂时保存 Packet 3 和 Packet 4**
+
+等待 Packet 2 到达后，再按照正确顺序将 Packet 2、3 和 4 的 data 交给 application。
+
+优点是可以减少不必要的 retransmission。
+
+缺点是 receiver 需要额外的 buffer 和更复杂的管理逻辑。
+
+这两个选择，正好引出了下一部分。
+
+------
+
+**13.3 必须重新设计 Error Recovery Mechanism**
+
+在 Stop-and-Wait 中，如果发生 timeout，sender 知道应该重新发送哪一个 packet。
+
+因为只有一个 outstanding packet。
+
+但是在 Pipelining 中，假设已经发送了五个 packets，其中 Packet 2 丢失。
+
+应该怎么办？
+
+- 只重新发送 Packet 2？
+- 还是从 Packet 2 开始，将后面的 packets 全部重新发送？
+- 已经正确到达的 packets 是否应该保存？
+- 每一个 packet 都需要自己的 timer 吗？
+- 每一个 packet 都需要独立的 ACK 吗？
+
+不同的设计决定，最终形成了两种经典的 Pipelined Reliable Data Transfer Protocols。
+
+1. **Go-Back-N (GBN)**
+2. **Selective Repeat (SR)**
+
+这也是接下来两个小节的主题。
+
+------
+
+**14. Go-Back-N vs Selective Repeat**
+
+这里先简单了解它们的设计思想。具体的 FSM、timer、ACK 和 window 运作机制会在下一节详细学习。
+
+假设 sender 发送 Packet 0 到 Packet 4，其中 Packet 2 丢失。
+
+**14.1 Go-Back-N（GBN）**
+
+教材中的 GBN receiver 只接受下一个符合预期顺序的 packet。
+
+因此 Packet 3 和 Packet 4 即使正确到达，也会被丢弃。
+
+````mermaid
+
+sequenceDiagram
+    participant S as Sender
+    participant R as Receiver
+
+    S->>R: Packet 0
+    R-->>S: ACK 0
+    S->>R: Packet 1
+    R-->>S: ACK 1
+
+    S--xR: Packet 2 lost
+
+    S->>R: Packet 3
+    Note over R: Discard Packet 3
+    R-->>S: ACK 1
+
+    S->>R: Packet 4
+    Note over R: Discard Packet 4
+    R-->>S: ACK 1
+
+    Note over S: Timeout for Packet 2
+
+    S->>R: Retransmit Packet 2
+    S->>R: Retransmit Packet 3
+    S->>R: Retransmit Packet 4
+
+````
+
+发生 timeout 后，sender 从最早还没有获得确认的 packet 开始，重新发送所有 outstanding packets。
+
+在这个例子中，需要重新发送：
+
+\[ \boxed{2,\ 3,\ 4} \]
+
+**14.2 Selective Repeat（SR）**
+
+SR receiver 可以暂时保存正确到达但 out-of-order 的 packets。
+
+````mermaid
+
+sequenceDiagram
+    participant S as Sender
+    participant R as Receiver
+
+    S->>R: Packet 0
+    R-->>S: ACK 0
+    S->>R: Packet 1
+    R-->>S: ACK 1
+
+    S--xR: Packet 2 lost
+
+    S->>R: Packet 3
+    Note over R: Buffer Packet 3
+    R-->>S: ACK 3
+
+    S->>R: Packet 4
+    Note over R: Buffer Packet 4
+    R-->>S: ACK 4
+
+    Note over S: Timeout for Packet 2
+
+    S->>R: Retransmit Packet 2
+    R-->>S: ACK 2
+
+    Note over R: Deliver data from Packets 2, 3, 4 in order
+
+````
+
+在这个例子中，Packet 3 和 Packet 4 已经获得确认，因此只需要重新发送：
+
+\[ \boxed{2} \]
+
+**14.3 简单比较**
+
+| Feature                     | Go-Back-N                           | Selective Repeat                 |
+| --------------------------- | ----------------------------------- | -------------------------------- |
+| Pipelining                  | ✅                                   | ✅                                |
+| Reliable Data Transfer      | ✅                                   | ✅                                |
+| Out-of-order packets        | Discard                             | Buffer（在接收 window 内）       |
+| ACK mechanism               | Cumulative ACK                      | Individual ACK                   |
+| Timer                       | 一个，针对最早的 outstanding packet | 每个 outstanding packet 分别计时 |
+| Retransmission              | 所有 outstanding packets            | 发生 timeout 的对应 packet       |
+| Receiver buffer requirement | 较低                                | 较高                             |
+| Implementation complexity   | 较低                                | 较高                             |
+
+你会发现，这又是 Computer Science 中经常出现的 **Trade-off**。
+
+GBN 使用比较简单的管理机制，但可能浪费 transmission capacity。
+
+SR 需要更多 memory 和管理逻辑，但可以减少不必要的 retransmission。
+
+------
+
+**15. 整个 3.4 的知识发展路线**
+
+学习到这里，你可以回头看看作者整个章节的安排。
+
+````mermaid
+
+flowchart TD
+    A["rdt1.0<br/>Perfectly Reliable Channel"]
+    B["rdt2.0<br/>Checksum, ACK, NAK"]
+    C["rdt2.1<br/>Sequence Number"]
+    D["rdt2.2<br/>Duplicate ACK"]
+    E["rdt3.0<br/>Timer and Timeout"]
+    F["Stop-and-Wait<br/>Poor Sender Utilization"]
+    G["Pipelining<br/>Multiple Outstanding Packets"]
+    H["Go-Back-N"]
+    I["Selective Repeat"]
+
+    A -->|Bit Error| B
+    B -->|Corrupted ACK or NAK| C
+    C -->|Remove NAK| D
+    D -->|Packet Loss| E
+    E --> F
+    F -->|Improve Performance| G
+    G --> H
+    G --> I
+
+````
+
+每一个新的机制，都是为了解决之前设计中存在的某个具体问题。
+
+| Section                                          | 核心问题                                           |
+| ------------------------------------------------ | -------------------------------------------------- |
+| 3.4.1 Building a Reliable Data Transfer Protocol | 如何保证可靠性？                                   |
+| 3.4.2 Pipelined Reliable Data Transfer Protocols | 如何在保持可靠性的同时提高 performance？           |
+| 3.4.3 Go-Back-N                                  | 如何使用较简单的机制管理多个 outstanding packets？ |
+| 3.4.4 Selective Repeat                           | 如何减少不必要的 retransmission？                  |
+
+------
+
+**16. Summary**
+
+这一节最重要的是掌握以下五个知识点。
+
+*① Stop-and-Wait 的问题*
+
+每发送一个 packet 就必须等待 ACK，导致大量的时间被浪费在等待上。
+
+尤其是当 RTT 很大、transmission rate 很高的时候。
+
+*② Sender Utilization*
+
+Stop-and-Wait 的公式：
+
+\[ \boxed{ U_{sender}=\frac{L/R}{RTT+L/R} } \]
+
+*③ Pipelining*
+
+允许 sender 在收到之前 packets 的 ACK 前，继续发送新的 packets。
+
+理想情况下：
+
+\[ \boxed{ U_{sender} = \min\left(1,\frac{N\times L/R}{RTT+L/R}\right) } \]
+
+*④ Pipelining 带来的三个设计问题*
+
+- 更大的 Sequence Number Space。
+- 更多的 Buffer。
+- 更复杂的 Error Recovery Mechanism。
+
+*⑤ 两种经典解决方案*
+
+- Go-Back-N（GBN）
+- Selective Repeat（SR）
