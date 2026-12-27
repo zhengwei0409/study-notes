@@ -43,6 +43,7 @@ typora-copy-images-to: "./assets"
 35. [Find Minimum in Rotated Sorted Array](#35-find-minimum-in-rotated-sorted-array)
 36. [Search in Rotated Sorted Array](#36-search-in-rotated-sorted-array)
 37. [Time Based Key-Value Store](#37-time-based-key-value-store)
+38. [Invert Binary Tree](#38-invert-binary-tree)
 
 ---
 
@@ -14203,3 +14204,1284 @@ flowchart TD
 寻找 **Last True**。
 
 一旦你理解了这两种 Boundary Search，以后遇到很多 Binary Search 题目，就不需要依赖背诵代码模板了。
+
+---
+
+## 38. Invert Binary Tree
+
+### 38.1 Question
+
+**LeetCode 226**
+
+**Difficulty:** Easy
+**Topics:** Binary Tree, Recursion, Depth-First Search (DFS), Breadth-First Search (BFS)
+
+题目写的是：
+
+> Given the root of a binary tree, invert the tree, and return its root.
+
+假设现在我们有一棵 Binary Tree。
+
+**Before Inversion**
+
+```
+            4
+          /   \
+         2     7
+        / \   / \
+       1   3 6   9
+```
+
+题目要求我们将整棵 Binary Tree 左右翻转。
+
+**After Inversion**
+
+```
+            4
+          /   \
+         7     2
+        / \   / \
+       9   6 3   1
+```
+
+你可以想象在原本的 Binary Tree 旁边放一面镜子，镜子里面看到的 Binary Tree，就是我们想要得到的结果。
+
+| Before            | After             |
+| ----------------- | ----------------- |
+| `[4,2,7,1,3,6,9]` | `[4,7,2,9,6,3,1]` |
+
+仔细观察，你会发现：
+
+- `4` 的 left child 和 right child 交换了位置。
+- `2` 的 left child 和 right child 交换了位置。
+- `7` 的 left child 和 right child 交换了位置。
+- `1、3、6、9` 没有 child，所以无需改变。
+
+这就引出了整道题最核心的观察。
+
+> **只要让每一个 node 的 left child 和 right child 交换位置，整棵 Binary Tree 就会完成 inversion。**
+
+### 38.2 Idea
+
+这道题非常适合作为学习 Binary Tree 和 Recursion 的第一批练习题。
+
+因为它的代码非常简单，但是背后所涉及的思维方式，几乎贯穿了之后所有 Binary Tree 的题目。
+
+我会带你从最基本的问题开始，一步一步推导出解决方案，让你理解为什么我们会想到这样写代码。
+
+First Principle — Binary Tree 在 Java 中到底是什么？
+
+在开始思考 algorithm 之前，我们必须先理解，Java 到底是如何表示一棵 Binary Tree 的。
+
+LeetCode 已经为我们提供了下面这个 class。
+
+```
+public class TreeNode {
+
+    int val;
+    TreeNode left;
+    TreeNode right;
+
+    TreeNode() {}
+
+    TreeNode(int val) {
+        this.val = val;
+    }
+
+    TreeNode(int val, TreeNode left, TreeNode right) {
+        this.val = val;
+        this.left = left;
+        this.right = right;
+    }
+}
+```
+
+每一个 `TreeNode` object 都有三个重要的 instance variables。
+
+| Variable | Type       | Purpose                           |
+| -------- | ---------- | --------------------------------- |
+| `val`    | `int`      | 储存当前 node 的数值              |
+| `left`   | `TreeNode` | 储存指向 left child 的 reference  |
+| `right`  | `TreeNode` | 储存指向 right child 的 reference |
+
+假设我们想要创建下面这棵 Binary Tree。
+
+```
+        4
+       / \
+      2   7
+```
+
+实际上，我们可以这样写：
+
+```
+TreeNode root = new TreeNode(4);
+
+root.left = new TreeNode(2);
+root.right = new TreeNode(7);
+```
+
+在 memory 中，你可以这样理解：
+
+```
+root
+  │
+  ▼
+┌──────────────────┐
+│ TreeNode         │
+│ val   = 4        │
+│ left  ───────────────┐
+│ right ──────────────┐│
+└──────────────────┘  ││
+                      ││
+       ┌──────────────┘│
+       │               │
+       ▼               ▼
+┌────────────┐  ┌────────────┐
+│ val = 7    │  │ val = 2    │
+│ left=null  │  │ left=null  │
+│ right=null │  │ right=null │
+└────────────┘  └────────────┘
+```
+
+所以当我们执行：
+
+```
+root.left
+```
+
+我们得到的是指向 `TreeNode(2)` object 的 reference。
+
+而执行：
+
+```
+root.left.val
+```
+
+才会得到 integer `2`。
+
+这两者有非常重要的区别。
+
+```
+root.left      // TreeNode reference
+root.left.val  // int value
+```
+
+理解这一点之后，我们就可以开始解决问题了。
+
+How to Derive the Solution?
+
+从最简单的情况开始
+
+假设整道题只有三个 node。
+
+```
+        4
+       / \
+      2   7
+```
+
+我们希望得到：
+
+```
+        4
+       / \
+      7   2
+```
+
+应该怎么做？
+
+其实你在学习 Java SE 的时候，就已经学过如何解决类似的问题了。
+
+假设我们有两个 variables。
+
+```
+int a = 2;
+int b = 7;
+```
+
+如果要交换它们的值，我们会使用一个 temporary variable。
+
+```
+int temp = a;
+a = b;
+b = temp;
+```
+
+现在，我们只需要将同样的概念应用到 TreeNode reference 上。
+
+```
+TreeNode temp = root.left;
+root.left = root.right;
+root.right = temp;
+```
+
+我们来看看每一行发生了什么。
+
+Step 1 — 暂时保存 left child
+
+```
+TreeNode temp = root.left;
+          4
+         / \
+        2   7
+        ↑
+       temp
+```
+
+现在 `temp` 和 `root.left` 都指向同一个 `TreeNode(2)` object。
+
+Step 2 — 将 right child 放到左边
+
+```
+root.left = root.right;
+          4
+         / \
+        7   7
+
+temp → 2
+```
+
+此时 `root.left` 和 `root.right` 都指向同一个 `TreeNode(7)` object。
+
+这里并没有创建两个 `7`。
+
+而原本的 `TreeNode(2)` 仍然可以通过 `temp` 访问。
+
+Step 3 — 将原本的 left child 放到右边
+
+```
+root.right = temp;
+          4
+         / \
+        7   2
+```
+
+完成了！
+
+所以目前，我们已经知道如何翻转一个 node 的左右 child。
+
+```
+TreeNode temp = root.left;
+root.left = root.right;
+root.right = temp;
+```
+
+但是，假如 Binary Tree 有更多层呢？
+
+What About a Larger Binary Tree?
+
+现在回到题目提供的例子。
+
+```
+            4
+          /   \
+         2     7
+        / \   / \
+       1   3 6   9
+```
+
+假如我们只执行刚才的代码：
+
+```
+TreeNode temp = root.left;
+root.left = root.right;
+root.right = temp;
+```
+
+会发生什么事情？
+
+```
+            4
+          /   \
+         7     2
+        / \   / \
+       6   9 1   3
+```
+
+注意一个非常重要的细节。
+
+**当我们交换两个 TreeNode reference 的时候，它们下面的整个 subtree 也会跟着移动。**
+
+因为 `7` 本身仍然指向 `6` 和 `9`，而 `2` 本身仍然指向 `1` 和 `3`。
+
+我们没有修改它们内部的 reference。
+
+但是这个结果还不是题目所要求的答案。
+
+```
+Current Result            Expected Result
+
+        4                        4
+      /   \                    /   \
+     7     2                  7     2
+    / \   / \                / \   / \
+   6   9 1   3              9   6 3   1
+```
+
+我们还需要翻转 `7` 和 `2` 各自的 child。
+
+那么，我们可以继续写：
+
+```
+// Swap children of node 4
+TreeNode temp = root.left;
+root.left = root.right;
+root.right = temp;
+
+// Swap children of node 7
+temp = root.left.left;
+root.left.left = root.left.right;
+root.left.right = temp;
+
+// Swap children of node 2
+temp = root.right.left;
+root.right.left = root.right.right;
+root.right.right = temp;
+```
+
+对于这个例子，这段代码确实可以正常工作。
+
+但是，如果 Binary Tree 有 100 层呢？
+
+难道我们要一直写下去？
+
+```
+root.left.left.left.left.left...
+```
+
+而且我们事先并不知道 Binary Tree 有多少层，也不知道哪些 node 存在。
+
+这就是我们需要 Recursion 的地方。
+
+Why Recursion?
+
+这是整道题最值得理解的部分。
+
+Binary Tree 本身就是一种 Recursive Structure
+
+再次观察这棵 Binary Tree。
+
+```
+              4
+            /   \
+           2     7
+          / \   / \
+         1   3 6   9
+```
+
+如果我将它的 left subtree 单独拿出来：
+
+```
+         2
+        / \
+       1   3
+```
+
+它是什么？
+
+它本身也是一棵 Binary Tree。
+
+同样地，将 right subtree 单独拿出来：
+
+```
+         7
+        / \
+       6   9
+```
+
+它本身也是一棵 Binary Tree。
+
+甚至只有一个 node：
+
+```
+         1
+```
+
+它仍然是一棵 Binary Tree。
+
+这就是 Binary Tree 非常特别的地方。
+
+一棵非空的 Binary Tree 可以被定义为：
+
+- 一个 root node。
+- 一个 left subtree，它本身也是一棵 Binary Tree，可以为空。
+- 一个 right subtree，它本身也是一棵 Binary Tree，可以为空。
+
+因此，当我们尝试解决一棵 Binary Tree 的问题时，我们经常可以将它拆解成两个规模更小、性质完全相同的问题。
+
+这正是 Recursion 非常适合处理 Binary Tree 的原因。
+
+将大问题拆解成小问题
+
+假设现在我请你完成一个任务。
+
+> 请帮我翻转以 `4` 为 root 的 Binary Tree。
+
+```
+            4
+          /   \
+         2     7
+        / \   / \
+       1   3 6   9
+```
+
+你可以将这个任务分成三个步骤。
+
+**Step 1 — 交换当前 node 的两个 child。**
+
+```
+            4
+          /   \
+         7     2
+        / \   / \
+       6   9 1   3
+```
+
+**Step 2 — 翻转目前的 left subtree。**
+
+```
+            4
+          /   \
+         7     2
+        / \   / \
+       9   6 1   3
+```
+
+**Step 3 — 翻转目前的 right subtree。**
+
+```
+            4
+          /   \
+         7     2
+        / \   / \
+       9   6 3   1
+```
+
+任务完成。
+
+现在，我们尝试将这三个步骤写成 pseudocode。
+
+```
+invertTree(root) {
+
+    swap(root.left, root.right);
+
+    invertTree(root.left);
+
+    invertTree(root.right);
+
+    return root;
+}
+```
+
+你有没有发现？
+
+我们原本想要实现一个叫作 `invertTree()` 的 method。
+
+但是在实现这个 method 的过程中，我们又需要做两次 `invertTree()`。
+
+唯一的区别是，每次处理的 Binary Tree 变得更小了。
+
+这就是 Recursion。
+
+When Should Recursion Stop?
+
+假设我们一直往下执行。
+
+```
+            4
+          /   \
+         7     2
+        / \   / \
+       9   6 3   1
+```
+
+当我们来到 `9` 的时候：
+
+```
+          9
+         / \
+      null null
+```
+
+我们仍然可以交换它的 left 和 right。
+
+```
+TreeNode temp = root.left;  // null
+root.left = root.right;     // null
+root.right = temp;          // null
+```
+
+交换两个 `null` 不会产生任何变化。
+
+但是接下来我们会执行：
+
+```
+invertTree(root.left);
+invertTree(root.right);
+```
+
+也就是：
+
+```
+invertTree(null);
+invertTree(null);
+```
+
+如果我们继续尝试访问：
+
+```
+root.left
+```
+
+由于 `root` 已经是 `null`，Java 就会抛出：
+
+```
+NullPointerException
+```
+
+所以我们需要告诉 method：
+
+> 如果你收到的是一棵空的 Binary Tree，那么已经没有任何东西需要翻转了，直接返回 `null` 即可。
+
+```
+if (root == null) {
+    return null;
+}
+```
+
+这就是 Recursion 中的 **Base Case**。
+
+任何正常结束的 Recursion，都需要考虑两个重要的问题。
+
+| Component      | Question         | 本题的答案                             |
+| -------------- | ---------------- | -------------------------------------- |
+| Base Case      | 什么时候停止？   | 当 `root == null`                      |
+| Recursive Case | 如何将问题变小？ | 分别处理 left subtree 和 right subtree |
+
+### 38.3 Solution
+
+Java — Recursive DFS
+
+现在，我们已经拥有了解决这道题所需要的所有知识。
+
+```
+class Solution {
+    public TreeNode invertTree(TreeNode root) {
+
+        // Base case
+        if (root == null) {
+            return null;
+        }
+
+        // Swap left and right children
+        TreeNode temp = root.left;
+        root.left = root.right;
+        root.right = temp;
+
+        // Invert both subtrees
+        invertTree(root.left);
+        invertTree(root.right);
+
+        // Return the root of the inverted tree
+        return root;
+    }
+}
+```
+
+这个 solution 使用的是 **Recursive DFS (Preorder Traversal)**。
+
+我们先处理当前 node，然后深入 left subtree，最后深入 right subtree。
+
+Dry Run — How Does the Code Actually Execute?
+
+理解 Recursion 最大的困难，通常是无法在脑海中想象 method 如何调用自己，以及什么时候返回。
+
+我们现在模拟 Java 实际执行这段代码的过程。
+
+Step 1 — `invertTree(4)`
+
+为了方便阅读，以下使用 `invertTree(4)` 表示传入 `TreeNode(4)` 的 reference。
+
+初始状态：
+
+```
+            4  ← root
+          /   \
+         2     7
+        / \   / \
+       1   3 6   9
+```
+
+执行：
+
+```
+TreeNode temp = root.left;
+root.left = root.right;
+root.right = temp;
+```
+
+得到：
+
+```
+            4
+          /   \
+         7     2
+        / \   / \
+       6   9 1   3
+```
+
+接下来执行：
+
+```
+invertTree(root.left);
+```
+
+也就是：
+
+```
+invertTree(7);
+```
+
+注意，`invertTree(4)` 目前还没有执行完毕。
+
+它会暂停在这里，等待 `invertTree(7)` 完成。
+
+Step 2 — `invertTree(7)`
+
+现在进入一个新的 method call。
+
+这里的 `root` 指向 `7`。
+
+```
+            4
+          /   \
+         7     2
+        / \   / \
+       6   9 1   3
+```
+
+当前 method 只需要关心：
+
+```
+         7  ← root
+        / \
+       6   9
+```
+
+执行 swap。
+
+```
+TreeNode temp = root.left;
+root.left = root.right;
+root.right = temp;
+```
+
+得到：
+
+```
+         7
+        / \
+       9   6
+```
+
+此时整棵 Binary Tree 已经变成：
+
+```
+            4
+          /   \
+         7     2
+        / \   / \
+       9   6 1   3
+```
+
+然后执行：
+
+```
+invertTree(root.left);
+```
+
+也就是：
+
+```
+invertTree(9);
+```
+
+Step 3 — `invertTree(9)`
+
+```
+          9  ← root
+         / \
+      null null
+```
+
+由于 `root` 指向 `9`，所以：
+
+```
+if (root == null)
+```
+
+结果是 `false`。
+
+这里要特别注意，leaf node 仍然是一个真实存在的 object。
+
+接下来交换两个 `null`，没有产生任何变化。
+
+然后执行：
+
+```
+invertTree(root.left);
+```
+
+也就是：
+
+```
+invertTree(null);
+```
+
+这一次满足 Base Case。
+
+```
+if (root == null) {
+    return null;
+}
+```
+
+立即返回。
+
+接下来执行：
+
+```
+invertTree(root.right);
+```
+
+同样是：
+
+```
+invertTree(null);
+```
+
+再次立即返回。
+
+最后：
+
+```
+return root;
+```
+
+`invertTree(9)` 执行完毕，回到 `invertTree(7)`。
+
+Step 4 — 回到 `invertTree(7)`
+
+Java 会从刚才暂停的位置继续执行。
+
+```
+invertTree(root.left);   // Completed: 9
+
+invertTree(root.right);  // Next: 6
+
+return root;
+```
+
+接下来处理 `6`。
+
+由于 `6` 也是 leaf node，它经历的过程和 `9` 完全相同。
+
+完成之后，`invertTree(7)` 也就结束了。
+
+```
+         7
+        / \
+       9   6
+```
+
+整个 left subtree 已经完成 inversion。
+
+Step 5 — 回到 `invertTree(4)`
+
+```
+invertTree(root.left);   // Completed: 7
+
+invertTree(root.right);  // Next: 2
+
+return root;
+```
+
+现在轮到 `2`。
+
+```
+         2
+        / \
+       1   3
+```
+
+交换它的 child。
+
+```
+         2
+        / \
+       3   1
+```
+
+然后分别处理 `3` 和 `1`。
+
+最终得到：
+
+```
+            4
+          /   \
+         7     2
+        / \   / \
+       9   6 3   1
+```
+
+最后，最初的 `invertTree(4)` 执行：
+
+```
+return root;
+```
+
+返回完成 inversion 的 Binary Tree 的 root reference。
+
+Understanding the Call Stack
+
+为了让你更容易理解整个过程，我们可以将刚才的 method calls 整理在一起。
+
+```
+invertTree(4)
+│
+├── Swap 2 and 7
+│
+├── invertTree(7)
+│   │
+│   ├── Swap 6 and 9
+│   │
+│   ├── invertTree(9)
+│   │   ├── invertTree(null) → return
+│   │   ├── invertTree(null) → return
+│   │   └── return 9
+│   │
+│   ├── invertTree(6)
+│   │   ├── invertTree(null) → return
+│   │   ├── invertTree(null) → return
+│   │   └── return 6
+│   │
+│   └── return 7
+│
+├── invertTree(2)
+│   │
+│   ├── Swap 1 and 3
+│   │
+│   ├── invertTree(3)
+│   │   ├── invertTree(null) → return
+│   │   ├── invertTree(null) → return
+│   │   └── return 3
+│   │
+│   ├── invertTree(1)
+│   │   ├── invertTree(null) → return
+│   │   ├── invertTree(null) → return
+│   │   └── return 1
+│   │
+│   └── return 2
+│
+└── return 4
+```
+
+实际访问非空 node 的顺序为：
+
+```
+4 → 7 → 9 → 6 → 2 → 3 → 1
+```
+
+当程序执行到第一次 `invertTree(null)` 时，JVM 的 Call Stack 可以理解为：
+
+```
+        Call Stack
+
+    ┌──────────────────┐
+    │ invertTree(null) │ ← Executing
+    ├──────────────────┤
+    │ invertTree(9)    │ ← Waiting
+    ├──────────────────┤
+    │ invertTree(7)    │ ← Waiting
+    ├──────────────────┤
+    │ invertTree(4)    │ ← Waiting
+    └──────────────────┘
+```
+
+每一次 method call 都有自己独立的 Stack Frame，以及自己的 local variables。
+
+| Stack Frame        | `root` 指向 |
+| ------------------ | ----------- |
+| `invertTree(4)`    | Node 4      |
+| `invertTree(7)`    | Node 7      |
+| `invertTree(9)`    | Node 9      |
+| `invertTree(null)` | `null`      |
+
+这也解释了为什么我们明明一直使用同一个 variable name `root`，却不会互相覆盖。
+
+每一个 method call 都有属于自己的 `root` parameter。
+
+一个你可能会有的疑问
+
+为什么没有接收 Recursive Call 的 return value？
+
+观察我们的代码。
+
+```
+invertTree(root.left);
+invertTree(root.right);
+
+return root;
+```
+
+既然 `invertTree()` 会返回 `TreeNode`，为什么我们没有这样写？
+
+```
+root.left = invertTree(root.left);
+root.right = invertTree(root.right);
+```
+
+这是一个非常好的 Java 基础知识问题。
+
+因为我们的 algorithm 使用的是 **In-place Modification**。
+
+举一个简单的例子。
+
+```
+public static void changeValue(TreeNode node) {
+    node.val = 100;
+}
+TreeNode root = new TreeNode(4);
+
+changeValue(root);
+
+System.out.println(root.val);
+```
+
+输出：
+
+```
+100
+```
+
+虽然 `changeValue()` 没有返回任何东西，但是它仍然成功修改了原本的 object。
+
+这是因为 Java 使用 **Pass-by-Value**。当我们传递一个 object reference 时，Java 会复制这个 reference 的值，两个 reference 仍然指向同一个 object。
+
+```
+root ──────────┐
+               ▼
+          TreeNode(4)
+               ▲
+node ──────────┘
+```
+
+所以当我们执行：
+
+```
+invertTree(root.left);
+```
+
+Recursive Call 内部会直接修改对应 TreeNode object 的 `left` 和 `right` fields。
+
+而且在这道题中，每一棵 subtree 完成 inversion 后，它的 root object 都保持不变。
+
+因此，我们不需要重新接收它返回的 reference。
+
+最外层的 `return root` 则满足题目要求，让调用者能够取得完成 inversion 的 Binary Tree。
+
+Another Recursive Solution — Bottom-Up Approach
+
+刚才我们使用的是 Top-Down Approach。
+
+先交换当前 node，然后才处理两个 subtree。
+
+其实，我们也可以反过来思考。
+
+> 假如我的 left subtree 和 right subtree 都已经完成 inversion，那么我还需要做什么？
+
+答案非常简单。
+
+只需要交换它们的位置。
+
+假设原本是：
+
+```
+            4
+          /   \
+         2     7
+        / \   / \
+       1   3 6   9
+```
+
+先让 Recursion 完成两个 subtree 的 inversion。
+
+```
+            4
+          /   \
+         2     7
+        / \   / \
+       3   1 9   6
+```
+
+然后交换两个 subtree。
+
+```
+            4
+          /   \
+         7     2
+        / \   / \
+       9   6 3   1
+```
+
+同样得到正确答案。
+
+```
+class Solution {
+    public TreeNode invertTree(TreeNode root) {
+
+        if (root == null) {
+            return null;
+        }
+
+        // Invert both subtrees first
+        TreeNode left = invertTree(root.left);
+        TreeNode right = invertTree(root.right);
+
+        // Swap the inverted subtrees
+        root.left = right;
+        root.right = left;
+
+        return root;
+    }
+}
+```
+
+这种方式称为 **Postorder Traversal**。
+
+|                  | Top-Down             | Bottom-Up            |
+| ---------------- | -------------------- | -------------------- |
+| Traversal        | Preorder             | Postorder            |
+| Step 1           | Swap children        | Invert left subtree  |
+| Step 2           | Invert left subtree  | Invert right subtree |
+| Step 3           | Invert right subtree | Swap children        |
+| Time Complexity  | O(n)                 | O(n)                 |
+| Space Complexity | O(h)                 | O(h)                 |
+
+我建议你先掌握第一种写法，再理解第二种写法。之后很多 Binary Tree 题目都会需要 Bottom-Up 的思维方式。
+
+Common Mistake
+
+有些人在理解第二种写法之后，会尝试将代码简化成这样：
+
+```
+class Solution {
+    public TreeNode invertTree(TreeNode root) {
+
+        if (root == null) {
+            return null;
+        }
+
+        root.left = invertTree(root.right);
+        root.right = invertTree(root.left);
+
+        return root;
+    }
+}
+```
+
+这段代码是错误的。
+
+为什么？
+
+假设原本：
+
+```
+        4
+       / \
+      2   7
+```
+
+执行第一行：
+
+```
+root.left = invertTree(root.right);
+```
+
+现在：
+
+```
+        4
+       / \
+      7   7
+```
+
+两个 reference 都指向同一个 `7`，原本指向 `2` 的 reference 已经被覆盖。
+
+接下来执行：
+
+```
+root.right = invertTree(root.left);
+```
+
+此时 `root.left` 已经是 `7` 了。
+
+所以我们实际上又对同一个 subtree 执行了一次 inversion，同时丢失了原本的 left subtree。
+
+这就是为什么我们需要使用 temporary variable 来保存原本的 reference。
+
+Time and Space Complexity
+
+Time Complexity — O(n)
+
+假设 Binary Tree 一共有 `n` 个 node。
+
+每一个 node 都需要被访问一次。
+
+而每次访问，我们所执行的主要操作是：
+
+```
+TreeNode temp = root.left;
+root.left = root.right;
+root.right = temp;
+```
+
+这三个 assignment 都是 O(1)。
+
+即使当前 node 下面连接着 100 万个 descendants，交换两个 reference 仍然只需要 O(1)，因为我们无需复制整个 subtree。
+
+所以：
+
+\[ T(n)=n\times O(1)=O(n) \]
+
+额外的 `null` calls 也只有 `n + 1` 次，不会改变整体 Time Complexity。
+
+Space Complexity — O(h)
+
+虽然我们没有创建新的 Binary Tree，但是 Recursion 需要使用 Call Stack。
+
+Call Stack 的最大深度取决于 Binary Tree 的 height，记为 `h`。
+
+Best Case — Balanced Binary Tree
+
+```
+            4
+          /   \
+         2     7
+        / \   / \
+       1   3 6   9
+```
+
+这里只有 3 层。
+
+当 Binary Tree 保持平衡时：
+
+\[ h=O(\log n) \]
+
+所以 Auxiliary Space Complexity 为：
+
+\[ O(\log n) \]
+
+Worst Case — Skewed Binary Tree
+
+```
+        1
+         \
+          2
+           \
+            3
+             \
+              4
+               \
+                5
+```
+
+假设有 100 个 node，那么就有 100 层。
+
+这种情况下，Recursion 可能需要同时保留 100 个非空 node 对应的 Stack Frames。
+
+\[ h=O(n) \]
+
+所以 Worst Case Space Complexity 为：
+
+\[ O(n) \]
+
+Summary
+
+| Complexity                 | Result   |
+| -------------------------- | -------- |
+| Time Complexity            | O(n)     |
+| Auxiliary Space Complexity | O(h)     |
+| Balanced Tree Space        | O(log n) |
+| Worst Case Space           | O(n)     |
+
+最重要的是，如何培养解决 Binary Tree 的思维方式？
+
+我希望你做完这道题之后，真正记住的是下面这套思考过程。
+
+以后当你遇到 Binary Tree 的 Recursion 题目时，尝试问自己三个问题。
+
+Question 1 — 如果我拿到一棵空的 Binary Tree，应该做什么？
+
+这会帮助你找到 Base Case。
+
+```
+if (root == null) {
+    return null;
+}
+```
+
+Question 2 — 如果我只需要负责当前这一个 node，我应该做什么？
+
+这道题中，当前 node 的责任就是交换自己的 left 和 right。
+
+```
+TreeNode temp = root.left;
+root.left = root.right;
+root.right = temp;
+```
+
+Question 3 — 剩下的工作能不能交给相同的 method？
+
+可以，因为两个 subtree 本身也是 Binary Tree。
+
+```
+invertTree(root.left);
+invertTree(root.right);
+```
+
+将这三个答案组合起来，你就自然地得到了完整的 solution。
+
+```
+class Solution {
+    public TreeNode invertTree(TreeNode root) {
+
+        if (root == null) {
+            return null;
+        }
+
+        TreeNode temp = root.left;
+        root.left = root.right;
+        root.right = temp;
+
+        invertTree(root.left);
+        invertTree(root.right);
+
+        return root;
+    }
+}
+```
+
+**学习 Recursion 有一个非常重要的思维转变。**
+
+在理解代码如何执行的时候，你可以逐层展开 Call Stack。
+
+但是在设计 algorithm 的时候，你应该尝试相信 Recursive Call 能够正确完成规模更小的任务，然后专注于当前 node 需要完成什么工作。
+
+你无需在脑海中同时管理整棵 Binary Tree。
+
+对于这道题来说，无论 Binary Tree 有 3 个 node、100 个 node，还是 100 万个 node，每一个 node 所需要承担的责任始终是一样的。
+
+**交换自己的两个 child，然后让它们各自完成剩下的工作。**
