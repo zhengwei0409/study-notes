@@ -5340,3 +5340,2016 @@ public class LoggingAspect {
 **IoC 让 Spring 管理 Object 的创建，DI 让 Spring 管理 Object 之间的依赖关系，而 AOP 进一步让 Spring 能够介入 Object 的 Method Execution。**
 
 这三个概念结合起来，就是 Spring Framework 许多高级功能的基础。
+
+## **6.3 The aspect execution chain**
+
+在 6.1 和 6.2，我们已经学习了 Spring AOP 的基本工作原理，以及如何使用 `@Aspect`、`@Around`、`@Before` 等 annotation 来实现 aspect。
+
+但是，之前的例子都有一个共同点，就是只有**一个 aspect intercept 一个 method**。
+
+在真实的 enterprise application 中，一个 method 往往需要同时被多个 aspect intercept。
+
+那么问题就来了：
+
+- 多个 aspect 同时 intercept 一个 method，谁先执行？
+- 执行顺序会影响程序的结果吗？
+- Spring 如何决定执行顺序？
+- 我们能不能自己控制执行顺序？
+- 当存在多个 aspect 时，`joinPoint.proceed()` 到底调用了谁？
+
+这就是 Section 6.3 要解决的问题。
+
+------
+
+### **6.3.1 为什么会需要多个 aspect？**
+
+假设你正在开发 PasarPixel 的 backend，里面有一个发布商品的 method。
+
+```
+@Service
+public class ProductService {
+
+    public void publishProduct(Product product) {
+        productRepository.save(product);
+    }
+}
+```
+
+随着系统越来越复杂，你可能需要增加以下功能。
+
+| Functionality          | Responsibility                   |
+| ---------------------- | -------------------------------- |
+| Logging                | 记录谁调用了这个 method          |
+| Security               | 检查用户是否有权限发布商品       |
+| Transaction Management | 确保 database operation 的完整性 |
+| Performance Monitoring | 计算 method 的执行时间           |
+| Business Logic         | 将商品保存到 database            |
+
+如果全部写在一起，代码可能变成这样：
+
+```
+public void publishProduct(Product product) {
+
+    // Logging
+    logger.info("Publishing product");
+
+    // Security
+    checkPermission();
+
+    // Performance Monitoring
+    long start = System.currentTimeMillis();
+
+    // Transaction Management
+    beginTransaction();
+
+    // Business Logic
+    productRepository.save(product);
+
+    // Transaction Management
+    commitTransaction();
+
+    // Performance Monitoring
+    long end = System.currentTimeMillis();
+
+    logger.info("Execution time: " + (end - start));
+}
+```
+
+这里为了方便理解，省略了 exception handling 和 rollback。
+
+你会发现，真正属于 `publishProduct()` 的 Business Logic 只有一行。
+
+```
+productRepository.save(product);
+```
+
+其他都是我们在 6.1 学习过的 **Cross-cutting Concerns**。
+
+因此，我们可以利用 Spring AOP 将这些不同的 responsibility 分离出来。
+
+```mermaid
+flowchart TD
+    A[LoggingAspect] --> E[ProductService]
+    B[SecurityAspect] --> E
+    C[TransactionAspect] --> E
+    D[PerformanceAspect] --> E
+
+    E --> F["publishProduct()"]
+```
+
+现在，每一个 aspect 都有自己的 responsibility。
+
+但是，这些 aspect 都需要 intercept 同一个 method。
+
+Spring 应该如何安排它们的执行顺序呢？
+
+------
+
+### **6.3.2 什么是 Aspect Execution Chain？**
+
+我们先回顾一下 6.1 学习过的 Spring AOP 工作原理。
+
+**只有一个 aspect 的情况**
+
+假设我们只有一个 `LoggingAspect`。
+
+```mermaid
+sequenceDiagram
+    participant M as Main
+    participant P as Proxy
+    participant L as LoggingAspect
+    participant C as CommentService
+
+    M->>P: publishComment()
+    P->>L: log()
+    L->>L: Before logic
+    L->>C: proceed()
+    C-->>L: SUCCESS
+    L->>L: After logic
+    L-->>P: SUCCESS
+    P-->>M: SUCCESS
+```
+
+对应的代码：
+
+```
+@Around("@annotation(ToLog)")
+public Object log(ProceedingJoinPoint joinPoint)
+        throws Throwable {
+
+    System.out.println("Before");
+
+    Object result = joinPoint.proceed();
+
+    System.out.println("After");
+
+    return result;
+}
+```
+
+在这个例子中，因为只有一个 aspect，所以当我们调用：
+
+```
+joinPoint.proceed();
+```
+
+接下来就会执行真正的 `publishComment()`。
+
+因此，你之前可能形成了这样的理解：
+
+> `proceed()` 就是调用原本被 intercept 的 method。
+
+这个理解在之前的例子中是成立的，但还不够完整。
+
+------
+
+**当存在多个 aspect 时**
+
+现在假设我们有两个 aspect。
+
+| Aspect           | Responsibility         |
+| ---------------- | ---------------------- |
+| `LoggingAspect`  | 记录 method 的执行情况 |
+| `SecurityAspect` | 检查调用者是否拥有权限 |
+
+它们同时 intercept `publishComment()`。
+
+假设 Spring 安排的执行顺序是：
+
+1. `LoggingAspect`
+2. `SecurityAspect`
+3. `CommentService`
+
+那么整个执行过程就会变成：
+
+```mermaid
+sequenceDiagram
+    participant M as Main
+    participant P as Proxy
+    participant L as LoggingAspect
+    participant S as SecurityAspect
+    participant C as CommentService
+
+    M->>P: publishComment()
+    P->>L: log()
+
+    L->>L: Logging Before
+    L->>S: proceed()
+
+    S->>S: Security Before
+    S->>C: proceed()
+
+    C->>C: Business Logic
+    C-->>S: SUCCESS
+
+    S->>S: Security After
+    S-->>L: SUCCESS
+
+    L->>L: Logging After
+    L-->>P: SUCCESS
+
+    P-->>M: SUCCESS
+```
+
+这种多个 aspect 按照一定顺序，逐个将 execution 传递下去的结构，就叫作 **Aspect Execution Chain**。
+
+之所以叫作 Chain，是因为每一个 aspect 都可以将 execution 传递给下一个环节。
+
+------
+
+### **6.3.3 重新理解 joinPoint.proceed()**
+
+**这是我认为整个 6.3 最重要的知识点。**
+
+当我们调用：
+
+```
+joinPoint.proceed();
+```
+
+它更准确的意思是：
+
+> 继续执行当前 Aspect Execution Chain 中的下一个环节。
+
+下一个环节可能是：
+
+- 下一个 aspect 的 advice。
+- 真正被 intercept 的 method。
+
+```mermaid
+flowchart TD
+    A["joinPoint.proceed()"]
+    B{"还有下一个匹配的 interceptor 吗？"}
+    C[执行下一个 interceptor]
+    D[执行 Target Method]
+
+    A --> B
+    B -->|Yes| C
+    B -->|No| D
+```
+
+假设存在三个 `@Around` aspect。
+
+```mermaid
+flowchart TD
+    A[LoggingAspect]
+    B[SecurityAspect]
+    C[PerformanceAspect]
+    D["publishComment()"]
+
+    A -->|"proceed()"| B
+    B -->|"proceed()"| C
+    C -->|"proceed()"| D
+```
+
+虽然三个 aspect 都调用了相同的 `proceed()`，但是它们接下来执行的对象却不同。
+
+| 调用 `proceed()` 的位置 | 接下来执行        |
+| ----------------------- | ----------------- |
+| LoggingAspect           | SecurityAspect    |
+| SecurityAspect          | PerformanceAspect |
+| PerformanceAspect       | publishComment()  |
+
+这也是为什么 Spring 使用 `proceed` 这个名字。
+
+英文的 proceed 有继续进行、继续往下执行的意思。
+
+它表达的是继续当前 execution 的语义。
+
+------
+
+### **6.3.4 为什么 Aspect Execution Order 很重要？**
+
+对应书中的 **Figure 6.14，Page 145**。
+
+作者在这里提出了一个非常实际的问题。
+
+假设我们的 application 有以下两个要求：
+
+- `SecurityAspect` 负责阻止没有权限的用户发表评论。
+- `LoggingAspect` 负责记录所有发表评论的尝试，包括没有权限的用户。
+
+现在有两种可能的排列方式。
+
+------
+
+**Case 1 — SecurityAspect 先执行**
+
+```mermaid
+flowchart TD
+    A[Main]
+    B[SecurityAspect]
+    C{Has Permission?}
+    D[LoggingAspect]
+    E["publishComment()"]
+    F[Access Denied]
+
+    A --> B
+    B --> C
+    C -->|Yes| D
+    C -->|No| F
+    D --> E
+```
+
+假设 `SecurityAspect` 的代码如下：
+
+```
+@Around("@annotation(ToLog)")
+public Object secure(ProceedingJoinPoint joinPoint)
+        throws Throwable {
+
+    if (!hasPermission()) {
+        throw new SecurityException("Access denied");
+    }
+
+    return joinPoint.proceed();
+}
+```
+
+**当用户有权限时**
+
+执行顺序如下：
+
+1. SecurityAspect
+2. LoggingAspect
+3. publishComment()
+
+一切正常。
+
+**当用户没有权限时**
+
+程序执行到：
+
+```
+throw new SecurityException("Access denied");
+```
+
+便会抛出 exception。
+
+由于没有执行：
+
+```
+joinPoint.proceed();
+```
+
+后面的 `LoggingAspect` 和 `publishComment()` 都不会执行。
+
+这就产生了一个问题。
+
+**有人尝试执行没有权限的操作，但是 LoggingAspect 完全不知道这件事情发生过。**
+
+如果我们需要记录所有未经授权的访问尝试，这个执行顺序就不符合需求。
+
+------
+
+**Case 2 — LoggingAspect 先执行**
+
+现在我们交换两个 aspect 的位置。
+
+```mermaid
+flowchart TD
+    A[Main]
+    B[LoggingAspect]
+    C[SecurityAspect]
+    D{Has Permission?}
+    E["publishComment()"]
+    F[Access Denied]
+
+    A --> B
+    B --> C
+    C --> D
+    D -->|Yes| E
+    D -->|No| F
+```
+
+这一次，即使用户没有权限，`LoggingAspect` 也已经开始执行了。
+
+执行过程：
+
+1. LoggingAspect 记录有人尝试发表评论。
+2. SecurityAspect 检查权限。
+3. SecurityAspect 发现用户没有权限。
+4. SecurityAspect 抛出 exception。
+5. publishComment() 不会执行。
+6. Exception 传回 LoggingAspect。
+
+这样我们就有机会记录这次失败的访问。
+
+**两种顺序的比较**
+
+| 情况                                       | Security 先执行 | Logging 先执行 |
+| ------------------------------------------ | --------------- | -------------- |
+| 有权限的调用被记录                         | ✅               | ✅              |
+| 没有权限的调用尝试被记录                   | ❌               | ✅              |
+| 有权限的用户可以发表评论                   | ✅               | ✅              |
+| 没有权限的用户可以发表评论                 | ❌               | ❌              |
+| Logging 可以捕获 Security 抛出的 exception | ❌               | ✅              |
+
+你会发现，我们甚至没有修改任何 Business Logic，仅仅改变 aspect 的顺序，就改变了 application 的行为。
+
+这就是为什么 Aspect Execution Order 非常重要。
+
+至于哪一种顺序更好，则取决于 application requirements。如果只希望记录通过权限检查的调用，Security 先执行也完全合理。
+
+------
+
+### **6.3.5 实现多个 aspect — sq-ch6-ex6**
+
+对应书中的 Page 146–148，Listing 6.12–6.15。
+
+作者接下来通过一个实际的 Spring project 演示 Aspect Execution Chain。
+
+这个 project 的结构可以理解为：
+
+```
+src/main/java
+├── annotations
+│   └── ToLog.java
+├── aspects
+│   ├── LoggingAspect.java
+│   └── SecurityAspect.java
+├── config
+│   └── ProjectConfig.java
+├── model
+│   └── Comment.java
+├── services
+│   └── CommentService.java
+└── main
+    └── Main.java
+```
+
+我们逐个来看。
+
+**定义 Custom Annotation**
+
+沿用 6.2 学习过的 `@ToLog`。
+
+```
+@Retention(RetentionPolicy.RUNTIME)
+@Target(ElementType.METHOD)
+public @interface ToLog {
+}
+```
+
+它的作用是标记哪些 method 需要被 intercept。
+
+| Annotation                            | Meaning                            |
+| ------------------------------------- | ---------------------------------- |
+| `@Retention(RetentionPolicy.RUNTIME)` | 允许在 runtime 读取这个 annotation |
+| `@Target(ElementType.METHOD)`         | 限制 annotation 只能用于 method    |
+
+需要记住，`@ToLog` 本身没有执行任何 Logging Logic。
+
+它只是一个标记，供 pointcut 匹配。
+
+------
+
+**CommentService**
+
+对应 Listing 6.14。
+
+```
+@Service
+public class CommentService {
+
+    private Logger logger =
+        Logger.getLogger(CommentService.class.getName());
+
+    @ToLog
+    public String publishComment(Comment comment) {
+
+        logger.info("Publishing comment:" + comment.getText());
+
+        return "SUCCESS";
+    }
+}
+```
+
+这个 method 的工作非常简单：
+
+1. 打印 comment 内容。
+2. 返回 `"SUCCESS"`。
+
+注意 `@ToLog`。
+
+```
+@ToLog
+public String publishComment(Comment comment)
+```
+
+等一下两个 aspect 都会通过这个 annotation 找到同一个 method。
+
+------
+
+**LoggingAspect**
+
+对应 Listing 6.12。
+
+```
+@Aspect
+public class LoggingAspect {
+
+    private Logger logger =
+        Logger.getLogger(LoggingAspect.class.getName());
+
+    @Around("@annotation(ToLog)")
+    public Object log(ProceedingJoinPoint joinPoint)
+            throws Throwable {
+
+        logger.info(
+            "Logging Aspect: Calling the intercepted method"
+        );
+
+        Object returnedValue = joinPoint.proceed();
+
+        logger.info(
+            "Logging Aspect: Method executed and returned "
+            + returnedValue
+        );
+
+        return returnedValue;
+    }
+}
+```
+
+我们可以将它分成三个部分。
+
+**Part 1 — Before Logic**
+
+```
+logger.info(
+    "Logging Aspect: Calling the intercepted method"
+);
+```
+
+记录即将开始的调用。
+
+**Part 2 — Proceed**
+
+```
+Object returnedValue = joinPoint.proceed();
+```
+
+将 execution 传递给下一个环节，并等待它返回结果。
+
+**Part 3 — After Logic**
+
+```
+logger.info(
+    "Logging Aspect: Method executed and returned "
+    + returnedValue
+);
+
+return returnedValue;
+```
+
+记录返回结果，并将结果继续返回给上一层。
+
+这里的 After Logic 在正常返回时才会执行。
+
+------
+
+**SecurityAspect**
+
+对应 Listing 6.13。
+
+```
+@Aspect
+public class SecurityAspect {
+
+    private Logger logger =
+        Logger.getLogger(SecurityAspect.class.getName());
+
+    @Around("@annotation(ToLog)")
+    public Object secure(ProceedingJoinPoint joinPoint)
+            throws Throwable {
+
+        logger.info(
+            "Security Aspect: Calling the intercepted method"
+        );
+
+        Object returnedValue = joinPoint.proceed();
+
+        logger.info(
+            "Security Aspect: Method executed and returned "
+            + returnedValue
+        );
+
+        return returnedValue;
+    }
+}
+```
+
+你可能会觉得奇怪。
+
+为什么 `SecurityAspect` 和 `LoggingAspect` 的代码几乎完全相同？真正的 Security Logic 在哪里？
+
+因为作者在这里故意省略了真正的权限检查。
+
+这一节主要是为了让你观察 Aspect Execution Chain 的执行顺序，所以作者只使用 `logger.info()` 来表示程序执行到了哪里。
+
+**重点观察两个 aspect 的 Pointcut**
+
+LoggingAspect：
+
+```
+@Around("@annotation(ToLog)")
+```
+
+SecurityAspect：
+
+```
+@Around("@annotation(ToLog)")
+```
+
+它们使用了完全相同的 pointcut expression。
+
+而我们的 method 刚好拥有：
+
+```
+@ToLog
+public String publishComment(Comment comment)
+```
+
+因此两个 aspect 都会匹配这个 method。
+
+```mermaid
+flowchart TD
+    A[LoggingAspect]
+    B[SecurityAspect]
+
+    C["@annotation(ToLog)"]
+    D["@annotation(ToLog)"]
+
+    E["@ToLog"]
+    F["publishComment()"]
+
+    A --> C
+    B --> D
+
+    C -->|Matches| E
+    D -->|Matches| E
+
+    E --> F
+```
+
+这里也说明了一点：
+
+**一个 method 可以匹配多个 pointcut，一个 annotation 也可以被多个 aspect 使用。**
+
+当然，在实际开发中，你也可以分别使用 `@ToLog` 和 `@Secured` 等不同的 annotation。只要两个 pointcut 都匹配同一个 method，就可能形成同一条 execution chain。
+
+------
+
+**ProjectConfig**
+
+对应 Listing 6.15。
+
+```
+@Configuration
+@ComponentScan(basePackages = "services")
+@EnableAspectJAutoProxy
+public class ProjectConfig {
+
+    @Bean
+    public LoggingAspect loggingAspect() {
+        return new LoggingAspect();
+    }
+
+    @Bean
+    public SecurityAspect securityAspect() {
+        return new SecurityAspect();
+    }
+}
+```
+
+这里都是之前几个 Chapter 学习过的知识。
+
+| Annotation                | Responsibility                              |
+| ------------------------- | ------------------------------------------- |
+| `@Configuration`          | 声明这是一个 configuration class            |
+| `@ComponentScan`          | 寻找 services package 下的 Spring component |
+| `@EnableAspectJAutoProxy` | 启用 Spring AOP 的自动 proxy 机制           |
+| `@Bean`                   | 将两个 aspect 注册到 Spring context         |
+
+需要特别注意：
+
+```
+@Aspect
+```
+
+本身并不会自动将这个 class 注册为 Spring bean。
+
+所以作者使用 `@Bean` 注册这两个 aspect。
+
+当然，你也可以使用之前学习过的 stereotype annotation：
+
+```
+@Aspect
+@Component
+public class LoggingAspect {
+}
+```
+
+前提是 `@ComponentScan` 包含对应的 package。
+
+------
+
+**Main**
+
+为了串联整个例子，我们可以使用以下 Main。
+
+```
+public class Main {
+
+    public static void main(String[] args) {
+
+        var context =
+            new AnnotationConfigApplicationContext(
+                ProjectConfig.class
+            );
+
+        CommentService service =
+            context.getBean(CommentService.class);
+
+        Comment comment = new Comment();
+
+        comment.setText("Demo comment");
+
+        service.publishComment(comment);
+
+        context.close();
+    }
+}
+```
+
+还记得 6.1 的知识吗？
+
+```
+CommentService service =
+    context.getBean(CommentService.class);
+```
+
+这里获得的是经过 Spring AOP 处理的 proxy。
+
+所以当你调用：
+
+```
+service.publishComment(comment);
+```
+
+execution 会先进入 proxy，然后由 proxy 启动对应的 interceptor chain。
+
+------
+
+### **6.3.6 分析实际执行过程**
+
+对应书中的 **Figure 6.15，Page 148**。
+
+作者第一次运行程序时，获得了以下输出。为了方便阅读，我省略了 timestamp 等信息。
+
+```
+Logging Aspect: Calling the intercepted method
+Security Aspect: Calling the intercepted method
+Publishing comment:Demo comment
+Security Aspect: Method executed and returned SUCCESS
+Logging Aspect: Method executed and returned SUCCESS
+```
+
+仔细观察，你会发现执行顺序具有对称性。
+
+```
+Logging Before
+    Security Before
+        Business Logic
+    Security After
+Logging After
+```
+
+为什么会这样？
+
+为什么先执行 Logging Before，却是最后才执行 Logging After？
+
+要理解这个问题，我们需要回到 Java SE 学习过的 Method Call Stack。
+
+------
+
+**Step 1 — Main 调用 publishComment()**
+
+```
+service.publishComment(comment);
+```
+
+Proxy 收到调用，并找到与这个 method 匹配的 advice。
+
+假设这一次 Spring 安排 LoggingAspect 先执行。
+
+------
+
+**Step 2 — 进入 LoggingAspect**
+
+```
+public Object log(ProceedingJoinPoint joinPoint)
+        throws Throwable {
+
+    logger.info("Logging Before");  // 执行
+
+    Object result = joinPoint.proceed(); // 等待
+
+    logger.info("Logging After");
+
+    return result;
+}
+```
+
+Console：
+
+```
+Logging Before
+```
+
+接下来执行：
+
+```
+Object result = joinPoint.proceed();
+```
+
+由于还有下一个 aspect，所以 execution 进入 `SecurityAspect`。
+
+此时 `log()` 还没有执行完毕，它正在等待 `proceed()` 返回结果。
+
+------
+
+**Step 3 — 进入 SecurityAspect**
+
+```
+public Object secure(ProceedingJoinPoint joinPoint)
+        throws Throwable {
+
+    logger.info("Security Before"); // 执行
+
+    Object result = joinPoint.proceed(); // 等待
+
+    logger.info("Security After");
+
+    return result;
+}
+```
+
+Console：
+
+```
+Logging Before
+Security Before
+```
+
+接下来又遇到了：
+
+```
+joinPoint.proceed();
+```
+
+这一次，已经没有其他匹配的 aspect 了。
+
+因此 Spring 开始调用真正的 `publishComment()`。
+
+------
+
+**Step 4 — 执行真正的 Business Logic**
+
+```
+public String publishComment(Comment comment) {
+
+    logger.info("Publishing comment:" + comment.getText());
+
+    return "SUCCESS";
+}
+```
+
+Console：
+
+```
+Logging Before
+Security Before
+Publishing comment:Demo comment
+```
+
+接着执行：
+
+```
+return "SUCCESS";
+```
+
+这里有一个非常重要的问题。
+
+`"SUCCESS"` 会直接返回给 Main 吗？
+
+不会。
+
+因为刚刚调用它的是 `SecurityAspect` 所在的下一层 execution，所以结果会先返回到 `SecurityAspect`。
+
+------
+
+**Step 5 — 返回 SecurityAspect**
+
+之前暂停的位置：
+
+```
+Object result = joinPoint.proceed();
+```
+
+现在相当于：
+
+```
+Object result = "SUCCESS";
+```
+
+继续执行剩下的代码。
+
+```
+logger.info("Security After");
+
+return result;
+```
+
+Console：
+
+```
+Logging Before
+Security Before
+Publishing comment:Demo comment
+Security After
+```
+
+然后 SecurityAspect 将 `"SUCCESS"` 返回给 LoggingAspect。
+
+------
+
+**Step 6 — 返回 LoggingAspect**
+
+同样地：
+
+```
+Object result = joinPoint.proceed();
+```
+
+现在获得：
+
+```
+Object result = "SUCCESS";
+```
+
+继续执行：
+
+```
+logger.info("Logging After");
+
+return result;
+```
+
+最终 Console：
+
+```
+Logging Before
+Security Before
+Publishing comment:Demo comment
+Security After
+Logging After
+```
+
+最后结果通过 Proxy 返回给 Main。
+
+------
+
+### **6.3.7 从 Java Method Call Stack 理解执行顺序**
+
+其实你完全可以暂时忘记 Spring AOP，使用最普通的 Java method call 来理解这个机制。
+
+假设我们手动编写以下代码来模拟刚才的执行过程。
+
+```
+public static void main(String[] args) {
+    logging();
+}
+public static String logging() {
+
+    System.out.println("Logging Before");
+
+    String result = security();
+
+    System.out.println("Logging After");
+
+    return result;
+}
+public static String security() {
+
+    System.out.println("Security Before");
+
+    String result = publishComment();
+
+    System.out.println("Security After");
+
+    return result;
+}
+public static String publishComment() {
+
+    System.out.println("Publishing comment");
+
+    return "SUCCESS";
+}
+```
+
+你应该很容易预测它的输出：
+
+```
+Logging Before
+Security Before
+Publishing comment
+Security After
+Logging After
+```
+
+执行过程完全一样。
+
+```mermaid
+flowchart TD
+    A["main()"]
+    B[Logging Before]
+    C[Security Before]
+    D["publishComment()"]
+    E[Security After]
+    F[Logging After]
+    G["Return to main()"]
+
+    A --> B
+    B --> C
+    C --> D
+    D --> E
+    E --> F
+    F --> G
+```
+
+这就是 Java Method Call Stack 的 **LIFO（Last In, First Out）** 特性。
+
+最后进入的 method 会最先完成并返回。
+
+Spring AOP 帮我们自动建立了这种调用关系，所以 `LoggingAspect` 不需要知道 `SecurityAspect` 的存在。
+
+它只需要调用：
+
+```
+joinPoint.proceed();
+```
+
+Spring 会负责找到接下来应该执行的环节。
+
+这种设计也实现了 aspect 之间的 Loose Coupling。
+
+------
+
+### **6.3.8 Spring 如何决定 Aspect Execution Order？**
+
+现在我们回到作者最初提出的问题。
+
+为什么刚才是 LoggingAspect 先执行，而不是 SecurityAspect？
+
+是否因为在 `ProjectConfig` 中，LoggingAspect 的 `@Bean` 写在前面？
+
+```
+@Bean
+public LoggingAspect loggingAspect() {
+    return new LoggingAspect();
+}
+
+@Bean
+public SecurityAspect securityAspect() {
+    return new SecurityAspect();
+}
+```
+
+答案是：
+
+**在没有明确指定 order 的情况下，Spring 不保证这两个 aspect 之间的执行顺序。**
+
+不要依赖以下因素来决定执行顺序：
+
+- Class name 的 alphabetical order。
+- `@Bean` method 的声明顺序。
+- Java file 的创建顺序。
+- Component scanning 顺序。
+- 上一次运行观察到的结果。
+
+即使你连续运行 100 次，LoggingAspect 都先执行，也不代表 Spring 保证它永远先执行。
+
+没有保证也不意味着每次都会随机排列。
+
+如果你的 Business Requirements 依赖某个特定的执行顺序，你就应该明确指定它。
+
+这时候就需要使用 `@Order`。
+
+------
+
+### **6.3.9 使用 @Order 控制执行顺序 — sq-ch6-ex7**
+
+对应书中的 Page 148–149。
+
+Spring 提供了一个 annotation：
+
+```
+import org.springframework.core.annotation.Order;
+```
+
+使用方式：
+
+```
+@Order(int value)
+```
+
+这里的数字代表相对 priority。
+
+**数字越小，priority 越高，进入 execution chain 的时间越早。**
+
+| Annotation    | 进入顺序 |
+| ------------- | -------- |
+| `@Order(-1)`  | 第一个   |
+| `@Order(0)`   | 第二个   |
+| `@Order(1)`   | 第三个   |
+| `@Order(2)`   | 第四个   |
+| `@Order(100)` | 第五个   |
+
+数字不需要从 1 开始，也不需要连续。
+
+例如：
+
+```
+@Order(10)
+@Order(20)
+@Order(30)
+```
+
+同样可以正常工作。
+
+------
+
+**修改 SecurityAspect**
+
+作者希望这次 SecurityAspect 先执行。
+
+```
+@Aspect
+@Order(1)
+public class SecurityAspect {
+
+    @Around("@annotation(ToLog)")
+    public Object secure(ProceedingJoinPoint joinPoint)
+            throws Throwable {
+
+        System.out.println("Security Before");
+
+        Object result = joinPoint.proceed();
+
+        System.out.println("Security After");
+
+        return result;
+    }
+}
+```
+
+**修改 LoggingAspect**
+
+```
+@Aspect
+@Order(2)
+public class LoggingAspect {
+
+    @Around("@annotation(ToLog)")
+    public Object log(ProceedingJoinPoint joinPoint)
+            throws Throwable {
+
+        System.out.println("Logging Before");
+
+        Object result = joinPoint.proceed();
+
+        System.out.println("Logging After");
+
+        return result;
+    }
+}
+```
+
+现在 Spring 可以明确知道：
+
+| Aspect         | Order | Priority |
+| -------------- | ----- | -------- |
+| SecurityAspect | 1     | Higher   |
+| LoggingAspect  | 2     | Lower    |
+
+因此 SecurityAspect 先执行。
+
+------
+
+**修改后的 Execution Chain**
+
+对应书中的 **Figure 6.16，Page 149**。
+
+```mermaid
+sequenceDiagram
+    participant M as Main
+    participant P as Proxy
+    participant S as SecurityAspect
+    participant L as LoggingAspect
+    participant C as CommentService
+
+    M->>P: publishComment()
+    P->>S: secure()
+
+    S->>S: Security Before
+    S->>L: proceed()
+
+    L->>L: Logging Before
+    L->>C: proceed()
+
+    C->>C: Publish comment
+    C-->>L: SUCCESS
+
+    L->>L: Logging After
+    L-->>S: SUCCESS
+
+    S->>S: Security After
+    S-->>P: SUCCESS
+    P-->>M: SUCCESS
+```
+
+输出结果：
+
+```
+Security Before
+Logging Before
+Publishing comment
+Logging After
+Security After
+```
+
+比较修改前和修改后的执行顺序：
+
+| Step | 修改前（作者观察到的顺序） | 修改后（使用 @Order） |
+| ---- | -------------------------- | --------------------- |
+| 1    | Logging Before             | Security Before       |
+| 2    | Security Before            | Logging Before        |
+| 3    | Business Logic             | Business Logic        |
+| 4    | Security After             | Logging After         |
+| 5    | Logging After              | Security After        |
+
+注意，作者在这里将 SecurityAspect 放在前面，是为了演示如何反转执行顺序。如果希望记录所有被拒绝的调用，应该让 LoggingAspect 拥有更高的 priority。
+
+------
+
+### **6.3.10 深入理解 @Order 的真正含义**
+
+很多初学者可能会误以为：
+
+```
+@Order(1)
+```
+
+代表整个 aspect 执行完毕后，才开始执行：
+
+```
+@Order(2)
+```
+
+如果是这样，输出就应该是：
+
+```
+Security Before
+Security After
+Logging Before
+Logging After
+Business Logic
+```
+
+但实际上并不会这样。
+
+对于这里的 `@Around` advice，你可以将它想象成一层一层包裹着 Business Logic。
+
+```mermaid
+flowchart TD
+    subgraph A["SecurityAspect — Order 1"]
+        A1[Security Before]
+
+        subgraph B["LoggingAspect — Order 2"]
+            B1[Logging Before]
+
+            subgraph C["PerformanceAspect — Order 3"]
+                C1[Performance Before]
+                D[Business Logic]
+                C2[Performance After]
+
+                C1 --> D
+                D --> C2
+            end
+
+            B2[Logging After]
+
+            B1 --> C1
+            C2 --> B2
+        end
+
+        A2[Security After]
+
+        A1 --> B1
+        B2 --> A2
+    end
+```
+
+假设有三个 aspect：
+
+```
+@Order(1)
+SecurityAspect
+@Order(2)
+LoggingAspect
+@Order(3)
+PerformanceAspect
+```
+
+那么实际执行顺序就是：
+
+```
+Security Before                Order 1
+    Logging Before             Order 2
+        Performance Before     Order 3
+
+            Business Logic
+
+        Performance After      Order 3
+    Logging After              Order 2
+Security After                 Order 1
+```
+
+因此可以记住以下规则：
+
+| Direction | Execution Order |
+| --------- | --------------- |
+| 进入时    | 1 → 2 → 3       |
+| 返回时    | 3 → 2 → 1       |
+
+**Priority 越高，越早进入，越晚退出。**
+
+也就是：
+
+> First In, Last Out.
+
+------
+
+### **6.3.11 Spring 内部是如何实现这条 Chain 的？**
+
+这部分是书本之外的补充，帮助你从 implementation 的角度理解 Spring AOP。
+
+你可能会好奇，为什么每一个 aspect 都只是调用：
+
+```
+joinPoint.proceed();
+```
+
+Spring 却知道应该调用谁？
+
+**Spring 建立 Interceptor Chain**
+
+当 Spring 创建 AOP proxy，并为某个 method 解析出匹配的 advice 时，可以将它的结果想象成一个有顺序的 List。
+
+```
+List<MethodInterceptor> interceptors = List.of(
+    securityInterceptor,
+    loggingInterceptor,
+    performanceInterceptor
+);
+```
+
+这里的 `MethodInterceptor` 是 Spring AOP 所使用的底层接口之一。
+
+Spring 会将相关的 advice 组织成可以被依次调用的 interceptor。
+
+所以从底层来看：
+
+| 我们编写的内容    | Spring 内部执行机制             |
+| ----------------- | ------------------------------- |
+| `@Aspect`         | 定义 aspect                     |
+| `@Around`         | 定义 advice                     |
+| Pointcut          | 判断哪些 method 需要应用 advice |
+| `@Order`          | 决定相对 priority               |
+| Interceptor Chain | 组织匹配的 interceptor          |
+| `proceed()`       | 继续执行 chain                  |
+
+通常一个 proxy 就可以管理多个 interceptor，并不需要每增加一个 aspect 就创建一层独立的 proxy。
+
+**proceed() 的简化实现**
+
+Spring 内部有一个重要的 class，叫作：
+
+```
+ReflectiveMethodInvocation
+```
+
+我们可以用以下简化版代码理解它的工作方式。
+
+```
+class MethodInvocation {
+
+    private List<MethodInterceptor> interceptors;
+
+    private int currentIndex = -1;
+
+    public Object proceed() throws Throwable {
+
+        if (currentIndex == interceptors.size() - 1) {
+            return invokeTargetMethod();
+        }
+
+        currentIndex++;
+
+        MethodInterceptor next =
+            interceptors.get(currentIndex);
+
+        return next.invoke(this);
+    }
+}
+```
+
+这是教学用的简化实现，省略了 Spring 实际处理 dynamic method matching、invocation cloning 等细节。
+
+假设 List 中存在以下内容：
+
+| Index | Interceptor |
+| ----- | ----------- |
+| 0     | Security    |
+| 1     | Logging     |
+| 2     | Performance |
+
+初始状态：
+
+```
+currentIndex = -1;
+```
+
+第一次进入 chain：
+
+```
+currentIndex = 0;
+```
+
+执行 Security。
+
+Security 调用 `proceed()`，继续到：
+
+```
+currentIndex = 1;
+```
+
+执行 Logging。
+
+Logging 调用 `proceed()`，继续到：
+
+```
+currentIndex = 2;
+```
+
+执行 Performance。
+
+Performance 再调用 `proceed()`，发现已经没有下一个 interceptor，于是：
+
+```
+return invokeTargetMethod();
+```
+
+最终执行真正的 Business Logic。
+
+这也是为什么你不需要显式编写：
+
+```
+securityAspect.secure();
+loggingAspect.log();
+performanceAspect.measure();
+```
+
+Spring 已经负责组织这些调用关系。
+
+这种设计与 Software Design Pattern 中的 **Chain of Responsibility Pattern** 非常相似。
+
+每个环节可以决定是否继续传递 execution。
+
+------
+
+### **6.3.12 如果某一个 aspect 没有调用 proceed() 会怎样？**
+
+这也是理解 Aspect Execution Chain 非常重要的一部分。
+
+假设有以下顺序：
+
+```
+LoggingAspect       @Order(1)
+SecurityAspect      @Order(2)
+PerformanceAspect   @Order(3)
+```
+
+现在 SecurityAspect 的实现如下：
+
+```
+@Around("@annotation(ToLog)")
+public Object secure(ProceedingJoinPoint joinPoint)
+        throws Throwable {
+
+    System.out.println("Checking permission");
+
+    if (!hasPermission()) {
+        return "ACCESS DENIED";
+    }
+
+    return joinPoint.proceed();
+}
+```
+
+当用户没有权限时：
+
+```mermaid
+sequenceDiagram
+    participant M as Main
+    participant X as Proxy
+    participant L as LoggingAspect
+    participant S as SecurityAspect
+    participant P as PerformanceAspect
+    participant C as CommentService
+
+    M->>X: publishComment()
+    X->>L: log()
+    L->>L: Logging Before
+    L->>S: proceed()
+    S->>S: Check Permission
+
+    alt Permission Granted
+        S->>P: proceed()
+        P->>C: proceed()
+        C-->>P: SUCCESS
+        P-->>S: SUCCESS
+        S-->>L: SUCCESS
+    else Permission Denied
+        S-->>L: ACCESS DENIED
+    end
+
+    L->>L: Logging After
+    L-->>X: Return result
+    X-->>M: Return result
+```
+
+执行结果：
+
+```
+Logging Before
+Checking permission
+Logging After
+```
+
+以下内容全部不会执行：
+
+- PerformanceAspect
+- publishComment()
+
+但是 LoggingAspect 的 After Logic 仍然会执行，因为 SecurityAspect 正常返回了一个 String。
+
+```
+return "ACCESS DENIED";
+```
+
+这个行为通常称为 **Short-circuiting**。
+
+也就是在 chain 中途提前结束后续 execution。
+
+这里能返回 String，是因为原本的 `publishComment()` 返回类型就是 String。在实际开发中，返回值必须与原本 method 的 return type 兼容。
+
+------
+
+### **6.3.13 如果某一个 aspect 抛出 Exception 呢？**
+
+这也是书中例子值得进一步思考的地方。
+
+假设 SecurityAspect 使用：
+
+```
+if (!hasPermission()) {
+    throw new SecurityException("Access denied");
+}
+```
+
+而 LoggingAspect 仍然是：
+
+```
+@Around("@annotation(ToLog)")
+public Object log(ProceedingJoinPoint joinPoint)
+        throws Throwable {
+
+    System.out.println("Logging Before");
+
+    Object result = joinPoint.proceed();
+
+    System.out.println("Logging After");
+
+    return result;
+}
+```
+
+当 SecurityAspect 抛出 exception 时，输出只有：
+
+```
+Logging Before
+```
+
+为什么没有 Logging After？
+
+因为：
+
+```
+Object result = joinPoint.proceed();
+```
+
+在等待结果时收到了 exception，当前 method 的正常执行流程被中断了。
+
+就像普通 Java method call 一样。
+
+如果我们希望无论成功还是失败都能记录日志，就需要使用之前在 Java SE 学习过的 `try-catch-finally`。
+
+```
+@Around("@annotation(ToLog)")
+public Object log(ProceedingJoinPoint joinPoint)
+        throws Throwable {
+
+    System.out.println("Method started");
+
+    try {
+
+        Object result = joinPoint.proceed();
+
+        System.out.println("Method succeeded");
+
+        return result;
+
+    } catch (Throwable e) {
+
+        System.out.println("Method failed: " + e.getMessage());
+
+        throw e;
+
+    } finally {
+
+        System.out.println("Method finished");
+    }
+}
+```
+
+现在，成功时：
+
+```
+Method started
+Method succeeded
+Method finished
+```
+
+失败时：
+
+```
+Method started
+Method failed: Access denied
+Method finished
+```
+
+这也可以帮助你联系 6.2 学习过的不同 advice。
+
+| Annotation        | 执行时机                                                     |
+| ----------------- | ------------------------------------------------------------ |
+| `@Before`         | 进入匹配的执行环节时                                         |
+| `@AfterReturning` | 正常返回时                                                   |
+| `@AfterThrowing`  | 抛出匹配的 exception 时                                      |
+| `@After`          | 正常返回或抛出 exception 时，类似 finally                    |
+| `@Around`         | 可以自行控制前后逻辑、exception handling 和是否继续 execution |
+
+只有已经进入的相关环节，才有机会观察到内部的返回结果或 exception。
+
+------
+
+### **6.3.14 实际开发中，为什么 Order 如此重要？**
+
+除了书中的 Logging 和 Security，我们再看一个实际 Java backend 非常常见的例子。
+
+**Performance Monitoring 和 Transaction Management**
+
+假设我们想计算一个 database operation 的执行时间。
+
+**Case A — PerformanceAspect 在外层**
+
+```
+Start Timer
+    Begin Transaction
+        Execute SQL
+    Commit Transaction
+Stop Timer
+```
+
+假设：
+
+| Operation          | Time   |
+| ------------------ | ------ |
+| Begin Transaction  | 10 ms  |
+| Execute SQL        | 100 ms |
+| Commit Transaction | 20 ms  |
+
+最终测量时间：
+
+```
+130 ms
+```
+
+**Case B — TransactionAspect 在外层**
+
+```
+Begin Transaction
+    Start Timer
+        Execute SQL
+    Stop Timer
+Commit Transaction
+```
+
+最终测量时间：
+
+```
+100 ms
+```
+
+同样的代码、同样的 database operation，仅仅改变 aspect order，测量出来的结果就不一样了。
+
+| Order                     | 测量范围                             |
+| ------------------------- | ------------------------------------ |
+| Performance → Transaction | 包含 Transaction 的开销              |
+| Transaction → Performance | 只包含内部 Business Logic 的执行时间 |
+
+这也是你将来学习 Spring 的 `@Transactional`、Caching、Retry 和 Spring Security 时需要注意的问题。
+
+------
+
+### **6.3.15 常见疑问**
+
+**Q1：如果两个 aspect 的 @Order 相同呢？**
+
+```
+@Order(1)
+public class LoggingAspect {
+}
+@Order(1)
+public class SecurityAspect {
+}
+```
+
+Spring 不保证这两个 aspect 之间的相对执行顺序。
+
+如果顺序很重要，就应该给它们不同的数值。
+
+------
+
+**Q2：如果没有指定 @Order 呢？**
+
+在一般的 aspect ordering 中，没有指定 order、也没有通过其他机制提供 priority 的 aspect，默认具有：
+
+```
+Ordered.LOWEST_PRECEDENCE
+```
+
+其数值为：
+
+```
+Integer.MAX_VALUE
+```
+
+所以，如果一个 aspect 使用 `@Order(1)`，另一个没有指定 order，通常前者会先进入。
+
+如果两个都没有指定，就不要依赖它们之间的相对顺序。
+
+------
+
+**Q3：@Order 会影响 Spring Bean 的创建顺序吗？**
+
+不会因为这里的 `@Order` 就决定 bean 的初始化顺序。
+
+这两个概念需要区分。
+
+| Concept              | Responsibility                                 |
+| -------------------- | ---------------------------------------------- |
+| `@Order`             | 在这里控制 aspect 的 execution priority        |
+| `@DependsOn`         | 声明 bean 初始化时对其他 bean 的依赖           |
+| Dependency Injection | 建立 bean 之间所需要的 dependency relationship |
+
+`@Order(1)` 并不代表这个 bean 一定是 Spring context 中第一个创建的 bean。
+
+------
+
+**Q4：只有 @Around 才会形成 Execution Chain 吗？**
+
+不是。
+
+`@Before`、`@After`、`@AfterReturning`、`@AfterThrowing` 等 advice 同样可以参与 Spring AOP 的 interceptor chain。
+
+区别在于 `@Around` 将是否继续执行的控制权交给了 developer。
+
+你可以主动调用：
+
+```
+joinPoint.proceed();
+```
+
+也可以选择不调用。
+
+其他 advice 的继续执行机制主要由 Spring 内部管理。
+
+------
+
+**Q5：如果调用两次 proceed() 呢？**
+
+```
+@Around("@annotation(ToLog)")
+public Object log(ProceedingJoinPoint joinPoint)
+        throws Throwable {
+
+    joinPoint.proceed();
+
+    return joinPoint.proceed();
+}
+```
+
+在 Spring AOP 的 `@Around` advice 中，这可能导致后续的 execution chain 和 Target Method 被执行两次。
+
+例如：
+
+```
+publishComment();
+```
+
+可能发布两次 comment。
+
+```
+createOrder();
+```
+
+可能创建两个订单。
+
+这也是为什么使用 `@Around` 时需要特别小心。
+
+在某些场景下，多次调用 `proceed()` 是有意为之的，例如 Retry Logic，但必须考虑重复执行产生的影响。
+
+------
+
+### **6.3.16 Chapter 6 整体知识关系**
+
+到这里，你已经完成了 Chapter 6 的三个主要 Section。
+
+```mermaid
+flowchart TD
+    A[Chapter 6 Spring AOP]
+
+    A --> B[6.1 How aspects work]
+    A --> C[6.2 Implementing aspects]
+    A --> D[6.3 Aspect execution chain]
+
+    B --> B1[Cross-cutting Concerns]
+    B --> B2[Proxy]
+    B --> B3[Target Object]
+
+    C --> C1[Aspect and Advice]
+    C --> C2[Pointcut and Join Point]
+    C --> C3[Advice Types]
+
+    D --> D1[Multiple Aspects]
+    D --> D2["proceed()"]
+    D --> D3["@Order"]
+    D --> D4[Execution Order]
+```
+
+| Section | 核心问题                                                     |
+| ------- | ------------------------------------------------------------ |
+| 6.1     | 为什么需要 AOP？Spring 如何 intercept method？               |
+| 6.2     | 如何自己编写 aspect？如何选择需要 intercept 的 method？      |
+| 6.3     | 当多个 aspect 同时 intercept 一个 method 时，如何协调它们的执行？ |
+
+------
+
+### **6.3.17 总结**
+
+这一节最需要记住的是以下五点。
+
+1. **Aspect Execution Chain** — 多个 aspect 可以同时 intercept 同一个 method，并形成有顺序的 execution chain。
+2. **`proceed()`** — 继续执行 chain 中的下一个环节，可能是下一个 interceptor，也可能是真正的 Target Method。
+3. **`@Order`** — 控制不同 aspect 的相对 execution priority，数字越小，priority 越高。
+4. **Execution Direction** — 对于嵌套的 `@Around` advice，越早进入的 aspect，越晚退出。
+5. **Short-circuiting** — 如果某个 `@Around` advice 没有调用 `proceed()`，后续的 chain 就不会执行。
+
+------
+
+### **6.3.18 小练习 — 检查你是否真正理解**
+
+假设存在以下三个 aspect。
+
+**Aspect A**
+
+```
+@Aspect
+@Order(2)
+public class AspectA {
+
+    @Around("@annotation(ToLog)")
+    public Object execute(ProceedingJoinPoint jp)
+            throws Throwable {
+
+        System.out.println("A1");
+
+        Object result = jp.proceed();
+
+        System.out.println("A2");
+
+        return result;
+    }
+}
+```
+
+**Aspect B**
+
+```
+@Aspect
+@Order(1)
+public class AspectB {
+
+    @Around("@annotation(ToLog)")
+    public Object execute(ProceedingJoinPoint jp)
+            throws Throwable {
+
+        System.out.println("B1");
+
+        Object result = jp.proceed();
+
+        System.out.println("B2");
+
+        return result;
+    }
+}
+```
+
+**Aspect C**
+
+```
+@Aspect
+@Order(3)
+public class AspectC {
+
+    @Around("@annotation(ToLog)")
+    public Object execute(ProceedingJoinPoint jp)
+            throws Throwable {
+
+        System.out.println("C1");
+
+        Object result = jp.proceed();
+
+        System.out.println("C2");
+
+        return result;
+    }
+}
+```
+
+**Target Method**
+
+```
+@ToLog
+public String hello() {
+
+    System.out.println("Hello");
+
+    return "SUCCESS";
+}
+```
+
+假设所有 aspect 都已经注册为 Spring bean，并且通过 Spring proxy 调用 `hello()`。
+
+**Question 1：** Console 的输出顺序是什么？
+
+**Question 2：** 如果将 Aspect A 中的：
+
+```
+Object result = jp.proceed();
+```
+
+替换成：
+
+```
+Object result = "BLOCKED";
+```
+
+那么 Console 又会输出什么？Main 最终会收到什么 return value？
+
+**Question 3：** 如果 Aspect C 在调用 `proceed()` 之前抛出 `RuntimeException`，那么 A2、B2 和 C2 还会执行吗？为什么？
+
+如果你能够在不运行代码的情况下回答这三个问题，并解释背后的原因，那么你就真正掌握了 6.3 的核心机制。
