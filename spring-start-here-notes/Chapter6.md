@@ -2132,7 +2132,7 @@ public class CommentController {
 
 那么 Spring 注入给 `CommentController` 的同样是 Proxy Object。
 
-````
+```mermaid
 flowchart TD
     A[CommentController]
     B[CommentService Proxy]
@@ -2143,7 +2143,7 @@ flowchart TD
     B -->|Execute Advice| C
     B -->|Delegate Method Call| D
 
-````
+```
 
 从 `CommentController` 的角度来看，它完全不需要知道 Proxy 的存在。
 

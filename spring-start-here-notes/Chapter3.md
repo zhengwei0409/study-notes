@@ -26,7 +26,7 @@
 
 当一个 Object 交给 Spring 管理后，我们就称它为 **Bean**。
 
-```
+```mermaid
 flowchart TB
     subgraph APP["Application Memory"]
         subgraph SC["Spring Context"]
