@@ -44,6 +44,7 @@ typora-copy-images-to: "./assets"
 36. [Search in Rotated Sorted Array](#36-search-in-rotated-sorted-array)
 37. [Time Based Key-Value Store](#37-time-based-key-value-store)
 38. [Invert Binary Tree](#38-invert-binary-tree)
+39. [Maximum Depth of Binary Tree](#39-maximum-depth-of-binary-tree)
 
 ---
 
@@ -15485,3 +15486,859 @@ class Solution {
 对于这道题来说，无论 Binary Tree 有 3 个 node、100 个 node，还是 100 万个 node，每一个 node 所需要承担的责任始终是一样的。
 
 **交换自己的两个 child，然后让它们各自完成剩下的工作。**
+
+---
+
+## 39. Maximum Depth of Binary Tree
+
+### 39.1 Question
+
+**LeetCode 104**
+
+- **Difficulty:** Easy
+- **Topics:** Binary Tree, DFS, Recursion
+- **Language:** Java
+
+题目要求：
+
+> Given the root of a binary tree, return its maximum depth.
+
+给你一棵 Binary Tree 的 `root`，要求你找到这棵 Tree 的 Maximum Depth。
+
+那么，什么是 Maximum Depth？
+
+> 从 Root Node 到最远的 Leaf Node，沿途经过的 Node 数量。
+
+什么是 Leaf Node？
+
+Leaf Node 就是没有任何 Child Node 的 Node。
+
+也就是满足：
+
+```
+node.left == null && node.right == null
+```
+
+以题目的例子来说：
+
+```
+          3
+         / \
+        9   20
+           /  \
+          15   7
+```
+
+| Node | Left Child | Right Child | Leaf Node? |
+| ---- | ---------- | ----------- | ---------- |
+| 3    | 9          | 20          | ❌          |
+| 9    | null       | null        | ✅          |
+| 20   | 15         | 7           | ❌          |
+| 15   | null       | null        | ✅          |
+| 7    | null       | null        | ✅          |
+
+什么是 Maximum Depth？
+
+我们可以将这棵 Tree 按照 Level 划分。
+
+```
+          3          Level 1
+         / \
+        9   20       Level 2
+           /  \
+          15   7     Level 3
+```
+
+从 Root 到 Leaf 一共有三条路径。
+
+| Path        | Number of Nodes |
+| ----------- | --------------- |
+| 3 → 9       | 2               |
+| 3 → 20 → 15 | 3               |
+| 3 → 20 → 7  | 3               |
+
+最长的路径经过了 3 个 Node。
+
+因此：
+
+```
+Output: 3
+```
+
+注意，这道题计算的是 **Node 的数量**，不是 Edge 的数量，也与 Node 储存的数值大小无关。
+
+### 39.2 Idea
+
+这道题非常适合作为学习 **Binary Tree 和 Recursion** 的入门题，因为它能够帮助你建立解决 Tree 类问题最重要的思维方式。
+
+理解 Binary Tree 在 Java 中的结构
+
+在开始解决问题之前，我们需要先理解 LeetCode 提供的 `TreeNode`。
+
+```
+public class TreeNode {
+    int val;
+    TreeNode left;
+    TreeNode right;
+
+    TreeNode() {}
+
+    TreeNode(int val) {
+        this.val = val;
+    }
+
+    TreeNode(int val, TreeNode left, TreeNode right) {
+        this.val = val;
+        this.left = left;
+        this.right = right;
+    }
+}
+```
+
+其实它和你之前学习的 Linked List 非常相似。
+
+Linked List
+
+```
+class ListNode {
+    int val;
+    ListNode next;
+}
+```
+
+每个 Node 有一个 Reference 指向下一个 Node。
+
+Binary Tree
+
+```
+class TreeNode {
+    int val;
+    TreeNode left;
+    TreeNode right;
+}
+```
+
+每个 Node 有两个 Reference，分别指向 Left Child 和 Right Child。
+
+例如，题目中的 Tree 可以通过以下方式建立。
+
+```
+TreeNode root = new TreeNode(3);
+
+root.left = new TreeNode(9);
+root.right = new TreeNode(20);
+
+root.right.left = new TreeNode(15);
+root.right.right = new TreeNode(7);
+          3
+         / \
+        9   20
+           /  \
+          15   7
+```
+
+因此：
+
+```
+root.val              // 3
+root.left.val         // 9
+root.right.val        // 20
+root.right.left.val   // 15
+root.right.right.val  // 7
+```
+
+虽然题目的 Input 写成：
+
+```
+root = [3,9,20,null,null,15,7]
+```
+
+但是 LeetCode 已经帮你建立好 Tree，你实际收到的 Parameter 是一个 `TreeNode`，不是 `int[]`。
+
+如何从 First Principles 想到解决方案？
+
+假设现在没有人告诉你应该使用什么 Algorithm。
+
+我们直接思考一个问题。
+
+**如果我想知道整棵 Tree 的 Maximum Depth，我需要知道什么？**
+
+```
+              3
+             / \
+            /   \
+           9     20
+                /  \
+               15   7
+```
+
+我们可以将整棵 Tree 拆成三个部分：
+
+- Root Node
+- Left Subtree
+- Right Subtree
+
+Left Subtree
+
+```
+        9
+```
+
+Maximum Depth = 1
+
+Right Subtree
+
+```
+        20
+       /  \
+      15   7
+```
+
+Maximum Depth = 2
+
+现在我们已经知道：
+
+```
+leftDepth = 1;
+rightDepth = 2;
+```
+
+那么整棵 Tree 的 Maximum Depth 是多少？
+
+因为我们要寻找最长的路径，所以选择两个 Subtree 中较深的那个。
+
+```
+Math.max(leftDepth, rightDepth);
+```
+
+结果为：
+
+```
+Math.max(1, 2) = 2
+```
+
+但是别忘了，我们还没有计算 Root Node 自己！
+
+因此需要加上 1。
+
+```
+1 + Math.max(leftDepth, rightDepth);
+```
+
+也就是：
+
+```
+1 + Math.max(1, 2) = 3
+```
+
+这就是整道题最核心的 Formula。
+
+\[ \boxed{Depth(root)=1+\max(Depth(left),Depth(right))} \]
+
+为什么使用 Math.max()，而不是相加？
+
+因为一条从 Root 到 Leaf 的路径，在每个 Node 只能选择往左或者往右走。
+
+```
+          3
+         / \
+        9   20
+           /  \
+          15   7
+```
+
+你不能同时经过 Left Subtree 和 Right Subtree 来构成一条向下的路径。
+
+因此：
+
+```
+// ❌ Wrong
+1 + leftDepth + rightDepth;
+
+// ✅ Correct
+1 + Math.max(leftDepth, rightDepth);
+```
+
+为什么可以使用 Recursion？
+
+现在出现了一个新的问题。
+
+我们知道：
+
+```
+return 1 + Math.max(leftDepth, rightDepth);
+```
+
+但是 `leftDepth` 和 `rightDepth` 又应该怎样计算呢？
+
+观察一下 Right Subtree。
+
+```
+        20
+       /  \
+      15   7
+```
+
+你会发现，它自己也是一棵 Binary Tree！
+
+我们可以使用完全相同的方法来计算它的 Maximum Depth。
+
+```
+depth(20) = 1 + Math.max(depth(15), depth(7));
+```
+
+而对于整棵 Tree：
+
+```
+depth(3) = 1 + Math.max(depth(9), depth(20));
+```
+
+这就是 Binary Tree 非常适合使用 Recursion 的原因。
+
+**一棵 Binary Tree 的每一个 Subtree，本身也是一棵 Binary Tree。**
+
+因此，我们可以将一个大问题拆成两个规模更小、解决方式完全相同的问题。
+
+假设我们有一个 Method：
+
+```
+int maxDepth(TreeNode root)
+```
+
+它的职责是：
+
+> 给我一个 Node，我就返回以这个 Node 为 Root 的 Tree 的 Maximum Depth。
+
+那么我们自然就可以写出：
+
+```
+int leftDepth = maxDepth(root.left);
+
+int rightDepth = maxDepth(root.right);
+
+return 1 + Math.max(leftDepth, rightDepth);
+```
+
+现在只剩下最后一个问题。
+
+**Recursion 应该在什么时候停止？**
+
+Base Case
+
+假设我们已经来到了 Node 9。
+
+```
+          9
+         / \
+      null null
+```
+
+我们继续执行：
+
+```
+int leftDepth = maxDepth(root.left);
+int rightDepth = maxDepth(root.right);
+```
+
+实际上就是：
+
+```
+int leftDepth = maxDepth(null);
+int rightDepth = maxDepth(null);
+```
+
+那么一棵空的 Tree 有多少层？
+
+答案自然是 0。
+
+所以我们的 Base Case 就是：
+
+```
+if (root == null) {
+    return 0;
+}
+```
+
+这样 Node 9 的 Maximum Depth 就可以计算出来了。
+
+```
+depth(9)
+= 1 + Math.max(depth(null), depth(null))
+= 1 + Math.max(0, 0)
+= 1
+```
+
+这也符合我们的预期，因为只有一个 Node 的 Tree，Maximum Depth 就是 1。
+
+完整的数学定义为：
+
+\[ Depth(node)= \begin{cases} 0 & \text{if node = null}\\ 1+\max(Depth(node.left),Depth(node.right)) & \text{otherwise} \end{cases} \]
+
+### 39.3 Solution
+
+Java — DFS + Recursion
+
+```
+class Solution {
+    public int maxDepth(TreeNode root) {
+
+        // Base case
+        if (root == null) {
+            return 0;
+        }
+
+        // Calculate the maximum depth of the left subtree
+        int leftDepth = maxDepth(root.left);
+
+        // Calculate the maximum depth of the right subtree
+        int rightDepth = maxDepth(root.right);
+
+        // Include the current node
+        return 1 + Math.max(leftDepth, rightDepth);
+    }
+}
+```
+
+Code Explanation
+
+Step 1 — 检查当前 Node 是否存在
+
+```
+if (root == null) {
+    return 0;
+}
+```
+
+如果当前 Tree 是空的，它的 Maximum Depth 就是 0。
+
+同时，这也是 Recursion 的停止条件。
+
+Step 2 — 计算 Left Subtree
+
+```
+int leftDepth = maxDepth(root.left);
+```
+
+让同一个 Method 帮我们计算 Left Subtree 的 Maximum Depth。
+
+Step 3 — 计算 Right Subtree
+
+```
+int rightDepth = maxDepth(root.right);
+```
+
+让同一个 Method 帮我们计算 Right Subtree 的 Maximum Depth。
+
+Step 4 — 计算当前 Tree 的 Maximum Depth
+
+```
+return 1 + Math.max(leftDepth, rightDepth);
+```
+
+- `Math.max()` 选择较深的 Subtree。
+- `+ 1` 将当前 Node 自己计算在内。
+
+Dry Run — 一步一步理解 Recursion
+
+这是理解这道题最重要的部分。
+
+使用题目的 Example：
+
+```
+          3
+         / \
+        9   20
+           /  \
+          15   7
+```
+
+为了方便阅读，下面使用 `maxDepth(3)` 表示传入 `val` 为 3 的 TreeNode。
+
+Step 1 — maxDepth(3)
+
+```
+int leftDepth = maxDepth(9);
+int rightDepth = maxDepth(20);
+
+return 1 + Math.max(leftDepth, rightDepth);
+```
+
+但是 Java 在执行第一行时，必须先等待 `maxDepth(9)` 返回结果。
+
+所以 `maxDepth(3)` 暂时停下来。
+
+Step 2 — maxDepth(9)
+
+```
+        9
+       / \
+    null null
+int leftDepth = maxDepth(null);   // 0
+
+int rightDepth = maxDepth(null);  // 0
+
+return 1 + Math.max(0, 0);        // 1
+```
+
+因此：
+
+```
+maxDepth(9) = 1
+```
+
+返回到 `maxDepth(3)`。
+
+Step 3 — 回到 maxDepth(3)
+
+现在的执行状态是：
+
+```
+int leftDepth = 1;                // Completed
+
+int rightDepth = maxDepth(20);    // Executing
+
+return 1 + Math.max(leftDepth, rightDepth);
+```
+
+接下来进入 `maxDepth(20)`。
+
+Step 4 — maxDepth(20)
+
+```
+        20
+       /  \
+      15   7
+int leftDepth = maxDepth(15);
+
+int rightDepth = maxDepth(7);
+
+return 1 + Math.max(leftDepth, rightDepth);
+```
+
+再次暂停，先执行 `maxDepth(15)`。
+
+Step 5 — maxDepth(15)
+
+```
+int leftDepth = maxDepth(null);   // 0
+
+int rightDepth = maxDepth(null);  // 0
+
+return 1 + Math.max(0, 0);        // 1
+```
+
+因此：
+
+```
+maxDepth(15) = 1
+```
+
+Step 6 — maxDepth(7)
+
+同样的道理。
+
+```
+int leftDepth = maxDepth(null);   // 0
+
+int rightDepth = maxDepth(null);  // 0
+
+return 1 + Math.max(0, 0);        // 1
+```
+
+因此：
+
+```
+maxDepth(7) = 1
+```
+
+Step 7 — 回到 maxDepth(20)
+
+现在两个 Child Node 都已经返回结果。
+
+```
+int leftDepth = 1;    // From Node 15
+
+int rightDepth = 1;   // From Node 7
+
+return 1 + Math.max(1, 1);  // 2
+```
+
+因此：
+
+```
+maxDepth(20) = 2
+```
+
+Step 8 — 回到 maxDepth(3)
+
+终于，Root Node 也获得了两个 Subtree 的结果。
+
+```
+int leftDepth = 1;     // From Node 9
+
+int rightDepth = 2;    // From Node 20
+
+return 1 + Math.max(1, 2);  // 3
+```
+
+最终答案：
+
+```
+return 3;
+```
+
+Recursion Execution Flow
+
+整个过程可以通过下面的 Diagram 来理解。
+
+```mermaid
+
+flowchart TD
+    A["maxDepth(3)"] --> B["maxDepth(9)"]
+    A --> C["maxDepth(20)"]
+
+    B --> D["null → 0"]
+    B --> E["null → 0"]
+
+    C --> F["maxDepth(15)"]
+    C --> G["maxDepth(7)"]
+
+    F --> H["null → 0"]
+    F --> I["null → 0"]
+
+    G --> J["null → 0"]
+    G --> K["null → 0"]
+
+    style A fill:#dbeafe,stroke:#2563eb,color:#000
+    style B fill:#dcfce7,stroke:#16a34a,color:#000
+    style C fill:#dcfce7,stroke:#16a34a,color:#000
+    style F fill:#fef3c7,stroke:#d97706,color:#000
+    style G fill:#fef3c7,stroke:#d97706,color:#000
+
+```
+
+当 Recursion 到达 Base Case 后，结果就会从下往上返回。
+
+```mermaid
+
+flowchart BT
+    A["Node 9<br/>1 + max(0,0) = 1"]
+    B["Node 15<br/>1 + max(0,0) = 1"]
+    C["Node 7<br/>1 + max(0,0) = 1"]
+    D["Node 20<br/>1 + max(1,1) = 2"]
+    E["Node 3<br/>1 + max(1,2) = 3"]
+
+    B -->|Return 1| D
+    C -->|Return 1| D
+    A -->|Return 1| E
+    D -->|Return 2| E
+
+    style E fill:#dcfce7,stroke:#16a34a,color:#000
+    style D fill:#dbeafe,stroke:#2563eb,color:#000
+
+```
+
+整个计算过程可以总结成：
+
+| Execution Order（完成计算） | Node | Left Depth | Right Depth | Return Value |
+| --------------------------- | ---- | ---------- | ----------- | ------------ |
+| 1                           | 9    | 0          | 0           | 1            |
+| 2                           | 15   | 0          | 0           | 1            |
+| 3                           | 7    | 0          | 0           | 1            |
+| 4                           | 20   | 1          | 1           | 2            |
+| 5                           | 3    | 1          | 2           | **3**        |
+
+这种先获得 Left Subtree 和 Right Subtree 的结果，再处理当前 Node 的方式，属于 **Postorder DFS（Left → Right → Root）**。
+
+为什么不需要一个 Variable 来记录当前 Depth？
+
+你可能会有一个疑问。
+
+> 我们从 Root 一直往下走，为什么不需要使用一个 `depth` Variable，每经过一个 Node 就执行 `depth++`？
+
+这是因为我们的 Solution 使用的是 **Bottom-Up Recursion**。
+
+我们在向下执行 Recursive Call 的时候，并没有计算 Depth，而是在返回结果的时候才计算。
+
+```
+          3          Return 3
+         / \
+        9   20       Return 1, 2
+           /  \
+          15   7     Return 1, 1
+```
+
+例如 Node 15：
+
+- 它在原本的 Tree 中位于 Level 3。
+- 但是以它自己为 Root 的 Subtree，Maximum Depth 是 1。
+
+所以：
+
+```
+maxDepth(node15) = 1;
+```
+
+而不是 3。
+
+这是初学 Recursion 时非常容易混淆的地方。
+
+**每一次 `maxDepth(root)` 计算的都是从当前 Node 开始往下的 Maximum Depth。**
+
+Time & Space Complexity
+
+Time Complexity — O(n)
+
+假设 Tree 中有 `n` 个 Node。
+
+每一个 Node 都会被访问一次，并且进行以下操作：
+
+```
+if (root == null)
+Math.max(leftDepth, rightDepth)
+1 + ...
+```
+
+这些操作都是 O(1)。
+
+因此总共需要：
+
+\[ \boxed{O(n)} \]
+
+虽然每次都会产生两个 Recursive Call，但是 Left Subtree 和 Right Subtree 并没有重复计算相同的 Node。
+
+Space Complexity — O(h)
+
+虽然我们没有额外建立 Array、ArrayList 或 Stack，但是 Recursion 本身会使用 JVM 的 Call Stack。
+
+其中 `h` 代表 Tree 的 Height，以 Node 数量计算。
+
+Balanced Binary Tree
+
+```
+          1
+        /   \
+       2     3
+      / \   / \
+     4   5 6   7
+```
+
+当执行到 Node 4 时，Call Stack 中会有以下尚未完成的 Method Call（暂时忽略 `null`）。
+
+```
+┌─────────────────┐
+│ maxDepth(4)     │
+├─────────────────┤
+│ maxDepth(2)     │
+├─────────────────┤
+│ maxDepth(1)     │
+└─────────────────┘
+```
+
+Space Complexity：
+
+\[ O(\log n) \]
+
+Skewed Binary Tree — Worst Case
+
+```
+    1
+     \
+      2
+       \
+        3
+         \
+          4
+           \
+            5
+```
+
+这种情况下，Binary Tree 几乎变成了一条 Linked List。
+
+```
+┌─────────────────┐
+│ maxDepth(5)     │
+├─────────────────┤
+│ maxDepth(4)     │
+├─────────────────┤
+│ maxDepth(3)     │
+├─────────────────┤
+│ maxDepth(2)     │
+├─────────────────┤
+│ maxDepth(1)     │
+└─────────────────┘
+```
+
+所有 Method Call 都需要等待更深层的 Method Call 返回。
+
+因此 Worst Case 为：
+
+\[ O(n) \]
+
+Complexity Summary
+
+| Complexity          | Result   |
+| ------------------- | -------- |
+| Time Complexity     | O(n)     |
+| Space Complexity    | O(h)     |
+| Balanced Tree Space | O(log n) |
+| Worst Case Space    | O(n)     |
+
+Simplified Solution
+
+当你完全理解前面的代码之后，就可以将它简化成下面的写法。
+
+```
+class Solution {
+    public int maxDepth(TreeNode root) {
+        if (root == null) {
+            return 0;
+        }
+
+        return 1 + Math.max(
+            maxDepth(root.left),
+            maxDepth(root.right)
+        );
+    }
+}
+```
+
+两种写法的执行逻辑完全相同。
+
+这道题真正需要学习的思维方式
+
+以后遇到 Binary Tree 的 Recursion 问题时，可以尝试问自己四个问题。
+
+| Question                              | 本题的答案                               |
+| ------------------------------------- | ---------------------------------------- |
+| 1. Method 的职责是什么？              | 返回以当前 Node 为 Root 的 Maximum Depth |
+| 2. Base Case 是什么？                 | `root == null` 时返回 0                  |
+| 3. 我需要从两个 Child 获得什么？      | Left Depth 和 Right Depth                |
+| 4. 如何利用它们计算当前 Node 的结果？ | `1 + Math.max(leftDepth, rightDepth)`    |
+
+你可以逐渐建立以下 Recursive Pattern。
+
+```
+public int solve(TreeNode root) {
+
+    // 1. Base case
+    if (root == null) {
+        return 0;
+    }
+
+    // 2. Solve left subtree
+    int left = solve(root.left);
+
+    // 3. Solve right subtree
+    int right = solve(root.right);
+
+    // 4. Combine results
+    return ...;
+}
+```
+
+很多 Binary Tree 问题都可以使用类似的思维方式解决，只是 Base Case 和 Combine Logic 会根据题目改变。
+
+**学习 Recursion 最重要的一点，就是先明确每一次 Method Call 应该返回什么，然后相信 Recursive Call 能够正确解决规模更小的问题。**
+
+在设计 Solution 时，你只需要专注于当前 Node 应该如何利用两个 Child 返回的结果，不需要一开始就在脑海中模拟整棵 Tree 的所有 Recursive Call。
