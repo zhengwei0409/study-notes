@@ -2170,3 +2170,1072 @@ http://localhost:8080/home
 Spring Boot 已经帮我们准备好了运行 Web application 所需要的基础环境。
 
 接下来的 **7.3 Implementing a web app with Spring MVC**，我们就要利用这个环境，真正实现第一个用户能够通过 Browser 访问的 Web page。
+
+## **7.3 Implementing a web app with Spring MVC**
+
+在上一节 **7.2 The magic of Spring Boot**，我们学习了 Spring Boot 如何通过 Dependency Starters 和 Autoconfiguration 简化项目的配置。
+
+现在，我们已经拥有一个能够启动的 Spring Boot application，甚至 Tomcat 也已经运行在 port 8080 上了。
+
+但是，如果现在有人问你：
+
+> 当用户访问 `http://localhost:8080/home` 时，应该显示什么内容？
+
+目前我们的 application 还不知道应该如何回答这个问题，因为我们还没有实现任何 web page，也没有定义如何处理这个 request。
+
+所以，这一节我们终于要开始实现第一个 web page。
+
+不过，作者真正想教你的，是 **Spring MVC 在背后如何处理一个 HTTP request，以及各个 component 之间如何合作。**
+
+这也是整个 Chapter 7 最重要的部分之一。
+
+------
+
+### **7.3.1 实现我们的第一个 Web Page**
+
+作者继续使用上一节创建的 `sq-ch7-ex1` 项目。
+
+我们的目标非常简单。
+
+当用户在 browser 输入：
+
+```
+http://localhost:8080/home
+```
+
+Browser 就会显示：
+
+> **Welcome!**
+
+为了实现这个功能，我们只需要做两件事情。
+
+1. 创建一个 HTML document，定义用户应该看到什么内容。
+2. 创建一个 Controller，定义什么 HTTP request 应该对应这个 HTML document。
+
+其余的工作，Spring Boot 已经帮我们配置好了。
+
+**Step 1 — Creating an HTML document**
+
+首先，在 Maven project 里面创建一个 `home.html`。
+
+文件的位置如下：
+
+```
+src/
+└── main/
+    ├── java/
+    │   └── ...
+    └── resources/
+        └── static/
+            └── home.html
+```
+
+**Listing 7.1 — The content of the HTML file**
+
+```
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Home Page</title>
+</head>
+<body>
+    <h1>Welcome!</h1>
+</body>
+</html>
+```
+
+这是一个非常普通的 HTML document，里面只有一个 heading。
+
+这里有两个值得理解的地方。
+
+**为什么放在 `resources/static`？**
+
+还记得上一节介绍的 **Convention over Configuration** 吗？
+
+Spring Boot 已经有一些预设的 convention，其中一个就是在 `resources/static` 等默认位置寻找 static resources。
+
+例如：
+
+```
+resources/
+└── static/
+    ├── home.html
+    ├── about.html
+    ├── style.css
+    ├── script.js
+    └── logo.png
+```
+
+因此，你不需要额外写 configuration 告诉 Spring Boot 去哪里寻找这些 static resources。
+
+这就是上一节所学的 Autoconfiguration 在实际项目中的体现。
+
+**为什么叫 Static Web Page？**
+
+因为这个 HTML document 的内容是固定的。
+
+无论谁访问这个页面，Server 返回的 HTML 内容都是一样的。
+
+| User  | Displayed content |
+| ----- | ----------------- |
+| Alice | Welcome!          |
+| Bob   | Welcome!          |
+| John  | Welcome!          |
+
+假设我们希望根据不同用户显示不同内容。
+
+| User  | Displayed content |
+| ----- | ----------------- |
+| Alice | Welcome, Alice!   |
+| Bob   | Welcome, Bob!     |
+| John  | Welcome, John!    |
+
+这时候我们就需要 **Dynamic Web Page**。
+
+作者会在 Chapter 8 才介绍如何实现这样的功能。目前我们先专注于整个 HTTP request 的处理过程。
+
+------
+
+**Step 2 — Creating a Controller**
+
+现在我们已经拥有一个 HTML document。
+
+但是，我们希望用户访问的是 `/home`，应该如何让 Spring 知道收到这个 request 时，需要返回 `home.html` 呢？
+
+这就是 Controller 的工作。
+
+**Listing 7.2 — The definition of the controller class**
+
+```
+@Controller
+public class MainController {
+
+    @RequestMapping("/home")
+    public String home() {
+        return "home.html";
+    }
+}
+```
+
+虽然只有几行代码，但这里面涉及了我们之前学习过的很多知识。
+
+我们逐行理解。
+
+------
+
+### **7.3.2 Understanding the Controller**
+
+**什么是 Controller？**
+
+作者将 Controller 定义为一个 web application component，里面包含了一些专门用来处理特定 HTTP request 的 method。
+
+这些 method 通常也被称为 **Action**。
+
+例如，假设我们正在开发一个购物网站。
+
+```
+@Controller
+public class MainController {
+
+    @RequestMapping("/home")
+    public String home() {
+        return "home.html";
+    }
+
+    @RequestMapping("/products")
+    public String products() {
+        return "products.html";
+    }
+
+    @RequestMapping("/cart")
+    public String cart() {
+        return "cart.html";
+    }
+}
+```
+
+现在我们建立了以下关系。
+
+| Request path | Controller action | View            |
+| ------------ | ----------------- | --------------- |
+| `/home`      | `home()`          | `home.html`     |
+| `/products`  | `products()`      | `products.html` |
+| `/cart`      | `cart()`          | `cart.html`     |
+
+Controller 负责决定收到某一个 request 后，application 应该执行什么操作，以及最终使用哪个 View。
+
+当然，目前这些 method 只是简单地返回一个 HTML 文件名称。以后它们还可以调用 Service、处理数据等。
+
+------
+
+**`@Controller` 是什么？**
+
+```
+@Controller
+public class MainController {
+}
+```
+
+还记得 Chapter 4.3 学过的 **Stereotype Annotations** 吗？
+
+当时我们学习了 Spring 如何通过不同的 annotation 表达一个 object 的 responsibility。
+
+| Annotation    | Responsibility            |
+| ------------- | ------------------------- |
+| `@Component`  | General-purpose component |
+| `@Service`    | Business logic            |
+| `@Repository` | Data access               |
+| `@Controller` | Handling web requests     |
+
+`@Controller` 同样也是一个 Stereotype Annotation。
+
+它本身包含了 `@Component`。
+
+简化来看：
+
+```
+@Component
+public @interface Controller {
+    // ...
+}
+```
+
+因此，当 Spring 执行 Component Scanning 时，发现了 `MainController`，就会创建这个 class 的 instance，并将它作为一个 Bean 放入 Spring Context。
+
+```mermaid
+
+flowchart TD
+    A["Component Scanning"] --> B["发现 @Controller"]
+    B --> C["创建 MainController instance"]
+    C --> D["Spring Context"]
+
+    subgraph Context["Spring Context"]
+        D --> E["MainController Bean"]
+        D --> F["其他 Beans"]
+    end
+
+```
+
+这意味着我们不需要自己写：
+
+```
+MainController controller = new MainController();
+```
+
+Spring 会负责管理它。
+
+而且，因为 Controller 也是一个 Spring Bean，所以我们之前学过的 Dependency Injection 同样适用于 Controller。
+
+例如：
+
+```
+@Controller
+public class MainController {
+
+    private final ProductService productService;
+
+    public MainController(ProductService productService) {
+        this.productService = productService;
+    }
+}
+```
+
+是不是开始发现，之前学习的 Spring Context、Bean 和 Dependency Injection，现在全部联系起来了？
+
+------
+
+**`@RequestMapping` 是什么？**
+
+```
+@RequestMapping("/home")
+public String home() {
+    return "home.html";
+}
+```
+
+我们先理解这个 annotation 的名字。
+
+- **Request** 指客户端发送过来的 HTTP request。
+- **Mapping** 指建立两者之间的对应关系。
+
+所以，`@RequestMapping` 的作用就是建立 HTTP request 与 Java method 之间的对应关系。
+
+在这个例子中：
+
+```
+@RequestMapping("/home")
+```
+
+相当于告诉 Spring：
+
+> 当收到符合 `/home` 这个 path 的 HTTP request 时，请执行下面这个 method。
+
+你可以暂时想象 Spring 在 application 启动时，根据这些 annotation 建立了一张表。
+
+| Request path | Java method                 |
+| ------------ | --------------------------- |
+| `/home`      | `MainController.home()`     |
+| `/products`  | `MainController.products()` |
+| `/cart`      | `MainController.cart()`     |
+
+当 request 到达时，Spring 就可以根据这张表寻找应该执行的 method。
+
+**Method 的名字必须叫 `home()` 吗？**
+
+不需要。
+
+例如：
+
+```
+@RequestMapping("/home")
+public String displayWelcomePage() {
+    return "home.html";
+}
+```
+
+甚至：
+
+```
+@RequestMapping("/home")
+public String abc() {
+    return "home.html";
+}
+```
+
+两者都可以正常工作。
+
+因为决定哪个 request 对应哪个 method 的是 `@RequestMapping` 所提供的信息。
+
+Java method 的名字可以由开发者自己决定。
+
+书中也特别提醒，目前为了方便理解，作者只考虑 request path。实际上，Spring 还可以根据 HTTP method，例如 GET、POST，来寻找对应的 Controller action。
+
+这部分会在 Chapter 8 详细介绍。
+
+------
+
+**为什么 return 的是一个 String？**
+
+这可能是初学 Spring MVC 时最容易感到奇怪的地方。
+
+```
+public String home() {
+    return "home.html";
+}
+```
+
+我们明明希望 Browser 显示：
+
+> Welcome!
+
+但是 Java method 返回的却是：
+
+```
+"home.html"
+```
+
+为什么 Browser 不会直接显示 `home.html` 这几个字？
+
+关键在于，**到底是谁调用了这个 Java method？**
+
+Browser 并没有直接调用我们的 `home()` method。
+
+调用这个 method 的是 Spring MVC。
+
+因此，`return "home.html"` 返回的 String 会先交给 Spring MVC。
+
+在这个 `@Controller` 的例子中，Spring MVC 会将这个 String 理解为一个 **View Name**。
+
+```mermaid
+
+flowchart TD
+    A["Spring MVC"] -->|"调用 home()"| B["MainController"]
+    B -->|"return home.html"| C["Spring MVC 收到 View Name"]
+    C --> D["寻找对应的 View"]
+    D --> E["取得 HTML Content"]
+    E --> F["HTTP Response"]
+    F --> G["Browser 显示 Welcome!"]
+
+```
+
+所以这里要区分三个东西。
+
+| 内容                | 意义                                 |
+| ------------------- | ------------------------------------ |
+| `/home`             | Browser 请求的 path                  |
+| `home.html`         | Controller 返回的 View Name          |
+| `<h1>Welcome!</h1>` | Browser 最终收到的 HTML 内容的一部分 |
+
+它们之间具有对应关系，但并不需要拥有相同的名字。
+
+例如：
+
+```
+@RequestMapping("/hello")
+public String showPage() {
+    return "home.html";
+}
+```
+
+现在用户需要访问：
+
+```
+http://localhost:8080/hello
+```
+
+最终看到的依然是 `home.html` 里面的内容。
+
+这也体现了 Controller 的价值。用户访问的 URL 和实际使用的 View 可以分别决定。
+
+------
+
+### **7.3.3 Running the Application**
+
+现在我们启动 Spring Boot application。
+
+Console 会出现类似这样的 log：
+
+```
+Tomcat started on port(s): 8080 (http)
+with context path ''
+```
+
+这表示 Tomcat 已经启动，并且正在监听 port 8080。
+
+现在打开 Browser，输入：
+
+```
+http://localhost:8080/home
+```
+
+作者在 Figure 7.16 中特别解释了这个 URL 的每一个部分。
+
+![CleanShot 2026-12-30 at 2.18.53 PM](./assets/CleanShot%202026-12-30%20at%202.18.53%20PM.png)
+
+| Part        | Meaning                                        |
+| ----------- | ---------------------------------------------- |
+| `http://`   | 使用 HTTP protocol 进行通信                    |
+| `localhost` | Server 运行在当前这台电脑上                    |
+| `8080`      | Tomcat 正在监听的 port                         |
+| `/home`     | 我们通过 `@RequestMapping` 定义的 request path |
+
+最终，Browser 就会显示：
+
+> **Welcome!**
+
+**如果只访问 `http://localhost:8080` 呢？**
+
+这实际上是在访问：
+
+```
+http://localhost:8080/
+```
+
+Request path 是 `/`。
+
+但是我们定义的是：
+
+```
+@RequestMapping("/home")
+```
+
+在书中的项目里，我们没有为 `/` 定义任何对应的 Controller action，也没有提供默认首页。
+
+因此就会得到：
+
+```
+404 Not Found
+```
+
+这说明 Tomcat 已经成功收到了 request，只是 application 找不到对应的 resource。
+
+------
+
+### **7.3.4 How Spring MVC Works Behind the Scenes**
+
+接下来就是整个 7.3 最重要的内容。
+
+虽然我们只写了一个 HTML document 和一个 Java class，但你有没有想过：
+
+- 谁负责接收 Browser 发来的 HTTP request？
+- 谁知道应该执行 `home()`？
+- 谁真正调用了 `home()`？
+- 谁把 `"home.html"` 变成 HTML content？
+- 谁负责将 HTML content 发送回 Browser？
+
+我们完全没有写这些代码。
+
+那么，这些事情是谁完成的？
+
+答案就在书中的 **Figure 7.18 — The Spring MVC architecture**。
+
+![CleanShot 2026-12-30 at 2.19.56 PM](./assets/CleanShot%202026-12-30%20at%202.19.56%20PM.png)
+
+**Spring MVC Architecture**
+
+下面是根据书中 Figure 7.18 整理的流程图。
+
+```mermaid
+
+sequenceDiagram
+    participant B as Browser
+    participant T as Tomcat
+    participant D as DispatcherServlet
+    participant H as HandlerMapping
+    participant C as Controller
+    participant V as ViewResolver
+
+    B->>T: 1. HTTP Request /home
+    T->>D: 2. 交给 DispatcherServlet
+
+    D->>H: 3. 应该调用哪个 method?
+    H-->>D: MainController.home()
+
+    D->>C: 4. 调用 home()
+    C-->>D: return home.html
+
+    D->>V: 5. 寻找对应的 View
+    V-->>D: View
+
+    Note over D: Render View
+
+    D-->>T: 6. HTTP Response
+    T-->>B: HTML Content
+
+    Note over B: 7. 显示 Welcome!
+
+```
+
+在这个过程中，一共有五个主要的 Backend components。
+
+| Component         | Responsibility                            |
+| ----------------- | ----------------------------------------- |
+| Tomcat            | 接收 HTTP request 和发送 HTTP response    |
+| DispatcherServlet | 协调整个 request 的处理过程               |
+| HandlerMapping    | 寻找对应的 Controller action              |
+| Controller        | 执行 application logic，决定使用哪个 View |
+| ViewResolver      | 根据 View Name 寻找对应的 View            |
+
+我们一步一步来看为什么需要这些 component。
+
+------
+
+### **7.3.5 Step-by-step Understanding the Request Flow**
+
+**Step 1 — Browser sends an HTTP request**
+
+当用户在 Browser 输入：
+
+```
+http://localhost:8080/home
+```
+
+Browser 就会向 Server 发送一个 HTTP request。
+
+简化后的内容大概如下：
+
+```
+GET /home HTTP/1.1
+Host: localhost:8080
+```
+
+Browser 只知道自己想要访问 `/home` 这个 resource。
+
+它完全不知道 Backend 使用了 Java、Spring Boot，甚至不知道 `MainController` 的存在。
+
+------
+
+**Step 2 — Tomcat receives the HTTP request**
+
+还记得 7.1.3 学过的 Servlet Container 吗？
+
+Tomcat 是一个 Servlet Container。
+
+它负责处理 HTTP 通信相关的工作，让 Java application 不需要自己实现底层的网络通信。
+
+```mermaid
+
+flowchart TD
+    A["Browser"] -->|"HTTP Request"| B["Tomcat"]
+    B -->|"调用 Servlet"| C["DispatcherServlet"]
+
+    subgraph Spring["Spring MVC"]
+        C
+    end
+
+```
+
+Tomcat 收到 HTTP request 后，需要找到对应的 Servlet 来处理这个 request。
+
+在 Spring MVC application 里面，Spring Boot 已经帮我们配置好了一个非常重要的 Servlet。
+
+它叫做：
+
+**DispatcherServlet**
+
+------
+
+**Step 3 — DispatcherServlet receives the request**
+
+要理解 Spring MVC，就一定要理解 DispatcherServlet。
+
+我们先从它的名字开始。
+
+Dispatcher 来自动词 Dispatch，具有分配、派送工作的意思。
+
+所以 DispatcherServlet 就是一个负责将 request 分配给适当 component 的 Servlet。
+
+它是 Spring MVC 的统一入口，也是整个 request 处理过程的协调者。
+
+**为什么需要 DispatcherServlet？**
+
+假设我们没有 Spring MVC，直接使用 Servlet 来开发一个网站。
+
+我们可能会写很多不同的 Servlet。
+
+```mermaid
+
+flowchart TD
+    A["Browser"] --> B["Tomcat"]
+    B -->|"/home"| C["HomeServlet"]
+    B -->|"/products"| D["ProductServlet"]
+    B -->|"/cart"| E["CartServlet"]
+    B -->|"/login"| F["LoginServlet"]
+
+```
+
+每个 Servlet 分别处理不同的 request。
+
+随着 application 越来越大，我们可能会在很多 Servlet 里面重复编写类似的 request 处理逻辑。
+
+Spring MVC 使用了另一种设计。
+
+先让一个统一的 Servlet 接收 request，再由它协调后续的处理工作。
+
+```mermaid
+
+flowchart TD
+    A["Browser"] --> B["Tomcat"]
+    B --> C["DispatcherServlet"]
+
+    C -->|"/home"| D["HomeController"]
+    C -->|"/products"| E["ProductController"]
+    C -->|"/cart"| F["CartController"]
+    C -->|"/login"| G["LoginController"]
+
+    style C fill:#dbeafe,stroke:#2563eb,stroke-width:3px
+
+```
+
+这种设计被称为 **Front Controller Design Pattern**。
+
+因为它位于其他 Controller 的前面，作为一个统一的入口。
+
+现在我们可以将工作分开。
+
+- DispatcherServlet 负责通用的 request 处理流程。
+- 我们编写的 Controller 负责具体的 application logic。
+
+这也是为什么作者将 DispatcherServlet 称为 **Front Controller**。
+
+但是，现在 DispatcherServlet 面临一个问题。
+
+> 我收到了一个 `/home` request，但是 application 里面有这么多个 Controller，我应该调用哪一个 method？
+
+这时候就需要下一个 component。
+
+------
+
+**Step 4 — HandlerMapping finds the Controller action**
+
+这个 component 叫做 **HandlerMapping**。
+
+先理解它的名字。
+
+- **Handler** 是负责处理 request 的对象或 method。
+- **Mapping** 是 request 与 Handler 之间的对应关系。
+
+在目前的例子里，Handler 就是我们的 Controller action。
+
+```
+@RequestMapping("/home")
+public String home() {
+    return "home.html";
+}
+```
+
+在 application 启动时，Spring MVC 会检查 Controller 中的 mapping annotation，并记录相应的对应关系。
+
+你可以将它理解成一张查询表。
+
+| Request path | Handler                        |
+| ------------ | ------------------------------ |
+| `/home`      | `MainController.home()`        |
+| `/products`  | `ProductController.products()` |
+| `/cart`      | `CartController.cart()`        |
+
+当 DispatcherServlet 收到 `/home` 时，就会向 HandlerMapping 查询。
+
+```mermaid
+
+sequenceDiagram
+    participant D as DispatcherServlet
+    participant H as HandlerMapping
+
+    D->>H: 谁负责处理 /home?
+    Note over H: 查找已经注册的 Mapping
+    H-->>D: MainController.home()
+
+```
+
+现在 DispatcherServlet 就知道应该调用哪个 method 了。
+
+注意，HandlerMapping 的主要责任是**寻找 Handler**。找到以后，它会将结果交回 DispatcherServlet。
+
+如果没有任何合适的 Handler 或 resource 可以处理这个 request，那么最终就会得到 `404 Not Found`。
+
+------
+
+**Step 5 — DispatcherServlet calls the Controller action**
+
+现在 DispatcherServlet 已经知道应该执行：
+
+```
+MainController.home()
+```
+
+于是它安排调用这个 method。
+
+```
+@Controller
+public class MainController {
+
+    @RequestMapping("/home")
+    public String home() {
+        return "home.html";
+    }
+}
+```
+
+Method 执行完成后，将 `"home.html"` 返回给 DispatcherServlet。
+
+```mermaid
+
+sequenceDiagram
+    participant D as DispatcherServlet
+    participant C as MainController
+
+    D->>C: 调用 home()
+    Note over C: 执行 Controller action
+    C-->>D: "home.html"
+
+```
+
+这里其实又体现了之前 Chapter 2 学过的 **Inversion of Control (IoC)**。
+
+你编写了一个 method：
+
+```
+public String home()
+```
+
+但是你从来没有在自己的代码里面主动调用它。
+
+你只是通过 annotation 告诉 Spring，在什么情况下应该调用它。
+
+至于什么时候调用、如何调用，则由 Framework 控制。
+
+------
+
+**Step 6 — ViewResolver finds the View**
+
+现在 DispatcherServlet 拿到了 Controller 返回的结果。
+
+```
+"home.html"
+```
+
+但是一个新的问题出现了。
+
+> 我现在只有 View Name，应该去哪里寻找真正的 View？如何得到最后要发送给 Browser 的内容？
+
+这时候就需要 **ViewResolver**。
+
+**什么是 View？**
+
+View 是负责呈现数据的部分。
+
+在目前这个例子中，最终用于显示页面的是 `home.html`。
+
+```
+<body>
+    <h1>Welcome!</h1>
+</body>
+```
+
+**什么是 ViewResolver？**
+
+Resolver 来自动词 Resolve，在这里表示根据一个名称找到对应的实际对象。
+
+ViewResolver 的工作就是根据 Controller 返回的 View Name，找到对应的 View。
+
+```mermaid
+
+sequenceDiagram
+    participant D as DispatcherServlet
+    participant V as ViewResolver
+
+    D->>V: 帮我解析 home.html
+    V-->>D: 对应的 View
+    Note over D: 安排 View Rendering
+
+```
+
+按照书中目前的抽象层次，你可以将整个过程理解为：
+
+```mermaid
+
+flowchart TD
+    A["Controller"] -->|"返回 View Name"| B["home.html"]
+    B --> C["ViewResolver"]
+    C --> D["View"]
+    D -->|"Rendering"| E["HTML Content"]
+
+```
+
+严格来说，ViewResolver 负责解析 View Name，实际的内容生成或资源交付由后续的 View rendering 过程完成。书中暂时简化了这些内部细节。
+
+**为什么需要独立的 ViewResolver？**
+
+因为 Controller 只需要知道自己想要使用哪个 View。
+
+它不需要负责：
+
+- HTML 文件存放在哪里。
+- 如何读取文件。
+- 如何处理页面中的动态数据。
+- 如何生成最终的 HTML content。
+
+这些工作可以交给其他专门的 component。
+
+这其实又回到了 Chapter 4 一直强调的 **Separation of Responsibilities**。
+
+------
+
+**Step 7 — Returning the HTTP response**
+
+当 View rendering 完成后，HTML content 就会通过 Tomcat 返回给 Browser。
+
+简化后的 HTTP response 大概如下：
+
+```
+HTTP/1.1 200 OK
+Content-Type: text/html
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Home Page</title>
+</head>
+<body>
+    <h1>Welcome!</h1>
+</body>
+</html>
+```
+
+Browser 收到 HTTP response 后，解析其中的 HTML，并将结果显示在屏幕上。
+
+> **Welcome!**
+
+到这里，一个完整的 HTTP Request-Response Cycle 就结束了。
+
+------
+
+### **7.3.6 Why Is It Called MVC?**
+
+理解了整个过程以后，我们就可以回头理解 Spring MVC 这个名字。
+
+MVC 代表：
+
+- **M — Model**
+- **V — View**
+- **C — Controller**
+
+它是一种将不同 responsibility 分开的设计方式。
+
+**Model**
+
+Model 代表需要提供给 View 的数据。
+
+例如，在一个购物网站里面，你可能需要显示：
+
+```
+String username = "Alice";
+double totalPrice = 150.00;
+int cartItems = 3;
+```
+
+这些用于显示页面的数据可以放入 Model。
+
+不过，由于目前我们的页面只有固定的 `Welcome!`，所以暂时不需要显式提供 Model 数据。
+
+**View**
+
+View 负责呈现数据。
+
+在这个例子中，就是：
+
+```
+<h1>Welcome!</h1>
+```
+
+**Controller**
+
+Controller 负责处理 request，并决定需要提供什么数据、使用哪个 View。
+
+```
+@Controller
+public class MainController {
+
+    @RequestMapping("/home")
+    public String home() {
+        return "home.html";
+    }
+}
+```
+
+如果以后我们需要实现一个显示用户名字的页面，三者之间的关系就会更加明显。
+
+```mermaid
+
+flowchart TD
+    A["HTTP Request"] --> B["Controller"]
+
+    B -->|"准备数据"| C["Model<br/>username = Alice"]
+    B -->|"选择页面"| D["View<br/>Welcome, username!"]
+
+    C --> E["View Rendering"]
+    D --> E
+
+    E --> F["Welcome, Alice!"]
+    F --> G["HTTP Response"]
+
+```
+
+这也是为什么作者安排 Chapter 8 才开始介绍 Dynamic View。到时候你就会更清楚地看到 Model 在 MVC 中扮演的角色。
+
+------
+
+### **7.3.7 一个容易混淆的问题**
+
+**Tomcat、DispatcherServlet 和 Controller 有什么区别？**
+
+这三个 component 看起来都在处理 request，但它们处理的是不同层次的工作。
+
+你可以想象一家餐厅。
+
+| Component         | 餐厅中的角色             | Responsibility               |
+| ----------------- | ------------------------ | ---------------------------- |
+| Browser           | 顾客                     | 提出要求                     |
+| Tomcat            | 接待员                   | 接收顾客的要求，交给餐厅内部 |
+| DispatcherServlet | 餐厅经理                 | 协调整个处理过程             |
+| HandlerMapping    | 分工表                   | 查询应该由哪位厨师负责       |
+| Controller        | 厨师                     | 处理具体要求，决定提供什么   |
+| ViewResolver      | 查找餐具与摆盘方案的人员 | 找到对应的呈现方式           |
+| View              | 摆盘方式                 | 将结果呈现给顾客             |
+
+尤其要记住：
+
+**Tomcat 懂得如何处理 HTTP 通信，DispatcherServlet 懂得如何协调 Spring MVC，而你编写的 Controller 懂得你的 application 应该做什么。**
+
+------
+
+### **7.3.8 What Do We Actually Need to Implement?**
+
+回到书中的 Figure 7.18，你会发现作者特意使用不同的颜色来标记 Controller。
+
+这是有原因的。
+
+因为在整个 Spring MVC architecture 中，大部分 infrastructure 都已经由 Spring Boot 帮我们配置好了。
+
+| Component         | Provided or configured by |
+| ----------------- | ------------------------- |
+| Tomcat            | Spring Boot               |
+| DispatcherServlet | Spring Boot + Spring MVC  |
+| HandlerMapping    | Spring Boot + Spring MVC  |
+| ViewResolver      | Spring Boot + Spring MVC  |
+| Controller        | **Developer**             |
+| HTML document     | **Developer**             |
+
+所以我们只需要写：
+
+```
+@Controller
+public class MainController {
+
+    @RequestMapping("/home")
+    public String home() {
+        return "home.html";
+    }
+}
+```
+
+以及：
+
+```
+<h1>Welcome!</h1>
+```
+
+就能够完成整个 HTTP Request-Response Cycle。
+
+这就是 7.2 的 **The magic of Spring Boot** 和 7.3 的 **Spring MVC** 之间的联系。
+
+Spring MVC 提供处理 web request 的 architecture 和 components，而 Spring Boot 帮我们自动配置这些 components。
+
+------
+
+### **7.3.9 Summary — 整个 7.3 最应该记住的东西**
+
+如果这一节只能记住一张图，我建议你记住下面这张。
+
+```mermaid
+
+flowchart TD
+    A["Browser"] -->|"1. HTTP Request /home"| B["Tomcat"]
+    B -->|"2. 交给 Servlet"| C["DispatcherServlet"]
+
+    C -->|"3. 查询 Handler"| D["HandlerMapping"]
+    D -->|"MainController.home()"| C
+
+    C -->|"4. 调用 home()"| E["Controller"]
+    E -->|"返回 View Name"| C
+
+    C -->|"5. 解析 View Name"| F["ViewResolver"]
+    F -->|"返回 View"| C
+
+    C -->|"6. Render View"| G["HTML Content"]
+    G --> H["Tomcat"]
+    H -->|"7. HTTP Response"| I["Browser 显示 Welcome!"]
+
+    style C fill:#dbeafe,stroke:#2563eb,stroke-width:3px
+    style E fill:#dcfce7,stroke:#16a34a,stroke-width:3px
+
+```
+
+整个过程其实可以归纳为三个核心问题。
+
+| Question                        | Component      |
+| ------------------------------- | -------------- |
+| 这个 request 应该交给谁处理？   | HandlerMapping |
+| 收到这个 request 后应该做什么？ | Controller     |
+| 应该使用哪个 View 来呈现结果？  | ViewResolver   |
+
+而 **DispatcherServlet 负责协调这三个问题的解决过程**。
+
+作者在 Chapter 7 的最后也特别提醒读者，不要急着学习更多 annotation 或者更复杂的功能。
+
+因为接下来的 Chapter 8，无论是 Dynamic View、Request Parameters、GET、POST，都是建立在这个 Spring MVC request flow 的基础之上。
+
+只要你真正理解了 Figure 7.18，后面学习的每个新功能，你就能够知道它被加入到了整个流程的哪个位置，以及它为什么需要存在。
