@@ -45,6 +45,7 @@ typora-copy-images-to: "./assets"
 37. [Time Based Key-Value Store](#37-time-based-key-value-store)
 38. [Invert Binary Tree](#38-invert-binary-tree)
 39. [Maximum Depth of Binary Tree](#39-maximum-depth-of-binary-tree)
+40. [Diameter of Binary Tree](#40-diameter-of-binary-tree)
 
 ---
 
@@ -16342,3 +16343,987 @@ public int solve(TreeNode root) {
 **学习 Recursion 最重要的一点，就是先明确每一次 Method Call 应该返回什么，然后相信 Recursive Call 能够正确解决规模更小的问题。**
 
 在设计 Solution 时，你只需要专注于当前 Node 应该如何利用两个 Child 返回的结果，不需要一开始就在脑海中模拟整棵 Tree 的所有 Recursive Call。
+
+---
+
+## 40. Diameter of Binary Tree
+
+### 40.1 Question
+
+**LeetCode 543**
+
+题目给你一个 Binary Tree 的 `root`，要求你找出整个 Tree 的 **Diameter**。
+
+什么是 Diameter？
+
+你应该还记得数学里面 Circle 的 Diameter，它是穿过圆心、连接圆上两个点的最长线段。
+
+类似地，在 Tree 里面，Diameter 指的是：
+
+**任意两个 Node 之间，最长的 Path 的长度。**
+
+这里有三个非常重要的条件。
+
+- 可以从任意一个 Node 开始，到任意一个 Node 结束。
+- Path 不一定需要经过 Root。
+- Path 的长度是根据 Edge 的数量计算，每个 Node 在同一条 Path 中只能经过一次。
+
+什么是 Edge？
+
+假设我们有以下三个 Node：
+
+```
+    1
+   / \
+  2   3
+```
+
+Node 与 Node 之间的连接线就叫作 Edge。
+
+假设我们从 Node 2 走到 Node 3：
+
+```
+2 ─── 1 ─── 3
+```
+
+| Property    | Quantity |
+| ----------- | -------- |
+| Nodes       | 3        |
+| Edges       | 2        |
+| Path Length | 2        |
+
+所以：
+
+\[ \text{Path Length} = \text{Number of Nodes} - 1 \]
+
+理解 Example
+
+Example 1
+
+```
+Input: root = [1,2,3,4,5]
+Output: 3
+```
+
+对应的 Binary Tree：
+
+```
+          1
+         / \
+        2   3
+       / \
+      4   5
+```
+
+现在假设你是一个人，可以沿着这些线行走，但是不能重复经过同一个 Node。
+
+我们尝试不同的路线。
+
+| Path              | Edge Count |
+| ----------------- | ---------- |
+| 1 → 2             | 1          |
+| 1 → 2 → 4         | 2          |
+| 4 → 2 → 5         | 2          |
+| **4 → 2 → 1 → 3** | **3**      |
+| **5 → 2 → 1 → 3** | **3**      |
+
+最长的 Path 是：
+
+```
+         ❶
+        ╱ ╲
+       ❷   ❸
+      ╱ \
+     ❹   5
+4 → 2 → 1 → 3
+```
+
+总共经过 3 个 Edge，所以答案是 `3`。
+
+Example 2
+
+```
+Input: root = [1,2]
+Output: 1
+      1
+     /
+    2
+```
+
+最长的 Path：
+
+```
+2 → 1
+```
+
+只有一个 Edge，所以答案是 `1`。
+
+如果只有一个 Node 呢？
+
+```
+    1
+```
+
+虽然有一个 Node，但是没有任何 Edge。
+
+所以答案是 `0`。
+
+### 40.2 Idea
+
+这道题其实和你之前做过的 **LeetCode 104 — Maximum Depth of Binary Tree** 有非常密切的关系。
+
+如果你理解了上一题的 Recursion，这道题只需要在原来的基础上，多思考一个问题。
+
+> 当我们计算每一个 Node 的 Height 时，能不能顺便计算出经过这个 Node 的最长 Path？
+
+我们从最基本的概念开始理解。
+
+如何想到解决方法？
+
+先不要想着写 Code。
+
+假设我给你以下 Binary Tree：
+
+```
+              1
+            /   \
+           2     3
+          / \     \
+         4   5     6
+        /
+       7
+```
+
+现在我限制你：
+
+**你所选择的 Path 必须经过 Node 1，那么最长的 Path 是多少？**
+
+你会怎么做？
+
+很自然地，你会先寻找左边能够走到最远的地方，然后寻找右边能够走到最远的地方。
+
+Step 1 — 寻找左边最远的距离
+
+```
+              1
+            /
+           2
+          /
+         4
+        /
+       7
+1 → 2 → 4 → 7
+```
+
+距离是 3。
+
+Step 2 — 寻找右边最远的距离
+
+```
+              1
+               \
+                3
+                 \
+                  6
+1 → 3 → 6
+```
+
+距离是 2。
+
+Step 3 — 将两边连接起来
+
+```
+              ❶
+            ╱   ╲
+           ❷     ❸
+          ╱ \     ╲
+         ❹   5     ❻
+        ╱
+       ❼
+7 → 4 → 2 → 1 → 3 → 6
+```
+
+因此：
+
+\[ 3+2=5 \]
+
+我们发现了一个非常重要的规律。
+
+**经过某个 Node，并以它为最高点的最长 Path，等于左右两边向下延伸的最大距离之和。**
+
+如果我们使用 Node 数量来计算 Subtree Height，就可以写成：
+
+\[ \boxed{DiameterCandidate=LeftHeight+RightHeight} \]
+
+这就是整道题的核心公式。
+
+为什么不能只计算 Root 的 Diameter？
+
+你可能会想，那不是很简单吗？
+
+直接计算 Root 的 Left Subtree Height 和 Right Subtree Height，然后加起来就好了。
+
+```
+return maxDepth(root.left) + maxDepth(root.right);
+```
+
+但是还记得题目里面的这句话吗？
+
+> This path may or may not pass through the root.
+
+来看以下例子。
+
+```
+              1
+             /
+            2
+           / \
+          3   4
+         /     \
+        5       6
+       /         \
+      7           8
+```
+
+如果我们只考虑经过 Node 1 的最长 Path：
+
+```
+7 → 5 → 3 → 2 → 1
+```
+
+长度是 `4`。
+
+但是如果我们考虑经过 Node 2 的最长 Path：
+
+```
+              1
+             /
+            ❷
+           ╱ ╲
+          ❸   ❹
+         ╱     ╲
+        ❺       ❻
+       ╱         ╲
+      ❼           ❽
+7 → 5 → 3 → 2 → 4 → 6 → 8
+```
+
+长度是 `6`。
+
+| Node | Left Height | Right Height | Diameter Candidate |
+| ---- | ----------- | ------------ | ------------------ |
+| 1    | 4           | 0            | 4                  |
+| 2    | 3           | 3            | **6**              |
+| 3    | 2           | 0            | 2                  |
+| 4    | 0           | 2            | 2                  |
+
+真正的答案是 `6`。
+
+所以我们需要：
+
+**把每一个 Node 都当作潜在的 Path 最高点，计算它的 Left Height + Right Height，然后保留最大的结果。**
+
+那么，如何访问每一个 Node，同时又获得它左右两边的 Height？
+
+这正是 DFS 和 Recursion 可以帮助我们的地方。
+
+回顾 LeetCode 104 — Maximum Depth of Binary Tree
+
+你之前做过的 Maximum Depth，应该还记得以下 Code：
+
+```
+class Solution {
+    public int maxDepth(TreeNode root) {
+        if (root == null) {
+            return 0;
+        }
+
+        int left = maxDepth(root.left);
+        int right = maxDepth(root.right);
+
+        return 1 + Math.max(left, right);
+    }
+}
+```
+
+假设有以下 Tree：
+
+```
+          1
+         / \
+        2   3
+       / \
+      4   5
+```
+
+每一个 Node 对应的 Height（这里使用 Node 数量计算）：
+
+```
+          1 (3)
+         / \
+    (2) 2   3 (1)
+       / \
+  (1) 4   5 (1)
+```
+
+当我们执行：
+
+```
+int left = maxDepth(root.left);
+int right = maxDepth(root.right);
+```
+
+其实我们已经获得了解决 Diameter 所需要的全部信息！
+
+我们只需要在 `return` 之前增加一行：
+
+```
+diameter = Math.max(diameter, left + right);
+```
+
+就可以顺便记录最长的 Path。
+
+### 40.3 Solution
+
+Java — Postorder DFS
+
+```
+class Solution {
+
+    private int diameter = 0;
+
+    public int diameterOfBinaryTree(TreeNode root) {
+        diameter = 0;
+        height(root);
+        return diameter;
+    }
+
+    private int height(TreeNode node) {
+
+        if (node == null) {
+            return 0;
+        }
+
+        int left = height(node.left);
+        int right = height(node.right);
+
+        diameter = Math.max(diameter, left + right);
+
+        return 1 + Math.max(left, right);
+    }
+}
+```
+
+这道题使用的是 **DFS (Depth-First Search) + Postorder Traversal**。
+
+我们接下来逐行理解。
+
+Code Explanation
+
+创建一个变量记录最大的 Diameter
+
+```
+private int diameter = 0;
+```
+
+我们需要一个变量来记住目前为止所发现的最长 Path。
+
+因为每一次 Recursive Call 都有自己的 Local Variables，所以我们将 `diameter` 放在 Class Level，让所有 Recursive Call 都可以更新同一个变量。
+
+例如：
+
+```
+Initially             diameter = 0
+
+Visit Node 4          diameter = 0
+Visit Node 5          diameter = 0
+Visit Node 2          diameter = 2
+Visit Node 3          diameter = 2
+Visit Node 1          diameter = 3
+```
+
+它就像一个记录最高分的 Scoreboard。
+
+Main Method
+
+```
+public int diameterOfBinaryTree(TreeNode root) {
+    diameter = 0;
+    height(root);
+    return diameter;
+}
+```
+
+首先将 `diameter` 重置为 `0`，这样即使重复使用同一个 Solution Object，也不会保留上一次的结果。
+
+然后从 Root 开始执行 DFS。
+
+注意这里：
+
+```
+height(root);
+```
+
+为什么没有使用它的 Return Value？
+
+因为 `height()` 的 Return Value 是 Tree 的 Height，而我们最终需要的是遍历过程中记录下来的最大 Diameter。
+
+Base Case
+
+```
+if (node == null) {
+    return 0;
+}
+```
+
+如果当前 Node 是 `null`，代表这里没有任何 Node，所以 Height 是 `0`。
+
+例如：
+
+```
+          4
+         / \
+      null null
+```
+
+当我们调用：
+
+```
+height(null)
+```
+
+就会得到 `0`。
+
+因此 Node 4 的 Height 是：
+
+```
+return 1 + Math.max(0, 0);
+```
+
+结果是 `1`。
+
+计算 Left Height 和 Right Height
+
+```
+int left = height(node.left);
+int right = height(node.right);
+```
+
+假设当前正在处理 Node 1。
+
+```
+          1
+         / \
+        2   3
+       / \
+      4   5
+```
+
+那么：
+
+```
+int left = height(node.left);   // height(2) = 2
+int right = height(node.right); // height(3) = 1
+```
+
+我们获得：
+
+```
+left = 2;
+right = 1;
+```
+
+更新 Diameter
+
+```
+diameter = Math.max(diameter, left + right);
+```
+
+这是整道题最关键的一行。
+
+```
+left + right
+```
+
+代表以当前 Node 为最高点的最长 Path。
+
+```
+Math.max(diameter, left + right)
+```
+
+代表比较之前发现的最长 Path 和当前发现的最长 Path，保留更大的值。
+
+例如：
+
+```
+diameter = Math.max(2, 2 + 1);
+```
+
+结果：
+
+```
+diameter = 3;
+```
+
+这里你可能会有一个疑问。
+
+为什么这里不需要 `+1`？
+
+因为我们计算的 Height 使用 Node 数量，而 Diameter 使用 Edge 数量。
+
+```
+          1
+         / \
+        2   3
+       /
+      4
+```
+
+Left Subtree 有两个 Node：
+
+```
+2 → 4
+```
+
+但是从 Node 1 出发：
+
+```
+1 → 2 → 4
+```
+
+刚好也是两个 Edge。
+
+同样地，Right Subtree 有一个 Node，从 Node 1 出发也刚好有一个 Edge。
+
+因此：
+
+```
+Left Height  = 2
+Right Height = 1
+
+Diameter     = 2 + 1
+             = 3
+```
+
+从数学上来看：
+
+\[ \begin{aligned} \text{Total Nodes} &= Left+Right+1\\ \text{Total Edges} &= \text{Total Nodes}-1\\ &=Left+Right+1-1\\ &=Left+Right \end{aligned} \]
+
+Return Height
+
+```
+return 1 + Math.max(left, right);
+```
+
+这里可能是整道题最容易让人混淆的地方。
+
+**为什么刚刚计算的是 `left + right`，现在 Return 的却是 `1 + Math.max(left, right)`？**
+
+因为这两个计算有不同的目的。
+
+假设我们有以下 Tree：
+
+```
+              1
+             /
+            2
+           / \
+          3   4
+         /     \
+        5       6
+```
+
+现在我们正在处理 Node 2。
+
+```
+            2
+           / \
+          3   4
+         /     \
+        5       6
+left = 2;
+right = 2;
+```
+
+计算 Diameter 时，可以同时使用左右两边
+
+```
+5 → 3 → 2 → 4 → 6
+left + right = 4;
+```
+
+因为我们可以从左边走上来，再从右边走下去。
+
+Return 给 Parent 时，只能选择其中一边
+
+假设 Node 1 想知道，通过 Node 2 最远可以走到哪里。
+
+它可以选择：
+
+```
+1 → 2 → 3 → 5
+```
+
+或者：
+
+```
+1 → 2 → 4 → 6
+```
+
+但是它不能这样走：
+
+```
+1 → 2 → 3 → 5 → 3 → 2 → 4 → 6
+```
+
+因为这样会重复经过 Node 3 和 Node 2。
+
+一条 Path 不能分叉。
+
+因此，当我们向 Parent 返回 Height 时，只能选择较长的其中一边，再加上当前 Node 自己。
+
+```
+return 1 + Math.max(left, right);
+```
+
+即：
+
+```
+return 1 + Math.max(2, 2);
+```
+
+结果是 `3`。
+
+这就是为什么我们需要两个不同的公式。
+
+|                  | Diameter Candidate     | Height                      |
+| ---------------- | ---------------------- | --------------------------- |
+| Formula          | `left + right`         | `1 + Math.max(left, right)` |
+| 计算目的         | 更新目前最长的 Path    | 提供给 Parent 继续计算      |
+| 可以使用两边吗？ | 可以                   | 只能选择一边                |
+| 单位             | Edges                  | Nodes                       |
+| 如何保存？       | 更新 Instance Variable | Return Value                |
+
+完整 Dry Run
+
+现在我们使用题目的 Example 1，模拟整个 Recursion 的执行过程。
+
+```
+          1
+         / \
+        2   3
+       / \
+      4   5
+```
+
+初始状态：
+
+```
+diameter = 0;
+```
+
+Step 1 — 进入 Node 1
+
+```
+height(1)
+```
+
+执行：
+
+```
+int left = height(2);
+```
+
+此时 Node 1 必须等待 Node 2 的结果。
+
+Step 2 — 进入 Node 2
+
+```
+height(2)
+```
+
+执行：
+
+```
+int left = height(4);
+```
+
+Node 2 也必须等待 Node 4 的结果。
+
+Step 3 — 处理 Node 4
+
+```
+          4
+         / \
+      null null
+left = 0;
+right = 0;
+
+diameter = Math.max(0, 0 + 0); // 0
+
+return 1 + Math.max(0, 0);     // 1
+```
+
+Node 4 返回 `1` 给 Node 2。
+
+Step 4 — 处理 Node 5
+
+```
+          5
+         / \
+      null null
+left = 0;
+right = 0;
+
+diameter = Math.max(0, 0 + 0); // 0
+
+return 1 + Math.max(0, 0);     // 1
+```
+
+Node 5 返回 `1` 给 Node 2。
+
+Step 5 — 回到 Node 2
+
+现在 Node 2 已经获得左右两边的 Height。
+
+```
+          2
+         / \
+        4   5
+       (1) (1)
+left = 1;
+right = 1;
+
+diameter = Math.max(0, 1 + 1); // 2
+
+return 1 + Math.max(1, 1);     // 2
+```
+
+我们发现了一条长度为 `2` 的 Path。
+
+```
+4 → 2 → 5
+```
+
+目前：
+
+```
+diameter = 2;
+```
+
+Node 2 返回 Height `2` 给 Node 1。
+
+Step 6 — 处理 Node 3
+
+```
+left = 0;
+right = 0;
+
+diameter = Math.max(2, 0 + 0); // 2
+
+return 1 + Math.max(0, 0);     // 1
+```
+
+虽然当前 Path 长度是 `0`，但是之前已经发现了长度为 `2` 的 Path，所以 `diameter` 保持不变。
+
+Step 7 — 回到 Node 1
+
+```
+          1
+         / \
+        2   3
+       (2) (1)
+left = 2;
+right = 1;
+
+diameter = Math.max(2, 2 + 1); // 3
+
+return 1 + Math.max(2, 1);     // 3
+```
+
+发现了更长的 Path：
+
+```
+4 → 2 → 1 → 3
+```
+
+最终：
+
+```
+return diameter; // 3
+```
+
+整个执行过程总结
+
+按照实际完成计算的顺序：
+
+| Order | Node | Left | Right | Left + Right | Global Diameter | Return Height |
+| ----- | ---- | ---- | ----- | ------------ | --------------- | ------------- |
+| 1     | 4    | 0    | 0     | 0            | 0               | 1             |
+| 2     | 5    | 0    | 0     | 0            | 0               | 1             |
+| 3     | 2    | 1    | 1     | 2            | **2**           | 2             |
+| 4     | 3    | 0    | 0     | 0            | 2               | 1             |
+| 5     | 1    | 2    | 1     | 3            | **3**           | 3             |
+
+注意，虽然我们从 Node 1 开始调用，但是实际完成计算的顺序是：
+
+```
+4 → 5 → 2 → 3 → 1
+```
+
+这就是 **Postorder Traversal**。
+
+```
+Left → Right → Current Node
+```
+
+因为我们必须先知道 Children 的 Height，才能计算当前 Node 的 Height 和 Diameter Candidate。
+
+Recursion Flowchart
+
+```mermaid
+
+flowchart TD
+    A["height(1)"] --> B["height(2)"]
+    A --> C["height(3)"]
+
+    B --> D["height(4)"]
+    B --> E["height(5)"]
+
+    D --> F["Left = 0, Right = 0<br/>Diameter = 0<br/>Return 1"]
+    E --> G["Left = 0, Right = 0<br/>Diameter = 0<br/>Return 1"]
+
+    F --> H["Node 2<br/>Left = 1, Right = 1<br/>Diameter = 2<br/>Return 2"]
+    G --> H
+
+    C --> I["Node 3<br/>Left = 0, Right = 0<br/>Diameter = 2<br/>Return 1"]
+
+    H --> J["Node 1<br/>Left = 2, Right = 1<br/>Diameter = 3<br/>Return 3"]
+    I --> J
+
+    J --> K["Final Answer = 3"]
+
+    style H fill:#dbeafe,stroke:#2563eb,color:#000
+    style J fill:#dbeafe,stroke:#2563eb,color:#000
+    style K fill:#dcfce7,stroke:#16a34a,color:#000
+
+```
+
+Complexity Analysis
+
+Time Complexity — O(n)
+
+每一个 Node 都只会被访问一次。
+
+每一次访问只需要执行一些固定的操作：
+
+```
+diameter = Math.max(diameter, left + right);
+
+return 1 + Math.max(left, right);
+```
+
+这些操作都是 O(1)。
+
+因此，如果有 n 个 Node：
+
+\[ O(n)\times O(1)=O(n) \]
+
+我们不需要为每一个 Node 重新遍历它的整个 Subtree 来计算 Height。
+
+Space Complexity — O(h)
+
+这里的 `h` 代表 Tree 的 Height。
+
+主要的额外空间来自 Recursion Call Stack。
+
+Balanced Binary Tree
+
+```
+          1
+        /   \
+       2     3
+      / \   / \
+     4   5 6   7
+```
+
+Call Stack 最大深度约为：
+
+\[ O(\log n) \]
+
+Skewed Binary Tree
+
+```
+    1
+     \
+      2
+       \
+        3
+         \
+          4
+           \
+            5
+```
+
+Call Stack 最大深度为：
+
+\[ O(n) \]
+
+| Complexity          | Result   |
+| ------------------- | -------- |
+| Time Complexity     | O(n)     |
+| Space Complexity    | O(h)     |
+| Balanced Tree Space | O(log n) |
+| Worst-case Space    | O(n)     |
+
+最后，你真正需要理解的东西
+
+把 LeetCode 104 和 543 放在一起看。
+
+LeetCode 104 — Maximum Depth
+
+```
+int left = maxDepth(root.left);
+int right = maxDepth(root.right);
+
+return 1 + Math.max(left, right);
+```
+
+LeetCode 543 — Diameter of Binary Tree
+
+```
+int left = height(node.left);
+int right = height(node.right);
+
+diameter = Math.max(diameter, left + right);
+
+return 1 + Math.max(left, right);
+```
+
+你会发现，核心逻辑其实只多了一行。
+
+```
+diameter = Math.max(diameter, left + right);
+```
+
+这道题值得学习的地方是一个非常常见的 Tree Recursion 思维方式：
+
+**一个 Recursive Function 可以在返回信息给 Parent 的同时，利用当前获得的信息更新整道题的答案。**
+
+以后遇到类似的 Binary Tree 题目，可以先问自己三个问题：
+
+1. 我需要从 Left Child 和 Right Child 获得什么信息？
+2. 获得这些信息后，我可以在当前 Node 计算什么？
+3. 我需要 Return 什么信息给 Parent？
+
+对于这道题：
+
+| Question               | Answer                        |
+| ---------------------- | ----------------------------- |
+| Children 提供什么？    | Height                        |
+| 当前 Node 计算什么？   | `left + right`，更新 Diameter |
+| Return 什么给 Parent？ | `1 + Math.max(left, right)`   |
+
+记住一句话就好：
+
+**计算 Diameter 时，可以连接左右两边。计算 Height 时，只能选择较长的一边。**
