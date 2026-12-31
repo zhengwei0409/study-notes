@@ -9858,3 +9858,1157 @@ Stop-and-Wait 的公式：
 
 - Go-Back-N（GBN）
 - Selective Repeat（SR）
+
+### 3.4.3 Go-Back-N (GBN)
+
+还记得上一节 **3.4.2 Pipelined Reliable Data Transfer Protocols** 吗？
+
+我们发现 `rdt3.0` 虽然已经能够实现 Reliable Data Transfer，但是它有一个非常严重的性能问题。
+
+每次 Sender 发送一个 packet 后，都必须等待 Receiver 返回 ACK，才能继续发送下一个 packet。
+
+如果 Sender 只需要 8 microseconds 就能发送一个 packet，却需要等待大约 30 milliseconds 才能收到 ACK，那么绝大部分时间，Sender 都处于等待状态。
+
+为了解决这个问题，我们引入了 **Pipelining**。
+
+允许 Sender 在等待 ACK 的过程中，继续发送其他 packets。
+
+这样可以大幅提高 Sender utilization。
+
+但是上一节我们只是提出了这个想法，还没有真正设计出一个能够支持 Pipelining 的 Reliable Data Transfer Protocol。
+
+现在，我们就尝试自己设计一个。
+
+------
+
+**1. Sender 可以连续发送多少个 Packets？**
+
+假设现在 Sender 有大量数据需要发送，我们允许它使用 Pipelining。
+
+```
+Sender                         Receiver
+   │                               │
+   │──────── Packet 0 ────────────►│
+   │──────── Packet 1 ────────────►│
+   │──────── Packet 2 ────────────►│
+   │──────── Packet 3 ────────────►│
+   │──────── Packet 4 ────────────►│
+   │──────── Packet 5 ────────────►│
+   │──────── Packet 6 ────────────►│
+   │             ...               │
+```
+
+看起来很好，Sender 不再需要一直等待了。
+
+但是我们马上遇到第一个问题。
+
+**Sender 可以无限制地发送 packets 吗？**
+
+想象一下，如果 Sender 发送数据的速度远远超过 Receiver 处理数据的速度，会发生什么？
+
+Receiver 的 buffer 最终可能会被填满。
+
+即使 Receiver 有足够的处理能力，中间的 Network 也未必能够承受这么多流量。
+
+除此之外，还记得为什么 Sender 需要保存已经发送的 packet 吗？
+
+因为如果 packet 丢失了，Sender 需要进行 retransmission。如果允许无限发送尚未被确认的 packets，Sender 自己也可能需要大量 memory 来保存它们。
+
+因此，我们决定加入第一条规则。
+
+> **Rule 1：Sender 同时最多只能拥有 N 个 unacknowledged packets。**
+
+这里的 unacknowledged packets 指的是已经发送出去，但是 Sender 尚未收到相应确认的 packets。
+
+为了方便理解，接下来我们整节都使用同一个例子。
+
+假设：
+
+\[ N=4 \]
+
+那么 Sender 最多可以连续发送四个 packets，而不需要等待任何 ACK。
+
+```
+Sender                         Receiver
+   │                               │
+   │──────── Packet 0 ────────────►│
+   │──────── Packet 1 ────────────►│
+   │──────── Packet 2 ────────────►│
+   │──────── Packet 3 ────────────►│
+   │                               │
+   │          Waiting...           │
+```
+
+此时已经有四个 unacknowledged packets。
+
+Sender 必须暂停发送新的 packet。
+
+那么，它需要等到什么时候？
+
+------
+
+**2. Sender 什么时候可以继续发送？**
+
+假设现在 Receiver 成功收到了 Packet 0，于是返回 ACK0。
+
+```
+Sender                         Receiver
+   │                               │
+   │──────── Packet 0 ────────────►│
+   │──────── Packet 1 ────────────►│
+   │──────── Packet 2 ────────────►│
+   │──────── Packet 3 ────────────►│
+   │                               │
+   │◄───────── ACK0 ───────────────│
+   │                               │
+```
+
+现在 Sender 知道 Packet 0 已经成功抵达。
+
+那么目前还有多少个 unacknowledged packets？
+
+三个。
+
+分别是 Packet 1、2 和 3。
+
+既然我们允许最多四个 unacknowledged packets，那么现在就可以再发送一个 Packet 4。
+
+```
+Sender                         Receiver
+   │                               │
+   │◄───────── ACK0 ───────────────│
+   │                               │
+   │──────── Packet 4 ────────────►│
+   │                               │
+```
+
+接下来，如果 Sender 收到了 ACK1 呢？
+
+同样的道理，现在又腾出了一个位置，可以发送 Packet 5。
+
+我们把整个过程整理一下。
+
+| Event         | 当前 unacknowledged packets | 数量 |
+| ------------- | --------------------------- | ---- |
+| Send Packet 0 | 0                           | 1    |
+| Send Packet 1 | 0, 1                        | 2    |
+| Send Packet 2 | 0, 1, 2                     | 3    |
+| Send Packet 3 | 0, 1, 2, 3                  | 4    |
+| Receive ACK0  | 1, 2, 3                     | 3    |
+| Send Packet 4 | 1, 2, 3, 4                  | 4    |
+| Receive ACK1  | 2, 3, 4                     | 3    |
+| Send Packet 5 | 2, 3, 4, 5                  | 4    |
+
+有没有注意到一个规律？
+
+最开始，Sender 可以发送的范围是 Packet 0 到 Packet 3。
+
+收到 ACK0 后，范围变成 Packet 1 到 Packet 4。
+
+收到 ACK1 后，范围又变成 Packet 2 到 Packet 5。
+
+我们可以把这个范围想象成一个固定大小的 Window。
+
+|            | 0    | 1    | 2    | 3    | 4    | 5    | 6    | 7    |
+| ---------- | ---- | ---- | ---- | ---- | ---- | ---- | ---- | ---- |
+| Initially  | 🟦    | 🟦    | 🟦    | 🟦    |      |      |      |      |
+| After ACK0 | ✅    | 🟦    | 🟦    | 🟦    | 🟦    |      |      |      |
+| After ACK1 | ✅    | ✅    | 🟦    | 🟦    | 🟦    | 🟦    |      |      |
+| After ACK2 | ✅    | ✅    | ✅    | 🟦    | 🟦    | 🟦    | 🟦    |      |
+| After ACK3 | ✅    | ✅    | ✅    | ✅    | 🟦    | 🟦    | 🟦    | 🟦    |
+
+🟦 代表目前 Window 覆盖的范围。
+
+随着 ACK 不断抵达，这个 Window 就不断向右移动。
+
+因此，我们给这个机制取了一个名字。
+
+**Sliding Window**
+
+而刚才我们定义的 N，就叫作 **Window Size**。
+
+这也是为什么 GBN 属于一种 Sliding Window Protocol。
+
+到这里，我们已经解决了两个问题：
+
+- Sender 可以同时发送多少个尚未被确认的 packets？
+- Sender 什么时候可以继续发送新的 packets？
+
+如果所有 packets 都能够正常抵达，目前的设计就可以很好地运行。
+
+但是，我们还没有考虑 packet loss。
+
+------
+
+**3. 如果中间有一个 Packet 丢失了呢？**
+
+我们继续使用刚才的例子，N = 4。
+
+Sender 连续发送 Packet 0、1、2、3。
+
+但是这一次，Packet 2 在传输过程中丢失了。
+
+```
+Sender                         Receiver
+   │                               │
+   │──────── Packet 0 ────────────►│ ✅
+   │──────── Packet 1 ────────────►│ ✅
+   │──────── Packet 2 ────❌       │
+   │──────── Packet 3 ────────────►│ ❓
+   │                               │
+```
+
+现在我们暂时站在 Receiver 的角度思考。
+
+Receiver 成功收到 Packet 0 和 Packet 1。
+
+按照顺序，接下来应该收到 Packet 2。
+
+但是实际抵达的却是 Packet 3。
+
+而且 Packet 3 的 checksum 完全正确，其内容没有任何损坏。
+
+Receiver 应该怎么办？
+
+首先，我们不能直接将 Packet 3 的数据交给 upper layer。
+
+为什么？
+
+假设 Sender 原本想发送的内容是：
+
+| Packet   | Data       |
+| -------- | ---------- |
+| Packet 0 | I          |
+| Packet 1 | love       |
+| Packet 2 | computer   |
+| Packet 3 | networking |
+
+原本正确的数据是：
+
+> I love computer networking
+
+如果 Receiver 直接将 Packet 3 交给 upper layer，就会变成：
+
+> I love networking
+
+即使 Packet 2 之后重新抵达，也可能变成：
+
+> I love networking computer
+
+数据的顺序已经错误了。
+
+而我们之前在 Section 3.4 学习过，Reliable Data Transfer 需要保证数据按照原本的顺序交付。
+
+因此，现在有两个合理的选择。
+
+*选择 A：暂时保存 Packet 3*
+
+Receiver 可以先把 Packet 3 放进 buffer。
+
+等到 Packet 2 重新抵达后，再按照正确的顺序交给 upper layer。
+
+这个方法没有问题，但是 Receiver 需要额外的 memory，也需要管理那些提前抵达的 packets。
+
+*选择 B：直接丢弃 Packet 3*
+
+Receiver 可以选择一个更简单的做法。
+
+既然我现在正在等待 Packet 2，那么除了 Packet 2 以外，其他 packets 我都不接受。
+
+等 Sender 之后重新发送就可以了。
+
+书中介绍的 GBN 采用了选择 B。
+
+因此，我们加入第二条规则。
+
+> **Rule 2：Receiver 只接受正确且按照顺序抵达的 packet，所有 out-of-order packets 都会被丢弃。**
+
+这样设计之后，Receiver 其实只需要记住一件事情。
+
+**我现在正在等待哪一个 packet？**
+
+我们可以使用一个变量记录它。
+
+```
+int expectedseqnum = 0;
+```
+
+这个名字就是 Expected Sequence Number。
+
+看看它是如何变化的。
+
+| Received packet | expectedseqnum | Action  | 更新后 |
+| --------------- | -------------- | ------- | ------ |
+| Packet 0        | 0              | Accept  | 1      |
+| Packet 1        | 1              | Accept  | 2      |
+| Packet 2        | 2              | Lost    | 2      |
+| Packet 3        | 2              | Discard | 2      |
+| Packet 4        | 2              | Discard | 2      |
+| Packet 5        | 2              | Discard | 2      |
+
+无论 Packet 3、4、5 有没有损坏，Receiver 都会丢弃它们。
+
+因为它始终在等待 Packet 2。
+
+现在我们已经决定了 Receiver 如何处理 out-of-order packets。
+
+但是还有一个问题。
+
+Receiver 丢弃 Packet 3 后，应该回复什么 ACK？
+
+------
+
+**4. Receiver 应该如何发送 ACK？**
+
+让我们先思考目前 Receiver 的状态。
+
+它已经正确收到了 Packet 0 和 Packet 1。
+
+Packet 2 没有抵达。
+
+Packet 3 虽然抵达了，但是已经被丢弃。
+
+因此，如果 Receiver 想告诉 Sender 自己目前的接收进度，它可以说：
+
+> 我目前已经按照正确的顺序收到了 Packet 1 为止，后面的数据我还不能确认。
+
+我们可以用一个很简单的 ACK 来表达这句话。
+
+```
+ACK1
+```
+
+如果接下来 Packet 4 抵达呢？
+
+由于 Packet 2 还是没有抵达，Receiver 的进度没有发生任何变化。
+
+因此它再次发送 ACK1。
+
+Packet 5 抵达时也一样。
+
+| Received packet | Action  | Response |
+| --------------- | ------- | -------- |
+| Packet 0        | Accept  | ACK0     |
+| Packet 1        | Accept  | ACK1     |
+| Packet 2        | Lost    | —        |
+| Packet 3        | Discard | ACK1     |
+| Packet 4        | Discard | ACK1     |
+| Packet 5        | Discard | ACK1     |
+
+仔细观察，你会发现这里的 ACK 有一个非常有用的性质。
+
+假设 Receiver 发送了 ACK5。
+
+根据刚才制定的 Rule 2，Receiver 必须先接受 Packet 0，才能接受 Packet 1。
+
+必须先接受 Packet 1，才能接受 Packet 2。
+
+以此类推。
+
+所以，既然 Receiver 已经能够发送 ACK5，就可以推断出 Packet 0、1、2、3、4、5 全部都已经成功被接收。
+
+这意味着一个 ACK 就可以同时确认多个 packets。
+
+这种设计叫作 **Cumulative Acknowledgment**。
+
+> **Rule 3：ACK n 表示 Receiver 已经正确且按照顺序收到了所有截至 Packet n 的 packets，包括 Packet n 本身。**
+
+例如：
+
+| ACK  | 确认的 Packets |
+| ---- | -------------- |
+| ACK0 | 0              |
+| ACK1 | 0, 1           |
+| ACK2 | 0, 1, 2        |
+| ACK3 | 0, 1, 2, 3     |
+| ACK4 | 0, 1, 2, 3, 4  |
+
+**这个设计有什么好处？**
+
+假设这一次所有 packets 都正确抵达了，但是 ACK1 在回来的路上丢失了。
+
+```
+Sender                         Receiver
+   │                               │
+   │──────── Packet 0 ────────────►│
+   │──────── Packet 1 ────────────►│
+   │──────── Packet 2 ────────────►│
+   │                               │
+   │◄───────── ACK0 ───────────────│
+   │            ❌──── ACK1 ───────│
+   │◄───────── ACK2 ───────────────│
+   │                               │
+```
+
+Sender 没有收到 ACK1。
+
+它需要重新发送 Packet 1 吗？
+
+不需要。
+
+因为它后来收到了 ACK2，而 ACK2 本身就已经包含了 Packet 1 的确认信息。
+
+所以即使某些 ACK 丢失，只要后续的 Cumulative ACK 及时抵达，Sender 仍然能够知道之前的 packets 已经被成功接收。
+
+这也意味着 Sliding Window 有时可以一次向前移动多个位置。
+
+------
+
+**5. Sender 如何发现 Packet 丢失？**
+
+现在回到我们原本的例子。
+
+Packet 2 丢失了。
+
+我们已经知道 Receiver 会怎么做，但是 Sender 又怎么知道 Packet 2 丢失了呢？
+
+让我们从 Sender 的角度重新观察整个过程。
+
+```
+Sender                         Receiver
+   │                               │
+   │──────── Packet 0 ────────────►│ Accept
+   │──────── Packet 1 ────────────►│ Accept
+   │──────── Packet 2 ────❌       │
+   │──────── Packet 3 ────────────►│ Discard
+   │                               │
+   │◄───────── ACK0 ───────────────│
+   │──────── Packet 4 ────────────►│ Discard
+   │                               │
+   │◄───────── ACK1 ───────────────│
+   │──────── Packet 5 ────────────►│ Discard
+   │                               │
+   │◄───────── ACK1 ───────────────│
+   │◄───────── ACK1 ───────────────│
+   │◄───────── ACK1 ───────────────│
+   │                               │
+```
+
+Sender 收到 ACK0 和 ACK1 后，分别发送了 Packet 4 和 Packet 5。
+
+现在它的 Window 是：
+
+| Packet | 0    | 1    | 2    | 3    | 4    | 5    | 6    | 7    |
+| ------ | ---- | ---- | ---- | ---- | ---- | ---- | ---- | ---- |
+| Status | ✅    | ✅    | 🟨    | 🟨    | 🟨    | 🟨    | ⬜    | ⬜    |
+
+🟨 代表已经发送但尚未被确认。
+
+虽然 Sender 不断收到 ACK1，但 ACK1 只能确认 Packet 0 和 Packet 1。
+
+这些重复的 ACK 称为 **Duplicate ACKs**。
+
+它们无法让 Window 继续向前移动。
+
+现在 Window 已经满了，Sender 无法发送 Packet 6。
+
+如果我们没有其他机制，整个传输过程就会永远停在这里。
+
+还记得我们在 `rdt3.0` 中是如何解决 packet loss 的吗？
+
+我们使用了 **Timer**。
+
+如果 Sender 等待了足够长的时间，仍然没有收到需要的 ACK，就进行 retransmission。
+
+我们可以继续使用这个机制。
+
+但是现在有一个新问题。
+
+------
+
+**6. 我们需要多少个 Timer？**
+
+在 `rdt3.0` 中，这个问题很简单，因为每次只有一个 unacknowledged packet。
+
+但是现在我们同时有四个。
+
+| Packet   | Status         |
+| -------- | -------------- |
+| Packet 2 | Unacknowledged |
+| Packet 3 | Unacknowledged |
+| Packet 4 | Unacknowledged |
+| Packet 5 | Unacknowledged |
+
+我们需要为每一个 packet 创建一个独立的 timer 吗？
+
+在回答这个问题之前，我们先思考，如果 Packet 2 发生 timeout，Sender 应该重新发送哪些 packets。
+
+**6.1 只重新发送 Packet 2 可以吗？**
+
+假设 Sender 只重新发送 Packet 2。
+
+```
+Sender                         Receiver
+   │                               │
+   │──── Retransmit Packet 2 ─────►│ Accept
+   │                               │
+   │◄───────── ACK2 ───────────────│
+   │                               │
+```
+
+很好，Packet 2 成功抵达了。
+
+但是 Packet 3、4、5 呢？
+
+还记得 Rule 2 吗？
+
+Receiver 之前已经将它们全部丢弃了。
+
+因此，即使 Packet 2 成功恢复，Sender 仍然需要重新发送 Packet 3、4、5。
+
+既然如此，我们可以设计一个简单的恢复机制。
+
+当 Packet 2 发生 timeout 时，直接回到 Packet 2，从那里开始重新发送所有尚未被确认的 packets。
+
+```
+Sender                         Receiver
+   │                               │
+   │       Timeout                 │
+   │                               │
+   │──── Retransmit Packet 2 ─────►│ Accept
+   │──── Retransmit Packet 3 ─────►│ Accept
+   │──── Retransmit Packet 4 ─────►│ Accept
+   │──── Retransmit Packet 5 ─────►│ Accept
+   │                               │
+   │◄───────── ACK2 ───────────────│
+   │◄───────── ACK3 ───────────────│
+   │◄───────── ACK4 ───────────────│
+   │◄───────── ACK5 ───────────────│
+   │                               │
+```
+
+现在所有数据都成功抵达了。
+
+这就是我们的第四条规则。
+
+> **Rule 4：当 timeout 发生时，Sender 从最早尚未被确认的 packet 开始，重新发送所有已经发送但尚未被确认的 packets。**
+
+这也是为什么这个 Protocol 叫作：
+
+**Go-Back-N**
+
+Sender 原本已经发送到了 Packet 5。
+
+但是发生 timeout 后，它必须 Go Back 到 Packet 2，再重新发送后面的 packets。
+
+这里的 N 是 Window size，因此一次最多重新发送 N 个 packets。实际数量取决于当时还有多少个 unacknowledged packets。
+
+------
+
+**6.2 所以我们只需要一个 Timer**
+
+现在再回到刚才的问题。
+
+既然每次发生 timeout，我们都会从最早尚未被确认的 packet 开始重新发送，那么还有必要独立监控每一个 packet 吗？
+
+没有必要。
+
+我们只需要监控最早尚未被确认的那个 packet 就可以了。
+
+也就是书中所说的：
+
+**Oldest unacknowledged packet**
+
+因此，我们加入第五条规则。
+
+> **Rule 5：GBN Sender 只使用一个 Timer，用来监控最早尚未被确认的 packet。**
+
+让我们看看这个 timer 是如何工作的。
+
+| Event         | Unacknowledged packets | Timer                  |
+| ------------- | ---------------------- | ---------------------- |
+| Send Packet 0 | 0                      | Start for Packet 0     |
+| Send Packet 1 | 0, 1                   | 继续监控 Packet 0      |
+| Send Packet 2 | 0, 1, 2                | 继续监控 Packet 0      |
+| Send Packet 3 | 0, 1, 2, 3             | 继续监控 Packet 0      |
+| Receive ACK0  | 1, 2, 3                | Restart for Packet 1   |
+| Send Packet 4 | 1, 2, 3, 4             | 继续监控 Packet 1      |
+| Receive ACK1  | 2, 3, 4                | Restart for Packet 2   |
+| Send Packet 5 | 2, 3, 4, 5             | 继续监控 Packet 2      |
+| Timeout       | 2, 3, 4, 5             | Restart and retransmit |
+| Receive ACK2  | 3, 4, 5                | Restart for Packet 3   |
+| Receive ACK3  | 4, 5                   | Restart for Packet 4   |
+| Receive ACK4  | 5                      | Restart for Packet 5   |
+| Receive ACK5  | None                   | Stop                   |
+
+当所有 packets 都被确认之后，就没有任何 packet 需要监控了，因此 timer 可以停止。
+
+------
+
+**7. 把整个 GBN 放在一起（Figure 3.22）**
+
+到这里，我们实际上已经设计出了一个完整的 GBN Protocol。
+
+先停下来整理一下目前制定的五条规则。
+
+| Rule | Design                                        |
+| ---- | --------------------------------------------- |
+| 1    | Sender 最多允许 N 个 unacknowledged packets   |
+| 2    | Receiver 只接受正确且 in-order 的 packet      |
+| 3    | Receiver 使用 Cumulative ACK                  |
+| 4    | Timeout 时重新发送所有 unacknowledged packets |
+| 5    | Sender 只使用一个 Timer                       |
+
+现在再来看书中第 192 页的 Figure 3.22，应该就容易理解很多了。
+
+![CleanShot 2026-12-31 at 11.42.20 AM](./assets/CleanShot%202026-12-31%20at%2011.42.20%20AM.png)
+
+这张图展示的正是我们刚才一直使用的例子。
+
+```mermaid
+
+sequenceDiagram
+    participant S as Sender
+    participant R as Receiver
+
+    Note over S: Window = [0,1,2,3]
+    Note over R: Expecting Packet 0
+
+    S->>R: Packet 0
+    S->>R: Packet 1
+    S-xR: Packet 2 (Lost)
+    S->>R: Packet 3
+
+    R-->>S: ACK0
+    Note over S: Window = [1,2,3,4]
+    S->>R: Packet 4
+
+    R-->>S: ACK1
+    Note over S: Window = [2,3,4,5]
+    S->>R: Packet 5
+
+    Note over R: Expecting Packet 2
+    Note over R: Discard Packet 3
+    R-->>S: ACK1
+    Note over R: Discard Packet 4
+    R-->>S: ACK1
+    Note over R: Discard Packet 5
+    R-->>S: ACK1
+
+    Note over S: Window cannot move
+    Note over S: Timeout for Packet 2
+
+    rect rgb(255,235,220)
+        S->>R: Retransmit Packet 2
+        S->>R: Retransmit Packet 3
+        S->>R: Retransmit Packet 4
+        S->>R: Retransmit Packet 5
+    end
+
+    R-->>S: ACK2
+    R-->>S: ACK3
+    R-->>S: ACK4
+    R-->>S: ACK5
+
+    Note over S: Stop timer
+    Note over R: Expecting Packet 6
+
+```
+
+你可以特别观察这里的因果关系。
+
+因为 Receiver 丢弃 out-of-order packets，所以 Sender 在 timeout 后必须重新发送后面的 packets。
+
+因为 Sender 会一起重新发送所有 unacknowledged packets，所以只需要一个 timer。
+
+因为 Receiver 只按顺序接受 packets，所以它可以使用 Cumulative ACK。
+
+这些机制其实是互相配合的。
+
+------
+
+**8. 如果我们想用程序实现 GBN 呢？**
+
+现在我们已经理解了整个 Protocol 的运行方式。
+
+接下来才需要考虑，如何使用变量和程序来实现刚才的规则。
+
+这也是书中 Figure 3.19、3.20 和 3.21 所描述的内容。
+
+**8.1 Sender 需要记住什么？**
+
+回到 Packet 2 丢失后的状态。
+
+| Packet | 0    | 1    | 2    | 3    | 4    | 5    | 6    | 7    |
+| ------ | ---- | ---- | ---- | ---- | ---- | ---- | ---- | ---- |
+| Status | ✅    | ✅    | 🟨    | 🟨    | 🟨    | 🟨    | ⬜    | ⬜    |
+
+假设现在发生 timeout。
+
+如果你是负责实现 Sender 的 programmer，你需要知道两件事情。
+
+第一，我应该从哪里开始重新发送？
+
+答案是 Packet 2。
+
+第二，我之前已经发送到哪里？
+
+答案是 Packet 5，所以下一个新的 packet 是 Packet 6。
+
+因此，我们可以使用两个变量来记录这些信息。
+
+```
+int base = 2;
+int nextseqnum = 6;
+```
+
+*base*
+
+代表最早尚未被确认的 packet 的 sequence number。
+
+它也是 Window 的起点，因此叫作 `base`。
+
+*nextseqnum*
+
+代表下一个即将发送的新 packet 的 sequence number。
+
+现在我们知道：
+
+```
+base = 2;
+nextseqnum = 6;
+N = 4;
+```
+
+那么 timeout 的逻辑就非常容易写了。
+
+```
+for (int i = base; i < nextseqnum; i++) {
+    udt_send(sndpkt[i]);
+}
+```
+
+这个 loop 会重新发送：
+
+```
+sndpkt[2]
+sndpkt[3]
+sndpkt[4]
+sndpkt[5]
+```
+
+这正是我们刚才讨论的 GBN 行为。
+
+------
+
+**8.2 如何判断 Window 有没有空位？**
+
+既然我们已经有了 `base` 和 `nextseqnum`，那么计算目前有多少个 unacknowledged packets 就非常简单了。
+
+\[ \text{Unacknowledged packets}=nextseqnum-base \]
+
+例如：
+
+\[ 6-2=4 \]
+
+由于 N = 4，所以 Window 已满。
+
+如果现在收到了 ACK2，代表 Packet 2 也已经被确认。
+
+因此：
+
+```
+base = 3;
+nextseqnum = 6;
+```
+
+目前还有：
+
+\[ 6-3=3 \]
+
+个 unacknowledged packets。
+
+所以还可以再发送一个新的 packet。
+
+将这个判断写成代码：
+
+```
+if (nextseqnum - base < N) {
+    // Window has available space
+}
+```
+
+稍微移动一下数学公式的位置，就得到了书中使用的条件。
+
+```
+if (nextseqnum < base + N) {
+    // Window has available space
+}
+```
+
+现在你应该知道这个条件是怎么来的了。
+
+------
+
+**8.3 理解 Figure 3.19**
+
+现在我们可以完整理解书中第 188 页的 Figure 3.19。
+
+假设：
+
+```
+base = 3;
+nextseqnum = 6;
+N = 4;
+```
+
+| Sequence number | 0    | 1    | 2    | 3    | 4    | 5    | 6    | 7    | 8    | 9    |
+| --------------- | ---- | ---- | ---- | ---- | ---- | ---- | ---- | ---- | ---- | ---- |
+| Status          | 🟩    | 🟩    | 🟩    | 🟨    | 🟨    | 🟨    | 🟦    | ⬜    | ⬜    | ⬜    |
+
+- 🟩 已经发送并且被确认。
+- 🟨 已经发送但尚未被确认。
+- 🟦 尚未发送，但是现在可以发送。
+- ⬜ 暂时不允许发送。
+
+从这里自然就可以得到书中的四个区间。
+
+| Range                        | Example | Meaning                     |
+| ---------------------------- | ------- | --------------------------- |
+| `[0, base - 1]`              | 0 ~ 2   | 🟩 Sent and acknowledged     |
+| `[base, nextseqnum - 1]`     | 3 ~ 5   | 🟨 Sent but not acknowledged |
+| `[nextseqnum, base + N - 1]` | 6       | 🟦 Usable, not yet sent      |
+| `≥ base + N`                 | 7 以后  | ⬜ Not usable yet            |
+
+其中，黄色和蓝色共同构成当前的 Window。
+
+Window 的起点是 `base`，大小是 N，所以终点自然就是：
+
+\[ base+N-1 \]
+
+代入：
+
+\[ 3+4-1=6 \]
+
+因此当前 Window 的范围就是 Packet 3 到 Packet 6。
+
+------
+
+**9. 理解 GBN 的 FSM**
+
+**9.1 为什么叫 Extended FSM？**
+
+之前我们学习 `rdt3.0` 时，Sender 有不同的 states。
+
+例如：
+
+- Wait for call 0 from above
+- Wait for ACK 0
+- Wait for call 1 from above
+- Wait for ACK 1
+
+但是现在 GBN 可以同时管理多个 packets。
+
+如果我们为每一种可能的 Window 状态都创建一个独立的 state，整个 FSM 就会变得非常复杂。
+
+因此，作者允许 FSM 使用变量、数学运算和条件判断来记录和管理状态。
+
+例如：
+
+```
+base
+nextseqnum
+expectedseqnum
+```
+
+这就是为什么书中将它称为 **Extended Finite State Machine**。
+
+**9.2 GBN Sender（Figure 3.20）**
+
+Sender 基本上就是不断等待以下三种 events。
+
+```mermaid
+
+flowchart TD
+    A["Wait for Event"]
+
+    A --> B["Upper layer 调用 rdt_send()"]
+    A --> C["收到有效 ACK"]
+    A --> D["Timeout"]
+
+    B --> E{"Window 有空位？"}
+    E -->|Yes| F["创建、保存并发送 Packet"]
+    E -->|No| G["暂时拒绝新数据"]
+
+    C --> H["更新 base"]
+    H --> I{"还有 unacknowledged packets？"}
+    I -->|Yes| J["Restart timer"]
+    I -->|No| K["Stop timer"]
+
+    D --> L["Restart timer"]
+    L --> M["重新发送所有 unacknowledged packets"]
+
+```
+
+下面使用接近 Java 的 pseudocode 来理解书中的 FSM，暂时忽略 sequence number 循环。
+
+*Event 1：Upper layer 要发送数据*
+
+```
+void rdt_send(Data data) {
+
+    if (nextseqnum < base + N) {
+
+        sndpkt[nextseqnum] =
+            make_pkt(nextseqnum, data, checksum);
+
+        udt_send(sndpkt[nextseqnum]);
+
+        if (base == nextseqnum) {
+            start_timer();
+        }
+
+        nextseqnum++;
+
+    } else {
+        refuse_data(data);
+    }
+}
+```
+
+这里大部分代码我们已经理解了。
+
+唯一需要特别注意的是：
+
+```
+if (base == nextseqnum) {
+    start_timer();
+}
+```
+
+为什么只有这个条件成立时才启动 timer？
+
+因为在 `nextseqnum++` 之前，如果 `base == nextseqnum`，代表本次发送之前没有任何 unacknowledged packets。
+
+现在发送的是第一个需要被监控的 packet，所以必须启动 timer。
+
+之后继续发送其他 packets 时，timer 已经在运行了，无须重新启动。
+
+如果 Window 已满，书中的简化实现会将数据退回给 upper layer。实际实现也可以先将数据存放在 buffer 中，等待空位出现。
+
+*Event 2：收到 ACK*
+
+```
+if (notcorrupt(rcvpkt)) {
+
+    base = getacknum(rcvpkt) + 1;
+
+    if (base == nextseqnum) {
+        stop_timer();
+    } else {
+        start_timer();
+    }
+}
+```
+
+为什么 `base` 要加 1？
+
+因为 ACK3 代表 Packet 3 和之前的 packets 都已经被确认。
+
+所以下一个尚未被确认的 packet 就是 Packet 4。
+
+```
+base = 3 + 1;
+```
+
+如果更新后 `base == nextseqnum`，代表已经没有 unacknowledged packets，可以停止 timer。
+
+否则就重新启动 timer，继续等待剩余的 ACK。
+
+*Event 3：Timeout*
+
+```
+void timeout() {
+
+    start_timer();
+
+    for (int i = base; i < nextseqnum; i++) {
+        udt_send(sndpkt[i]);
+    }
+}
+```
+
+这一段就是 Go-Back-N 的核心恢复机制。
+
+从 `base` 开始，一直重新发送到 `nextseqnum - 1`。
+
+------
+
+**9.3 GBN Receiver（Figure 3.21）**
+
+相比之下，Receiver 的实现简单很多。
+
+它只需要检查两个条件。
+
+```
+if (notcorrupt(rcvpkt)
+    && has_seqnum(rcvpkt, expectedseqnum)) {
+
+    Data data = extract(rcvpkt);
+
+    deliver_data(data);
+
+    sndpkt = make_ack(expectedseqnum);
+
+    udt_send(sndpkt);
+
+    expectedseqnum++;
+
+} else {
+
+    udt_send(sndpkt);
+}
+```
+
+如果收到的 packet 没有损坏，而且 sequence number 正好是自己正在等待的，就接受数据、交给 upper layer、返回 ACK，然后等待下一个 packet。
+
+其他情况则直接丢弃，并且重新发送上一次的 ACK。Receiver 在初始化时也会准备一个初始 ACK。
+
+```mermaid
+
+flowchart TD
+    A["收到 Packet"] --> B{"Packet 是否 corrupted？"}
+
+    B -->|Yes| C["Discard Packet"]
+    B -->|No| D{"Sequence number 等于 expectedseqnum？"}
+
+    D -->|No| C
+    D -->|Yes| E["Extract data"]
+
+    C --> F["重新发送上一次的 ACK"]
+
+    E --> G["Deliver data to upper layer"]
+    G --> H["发送新的 ACK"]
+    H --> I["expectedseqnum++"]
+
+```
+
+因此，书中介绍的 GBN 也是一个 **ACK-based, NAK-free Protocol**。
+
+它不需要发送 NAK 来要求 Sender 重新发送数据，Sender 会通过 timeout 启动恢复过程。
+
+------
+
+**10. Sequence Number 用完了怎么办？**
+
+目前为止，为了方便理解，我们一直假设 sequence number 可以无限增加。
+
+```
+0, 1, 2, 3, 4, 5, 6, 7, 8, 9, ...
+```
+
+但是还记得 packet header 吗？
+
+每一个 field 都需要占用一定数量的 bits。
+
+Sequence number 也一样，它能够使用的 bits 是有限的。
+
+假设我们分配 3 bits 给 sequence number。
+
+那么：
+
+| Binary | Decimal |
+| ------ | ------- |
+| 000    | 0       |
+| 001    | 1       |
+| 010    | 2       |
+| 011    | 3       |
+| 100    | 4       |
+| 101    | 5       |
+| 110    | 6       |
+| 111    | 7       |
+
+最多只能表示到 7。
+
+那么发送完 Packet 7 后怎么办？
+
+回到 0，重新使用这些 sequence numbers。
+
+```
+0 → 1 → 2 → 3 → 4 → 5 → 6 → 7 → 0 → 1 → ...
+```
+
+在 Java 中，可以通过 `%` operator 实现。
+
+```
+nextseqnum = (nextseqnum + 1) % 8;
+```
+
+这就是书中提到的 **Modulo Arithmetic**。
+
+如果我们有 \(k\) bits，那么就有 \(2^k\) 个不同的 sequence numbers。
+
+取值范围是：
+
+\[ [0,2^k-1] \]
+
+所以 sequence number space 可以想象成一个 ring，走到最后一个数字之后，就会重新回到第一个数字。
+
+实际实现 GBN 时，前面介绍的 Window 和 sequence number 计算也必须考虑这种循环。
+
+------
+
+**11. GBN 存在什么问题？**
+
+最后，我们重新审视一下自己设计出来的 Protocol。
+
+在刚才的例子中：
+
+| Packet   | 第一次是否成功抵达 | 是否需要重新发送 |
+| -------- | ------------------ | ---------------- |
+| Packet 2 | ❌                  | Yes              |
+| Packet 3 | ✅                  | Yes              |
+| Packet 4 | ✅                  | Yes              |
+| Packet 5 | ✅                  | Yes              |
+
+实际上只有一个 packet 丢失，但是我们却重新发送了四个 packets。
+
+如果 N = 1,000 呢？
+
+假设第一个 packet 丢失，后面的 999 个 packets 全部成功抵达。
+
+由于 Receiver 只接受 in-order packets，这 999 个 packets 都会被丢弃。
+
+最终 Sender 可能需要重新发送全部 1,000 个 packets。
+
+这显然会造成大量 bandwidth 浪费。
+
+还记得我们在第 3 部分设计 Receiver 时，曾经讨论过两个选择吗？
+
+当时我们选择了直接丢弃 out-of-order packets，因为这样可以让 Receiver 的实现更加简单。
+
+现在我们看到了这个设计所付出的代价。
+
+那么，如果我们回到当时的另一个选择呢？
+
+让 Receiver 暂时保存那些正确抵达的 out-of-order packets，并且告诉 Sender 哪些 packets 已经成功抵达。
+
+这样，当 Packet 2 丢失时，Sender 就有机会只重新发送 Packet 2。
+
+这正是下一节 **3.4.4 Selective Repeat (SR)** 将要探索的设计。
+
+------
+
+**12. Summary**
+
+回顾整个 Section 3.4 的发展过程。
+
+| Protocol   | 需要解决的问题                                  | 引入的机制                                               |
+| ---------- | ----------------------------------------------- | -------------------------------------------------------- |
+| rdt1.0     | 在可靠的 channel 上传输数据                     | Basic data transfer                                      |
+| rdt2.0     | Bit errors                                      | Checksum, ACK, NAK                                       |
+| rdt2.1     | ACK 和 NAK 也可能损坏                           | Sequence number                                          |
+| rdt2.2     | 如何移除 NAK                                    | Duplicate ACK                                            |
+| rdt3.0     | Packet loss                                     | Timer, Retransmission                                    |
+| Pipelining | Stop-and-Wait 的 utilization 太低               | Multiple in-flight packets                               |
+| **GBN**    | 如何在 Pipelining 下实现 Reliable Data Transfer | Sliding Window, Cumulative ACK, Go-Back-N retransmission |
+
+GBN 最值得记住的是它的设计逻辑。
+
+**Sender** 可以在 Window 允许的范围内连续发送多个 packets，并且保留尚未被确认的 packets。
+
+**Receiver** 只关心自己正在等待的下一个 packet，通过 Cumulative ACK 告诉 Sender 目前的接收进度。
+
+**当发生 Timeout**，Sender 就回到最早尚未被确认的 packet，重新发送所有尚未被确认的 packets。
+
+这三个行为配合起来，就实现了一个支持 Pipelining 的 Reliable Data Transfer Protocol。
