@@ -11012,3 +11012,938 @@ GBN 最值得记住的是它的设计逻辑。
 **当发生 Timeout**，Sender 就回到最早尚未被确认的 packet，重新发送所有尚未被确认的 packets。
 
 这三个行为配合起来，就实现了一个支持 Pipelining 的 Reliable Data Transfer Protocol。
+
+### 3.4.4 Selective Repeat (SR)
+
+上一节我们学习了 Go-Back-N (GBN)，它通过允许 sender 连续发送多个 packets，解决了 Stop-and-Wait 等待 ACK 时浪费时间的问题。
+
+但是，GBN 仍然存在一个很明显的效率问题。
+
+这一节，我们就从这个问题开始，一步一步看看 Selective Repeat (SR) 是如何被设计出来的。
+
+------
+
+**1. GBN 存在什么问题？**
+
+假设现在有一个 sender 和一个 receiver，window size 为 4。
+
+Sender 准备发送 6 个 packets。
+
+```
+pkt0  pkt1  pkt2  pkt3  pkt4  pkt5
+```
+
+在传输过程中，只有 pkt2 丢失了。
+
+根据上一节学习的 GBN，整个过程会是这样的。
+
+| Sender 发送 | Receiver 的行为            | 返回 |
+| ----------- | -------------------------- | ---- |
+| pkt0        | 正确收到，交给 upper layer | ACK0 |
+| pkt1        | 正确收到，交给 upper layer | ACK1 |
+| pkt2        | ❌ 丢失                     | —    |
+| pkt3        | 丢弃，正在等待 pkt2        | ACK1 |
+| pkt4        | 丢弃，正在等待 pkt2        | ACK1 |
+| pkt5        | 丢弃，正在等待 pkt2        | ACK1 |
+
+当 pkt2 的 timer 发生 timeout 时，sender 必须重新发送：
+
+```
+pkt2  pkt3  pkt4  pkt5
+```
+
+你有没有发现一个问题？
+
+明明只有 pkt2 丢失了，但是我们却需要重新发送 4 个 packets。
+
+而 pkt3、pkt4、pkt5 其实之前都已经成功到达 receiver，只是因为它们没有按照顺序到达，所以被丢弃了。
+
+如果 window size 非常大呢？
+
+假设 window size 是 1,000，第一个 packet 就丢失了，那么 sender 可能需要重新发送 1,000 个 packets。
+
+这就是书中提到的问题，尤其当 window size 和 bandwidth-delay product 都很大时，pipeline 里面可以同时存在大量 packets。一个 packet 的丢失就可能导致大量不必要的 retransmissions。
+
+书中举了一个很有意思的例子。
+
+想象一下，我正在念一篇文章给你听，你负责把它写下来。
+
+我念了 1,000 个单词，但是其中一个单词你没有听清楚。
+
+采用 GBN 的方式，你可能需要让我从那个单词开始，把后面的内容全部重新念一遍。
+
+你自然会想到：
+
+> 既然后面的单词我都听清楚了，为什么不能先把它们记下来，然后只让你重复我没有听清楚的那个单词？
+
+这就是 Selective Repeat 的核心思想。
+
+**只重新发送那些需要重新发送的 packets。**
+
+这也是它为什么叫 Selective Repeat。
+
+- **Selective**：有选择性地。
+- **Repeat**：重新发送。
+
+不过，要实现这个看起来很简单的想法，我们需要对 GBN 做一些改变。
+
+------
+
+**2. 第一个改变：Receiver 必须保留 out-of-order packets**
+
+我们回到刚才的例子。
+
+Sender 发送：
+
+```
+pkt0  pkt1  pkt2  pkt3  pkt4  pkt5
+```
+
+其中 pkt2 丢失。
+
+Receiver 收到 pkt0 和 pkt1 后，可以正常交给 upper layer。
+
+接下来，它收到了 pkt3。
+
+在 GBN 中，receiver 会直接丢弃 pkt3。
+
+但是在 SR 中，我们希望将来只需要重新发送 pkt2，因此 receiver 必须先把 pkt3 保存起来。
+
+这个暂时保存 packets 的地方就叫作 **buffer**。
+
+假设接下来 pkt4 和 pkt5 也到达了。
+
+此时 receiver 的情况如下。
+
+| Packet | 状态                 |
+| ------ | -------------------- |
+| pkt0   | ✅ 已交给 upper layer |
+| pkt1   | ✅ 已交给 upper layer |
+| pkt2   | ❌ 尚未收到           |
+| pkt3   | 📦 保存在 buffer      |
+| pkt4   | 📦 保存在 buffer      |
+| pkt5   | 📦 保存在 buffer      |
+
+这里你可能会有一个疑问。
+
+**既然 pkt3 已经正确收到了，为什么不能直接交给 upper layer？**
+
+因为我们现在设计的 reliable data transfer protocol 需要保证数据按照原本的顺序交付。
+
+假设原本发送的是一句话。
+
+| Packet | Data       |
+| ------ | ---------- |
+| pkt0   | I          |
+| pkt1   | want       |
+| pkt2   | to         |
+| pkt3   | learn      |
+| pkt4   | computer   |
+| pkt5   | networking |
+
+如果收到什么就直接交给 upper layer，那么 upper layer 可能会得到：
+
+> I want learn computer networking to
+
+原本的数据顺序就被破坏了。
+
+因此，receiver 可以先接收这些 out-of-order packets，但是必须等到缺少的 packet 到达后，才能按照正确顺序交给 upper layer。
+
+当 pkt2 终于到达时，receiver 就可以一次性交付：
+
+```
+pkt2 → pkt3 → pkt4 → pkt5
+```
+
+所以，这里我们需要区分两个动作。
+
+| 动作    | 含义                                      |
+| ------- | ----------------------------------------- |
+| Receive | Receiver 成功收到 packet                  |
+| Deliver | Receiver 将 packet 的数据交给 upper layer |
+
+在 SR 中，**一个 packet 可以已经被 received，但是还没有被 delivered。**
+
+这是理解 SR 非常重要的一点。
+
+------
+
+**3. 第二个改变：Receiver 必须使用 Individual ACK**
+
+现在 receiver 已经能够保存 out-of-order packets 了。
+
+但是还有一个问题。
+
+**Sender 怎么知道哪些 packets 已经被 receiver 保存了？**
+
+回忆一下，GBN 使用的是 Cumulative ACK。
+
+假设 receiver 返回 ACK5，它代表：
+
+> pkt5 以及它之前的所有 packets 都已经正确收到了。
+
+但是现在我们的情况是：
+
+```
+pkt0  pkt1  pkt2  pkt3  pkt4  pkt5
+ ✅    ✅    ❌    ✅    ✅    ✅
+```
+
+如果 receiver 按照 GBN 的规则返回 ACK5，那么 sender 就会误以为 pkt2 也已经成功到达了。
+
+如果 receiver 一直返回 ACK1，那么 sender 又无法知道 pkt3、pkt4 和 pkt5 是否已经成功到达。
+
+因此，我们必须改变 ACK 的含义。
+
+SR 使用 **Individual ACK**。
+
+每一个 ACK 只负责确认对应的那个 packet。
+
+| ACK  | GBN 中的含义   | SR 中的含义 |
+| ---- | -------------- | ----------- |
+| ACK0 | pkt0 已收到    | pkt0 已收到 |
+| ACK1 | pkt0～1 已收到 | pkt1 已收到 |
+| ACK3 | pkt0～3 已收到 | pkt3 已收到 |
+| ACK4 | pkt0～4 已收到 | pkt4 已收到 |
+| ACK5 | pkt0～5 已收到 | pkt5 已收到 |
+
+现在，当 receiver 收到 pkt3，即使 pkt2 还没有到达，它仍然可以放心地返回 ACK3。
+
+因此，整个接收过程变成：
+
+| 收到的 Packet | Receiver 的行为 | 返回 |
+| ------------- | --------------- | ---- |
+| pkt0          | Deliver         | ACK0 |
+| pkt1          | Deliver         | ACK1 |
+| pkt2          | ❌ 丢失          | —    |
+| pkt3          | Buffer          | ACK3 |
+| pkt4          | Buffer          | ACK4 |
+| pkt5          | Buffer          | ACK5 |
+
+假设这些 ACK 都成功返回，那么 sender 就会知道：
+
+| Packet | Sender 记录的状态 |
+| ------ | ----------------- |
+| pkt0   | ✅ ACKed           |
+| pkt1   | ✅ ACKed           |
+| pkt2   | ⏳ Not ACKed       |
+| pkt3   | ✅ ACKed           |
+| pkt4   | ✅ ACKed           |
+| pkt5   | ✅ ACKed           |
+
+现在 sender 已经能够分辨哪些 packets 得到了确认，哪些还没有。
+
+但是还有一个问题需要解决。
+
+Sender 应该在什么时候重新发送 pkt2？
+
+------
+
+**4. 第三个改变：每个 Packet 都需要独立的 Timer**
+
+回忆一下 GBN。
+
+GBN 只需要一个 timer，负责最早发送但尚未被 ACK 的 packet。
+
+当 timer 发生 timeout，sender 就重新发送所有已经发送但尚未被 ACK 的 packets。
+
+但是在 SR 中，每一个 packet 的确认状态都是独立的。
+
+例如：
+
+| Packet | ACK 状态    | Timer   |
+| ------ | ----------- | ------- |
+| pkt0   | ✅ ACKed     | Stopped |
+| pkt1   | ✅ ACKed     | Stopped |
+| pkt2   | ⏳ Not ACKed | Running |
+| pkt3   | ✅ ACKed     | Stopped |
+| pkt4   | ✅ ACKed     | Stopped |
+| pkt5   | ✅ ACKed     | Stopped |
+
+我们希望只有 pkt2 发生 timeout 时，才重新发送 pkt2。
+
+因此，SR 在逻辑上为每个尚未被 ACK 的 packet 维护一个独立的 timer。
+
+整个过程如下。
+
+1. Sender 发送一个 packet，同时启动对应的 timer。
+2. 如果收到对应的 ACK，就停止该 timer。
+3. 如果某个 timer 发生 timeout，就只重新发送对应的 packet，并重新启动它的 timer。
+
+所以在我们的例子中，当 pkt2 发生 timeout 时：
+
+**GBN 需要重新发送：**
+
+```
+pkt2  pkt3  pkt4  pkt5
+```
+
+**SR 只需要重新发送：**
+
+```
+pkt2
+```
+
+当然，timeout 并不一定代表 packet 真的丢失了，也有可能是对应的 ACK 丢失了。这个情况我们稍后会讨论。
+
+到这里，其实你已经理解 SR 最核心的设计了。
+
+为了实现有选择性的 retransmission，我们引入了三个改变。
+
+| 改变                        | 为什么需要？                                    |
+| --------------------------- | ----------------------------------------------- |
+| Buffer out-of-order packets | 避免丢弃已经成功到达的 packets                  |
+| Individual ACK              | 让 sender 知道具体哪些 packets 已经到达         |
+| Individual Timer            | 让 sender 可以独立判断哪些 packets 需要重新发送 |
+
+接下来，我们再看看这些机制如何与 Sliding Window 配合。
+
+------
+
+**5. SR Sender Window**
+
+对应书中的 Figure 3.23 和 Figure 3.24。
+
+SR 仍然保留了上一节学习的 Sliding Window 机制，用来限制 sender 可以发送的范围。
+
+我们继续使用 window size `N = 4`。
+
+为了方便观察，下面使用这些符号。
+
+- 🟩 已经收到 ACK
+- 🟨 已经发送，正在等待 ACK
+- ⬜ 可以发送，但尚未发送
+- ⬛ 暂时不能发送
+
+粗体数字代表当前 window 内的 sequence numbers。
+
+**Step 1：初始状态**
+
+| Sequence number | **0** | **1** | **2** | **3** | 4    | 5    | 6    | 7    |
+| --------------- | ----- | ----- | ----- | ----- | ---- | ---- | ---- | ---- |
+| 状态            | ⬜     | ⬜     | ⬜     | ⬜     | ⬛    | ⬛    | ⬛    | ⬛    |
+
+此时：
+
+```
+send_base = 0
+nextseqnum = 0
+```
+
+这里的两个变量与 GBN 很相似。
+
+- `send_base`：当前 sender window 的左边界，指向最早尚未被 ACK 的 sequence number。
+- `nextseqnum`：下一个准备发送的新 packet 的 sequence number。
+
+Sender 当前可以发送 pkt0～pkt3。
+
+**Step 2：Sender 连续发送 4 个 packets**
+
+| Sequence number | **0** | **1** | **2** | **3** | 4    | 5    | 6    | 7    |
+| --------------- | ----- | ----- | ----- | ----- | ---- | ---- | ---- | ---- |
+| 状态            | 🟨     | 🟨     | 🟨     | 🟨     | ⬛    | ⬛    | ⬛    | ⬛    |
+
+```
+send_base = 0
+nextseqnum = 4
+```
+
+Window 已经满了。
+
+此时 sender 必须等待 ACK，才能继续发送新的 packets。
+
+假设 pkt2 在传输过程中丢失了。
+
+**Step 3：Sender 收到 ACK0**
+
+| Sequence number | 0    | **1** | **2** | **3** | **4** | 5    | 6    | 7    |
+| --------------- | ---- | ----- | ----- | ----- | ----- | ---- | ---- | ---- |
+| 状态            | 🟩    | 🟨     | 🟨     | 🟨     | ⬜     | ⬛    | ⬛    | ⬛    |
+
+```
+send_base = 1
+nextseqnum = 4
+```
+
+由于 pkt0 已经被 ACK，window 可以向右移动一个位置。
+
+现在 sender 可以发送 pkt4。
+
+**Step 4：Sender 收到 ACK1，并继续发送 pkt4 和 pkt5**
+
+| Sequence number | 0    | 1    | **2** | **3** | **4** | **5** | 6    | 7    |
+| --------------- | ---- | ---- | ----- | ----- | ----- | ----- | ---- | ---- |
+| 状态            | 🟩    | 🟩    | 🟨     | 🟨     | 🟨     | 🟨     | ⬛    | ⬛    |
+
+```
+send_base = 2
+nextseqnum = 6
+```
+
+到目前为止，整个过程与 GBN 非常相似。
+
+接下来才是关键。
+
+**Step 5：Sender 收到 ACK3、ACK4 和 ACK5**
+
+由于 pkt2 丢失了，sender 没有收到 ACK2。
+
+但是其他 packets 都成功到达了 receiver。
+
+| Sequence number | 0    | 1    | **2** | **3** | **4** | **5** | 6    | 7    |
+| --------------- | ---- | ---- | ----- | ----- | ----- | ----- | ---- | ---- |
+| 状态            | 🟩    | 🟩    | 🟨     | 🟩     | 🟩     | 🟩     | ⬛    | ⬛    |
+
+```
+send_base = 2
+nextseqnum = 6
+```
+
+注意这个地方。
+
+虽然 sender 已经收到了 ACK3、ACK4 和 ACK5，但是 window 仍然没有移动。
+
+为什么？
+
+因为 window 最左边的 pkt2 还没有被 ACK。
+
+SR 会记录 pkt3、pkt4、pkt5 已经被 ACK，但是 `send_base` 仍然必须停留在 2。
+
+你可能会问：
+
+> 现在只剩下一个 packet 没有被 ACK，为什么不能继续发送 pkt6？
+
+因为 window size 限制的是 sender 当前可以使用的连续 sequence number 范围。
+
+当前 window 是：
+
+```
+[2, 3, 4, 5]
+```
+
+pkt6 仍然在 window 外面。
+
+而且此时 receiver 也可能正在等待 pkt2，它的 buffer 已经保存了 pkt3、pkt4 和 pkt5。如果 sender 可以无限制地继续发送，那么 receiver 就需要无限大的 buffer。
+
+因此，前面的缺口必须先被填补，window 才能继续向前移动。
+
+**Step 6：pkt2 发生 timeout**
+
+Sender 只重新发送 pkt2。
+
+Receiver 成功收到 pkt2 后，返回 ACK2。
+
+此时 sender 的记录变成：
+
+| Sequence number | 0    | 1    | 2    | 3    | 4    | 5    | **6** | **7** | **8** | **9** |
+| --------------- | ---- | ---- | ---- | ---- | ---- | ---- | ----- | ----- | ----- | ----- |
+| 状态            | 🟩    | 🟩    | 🟩    | 🟩    | 🟩    | 🟩    | ⬜     | ⬜     | ⬜     | ⬜     |
+
+```
+send_base = 6
+nextseqnum = 6
+```
+
+为什么 `send_base` 直接从 2 跳到了 6？
+
+因为 pkt3、pkt4、pkt5 早就已经被 ACK 了，只是之前一直被 pkt2 卡住。
+
+现在 pkt2 也被 ACK 了，sender 就可以直接跳过所有连续已经被 ACK 的 packets。
+
+这就是 SR Sender Window 的移动规则。
+
+> 每次收到 ACK 时，先记录对应的 packet 已经被 ACK。如果 window 最左边的 packet 已经被 ACK，就将 window 向右移动，直到遇到第一个尚未被 ACK 的 sequence number。
+
+------
+
+**6. SR Receiver Window**
+
+对应书中的 Figure 3.23 和 Figure 3.25。
+
+![CleanShot 2026-12-31 at 5.29.56 PM](./assets/CleanShot%202026-12-31%20at%205.29.56%20PM.png)
+
+在上一节的 GBN 中，receiver 非常简单。
+
+它只需要记录一个变量：
+
+```
+expectedseqnum
+```
+
+因为它只接受下一个期望收到的 packet，其他 out-of-order packets 全部丢弃。
+
+但是现在 SR 允许 receiver 保存 out-of-order packets。
+
+那么就出现了一个新的问题。
+
+**Receiver 应该接受多远以后的 packet？**
+
+假设 receiver 正在等待 pkt2。
+
+如果收到了 pkt3，可以保存。
+
+如果收到了 pkt4，也可以保存。
+
+但是如果收到了 pkt100000 呢？
+
+难道也要为它准备 buffer 吗？
+
+显然，我们需要限制 receiver 可以接受的范围。
+
+因此，SR receiver 也拥有自己的 window。
+
+它的左边界叫作 `rcv_base`，代表当前等待按顺序交付的第一个 sequence number。
+
+假设 `N = 4`。
+
+**Step 1：初始状态**
+
+| Sequence number | **0** | **1** | **2** | **3** | 4    | 5    | 6    | 7    |
+| --------------- | ----- | ----- | ----- | ----- | ---- | ---- | ---- | ---- |
+| 状态            | ⬜     | ⬜     | ⬜     | ⬜     | ⬛    | ⬛    | ⬛    | ⬛    |
+
+```
+rcv_base = 0
+```
+
+Receiver 当前可以接受 pkt0～pkt3。
+
+**Step 2：收到 pkt0 和 pkt1**
+
+Receiver 将它们交给 upper layer，并分别返回 ACK0 和 ACK1。
+
+| Sequence number | 0    | 1    | **2** | **3** | **4** | **5** | 6    | 7    |
+| --------------- | ---- | ---- | ----- | ----- | ----- | ----- | ---- | ---- |
+| 状态            | ✅    | ✅    | ⬜     | ⬜     | ⬜     | ⬜     | ⬛    | ⬛    |
+
+```
+rcv_base = 2
+```
+
+现在 receiver 可以接受 pkt2～pkt5。
+
+**Step 3：pkt2 丢失，但是收到 pkt3、pkt4 和 pkt5**
+
+| Sequence number | 0    | 1    | **2** | **3** | **4** | **5** | 6    | 7    |
+| --------------- | ---- | ---- | ----- | ----- | ----- | ----- | ---- | ---- |
+| 状态            | ✅    | ✅    | ❌     | 📦     | 📦     | 📦     | ⬛    | ⬛    |
+
+```
+rcv_base = 2
+```
+
+Receiver 分别返回 ACK3、ACK4 和 ACK5，并把这三个 packets 保存到 buffer 中。
+
+但是 receiver window 不会移动。
+
+因为 pkt2 还没有到达，receiver 无法将后面的数据按顺序交给 upper layer。
+
+**Step 4：重新发送的 pkt2 到达**
+
+现在 receiver 已经拥有：
+
+```
+pkt2  pkt3  pkt4  pkt5
+```
+
+它就可以一次性按照顺序将这四个 packets 的数据交给 upper layer，并返回 ACK2。
+
+Receiver window 随之移动。
+
+| Sequence number | 0    | 1    | 2    | 3    | 4    | 5    | **6** | **7** | **8** | **9** |
+| --------------- | ---- | ---- | ---- | ---- | ---- | ---- | ----- | ----- | ----- | ----- |
+| 状态            | ✅    | ✅    | ✅    | ✅    | ✅    | ✅    | ⬜     | ⬜     | ⬜     | ⬜     |
+
+```
+rcv_base = 6
+```
+
+你会发现，sender window 和 receiver window 的移动逻辑非常相似，但是它们等待的东西不同。
+
+|                          | Sender Window           | Receiver Window               |
+| ------------------------ | ----------------------- | ----------------------------- |
+| 左边界                   | `send_base`             | `rcv_base`                    |
+| 等待什么？               | ACK                     | Packet                        |
+| 什么时候移动？           | 左边界的 packet 被 ACK  | 左边界的 packet 被正确收到    |
+| 可以一次移动多个位置吗？ | 可以                    | 可以                          |
+| 需要记录什么？           | 哪些 packets 已经被 ACK | 哪些 packets 已经被收到和保存 |
+
+------
+
+**7. 完整的 SR 传输过程**
+
+对应书中的 **Figure 3.26 — SR operation，Page 194**。
+
+现在我们已经理解了每个机制，可以把它们全部组合起来了。
+
+假设 window size 为 4，pkt2 在传输过程中丢失。
+
+![CleanShot 2026-12-31 at 5.32.51 PM](./assets/CleanShot%202026-12-31%20at%205.32.51%20PM.png)
+
+为了方便阅读，这张图简化了 packets 和 ACK 在网络中同时传输的时间关系。实际 sender 可以连续发送多个 packets，无须等待每一个 ACK 返回。
+
+整个过程中，最值得注意的是：
+
+- pkt3、pkt4、pkt5 都只发送了一次。
+- Receiver 收到它们时立即返回对应的 ACK。
+- Receiver 暂时保存它们，等待 pkt2。
+- Sender 只重新发送 pkt2。
+- pkt2 到达后，receiver 一次性交付四个 packets。
+
+这就是 SR 如何减少不必要的 retransmissions。
+
+------
+
+**8. 如果丢失的是 ACK 呢？**
+
+这是书中 Page 195 特别强调的一个问题。
+
+到目前为止，我们一直假设 pkt2 丢失了。
+
+现在我们改变一下情况。
+
+假设所有 packets 都成功到达，但是 ACK2 在返回的过程中丢失了。
+
+| Packet | Receiver   | ACK 返回 Sender |
+| ------ | ---------- | --------------- |
+| pkt0   | ✅ Received | ✅ ACK0          |
+| pkt1   | ✅ Received | ✅ ACK1          |
+| pkt2   | ✅ Received | ❌ ACK2 lost     |
+| pkt3   | ✅ Received | ✅ ACK3          |
+| pkt4   | ✅ Received | ✅ ACK4          |
+| pkt5   | ✅ Received | ✅ ACK5          |
+
+此时，从 receiver 的角度来看，所有 packets 都已经成功收到，并且交给了 upper layer。
+
+因此：
+
+```
+rcv_base = 6
+```
+
+但是从 sender 的角度来看，它仍然没有收到 ACK2。
+
+因此：
+
+```
+send_base = 2
+```
+
+现在两个 window 的位置完全不同。
+
+*Sender 的视角*
+
+| Sequence number | 0    | 1    | **2** | **3** | **4** | **5** | 6    | 7    | 8    | 9    |
+| --------------- | ---- | ---- | ----- | ----- | ----- | ----- | ---- | ---- | ---- | ---- |
+| 状态            | 🟩    | 🟩    | 🟨     | 🟩     | 🟩     | 🟩     | ⬛    | ⬛    | ⬛    | ⬛    |
+
+*Receiver 的视角*
+
+| Sequence number | 0    | 1    | 2    | 3    | 4    | 5    | **6** | **7** | **8** | **9** |
+| --------------- | ---- | ---- | ---- | ---- | ---- | ---- | ----- | ----- | ----- | ----- |
+| 状态            | ✅    | ✅    | ✅    | ✅    | ✅    | ✅    | ⬜     | ⬜     | ⬜     | ⬜     |
+
+这就是书中想要强调的一个重要概念。
+
+**Sender 和 receiver 对于哪些 packets 已经成功到达，可能拥有不同的认知。**
+
+Receiver 知道自己已经收到 pkt2。
+
+但是 sender 并不知道，因为 ACK2 丢失了。
+
+那么接下来会发生什么？
+
+当 pkt2 的 timer 发生 timeout 时，sender 会重新发送 pkt2。
+
+然而，对于 receiver 来说，pkt2 已经在它当前的 window 之外了。
+
+```
+Current receiver window = [6, 7, 8, 9]
+```
+
+Receiver 应该怎么处理这个重复的 pkt2？
+
+**能不能直接忽略它？**
+
+假设 receiver 直接忽略。
+
+那么整个过程就会变成：
+
+```mermaid
+
+sequenceDiagram
+    participant S as Sender
+    participant R as Receiver
+
+    S->>R: pkt2
+    R--xS: ACK2 lost
+
+    Note over S: Timeout
+    S->>R: Retransmit pkt2
+    Note over R: Ignore duplicate pkt2
+
+    Note over S: Timeout again
+    S->>R: Retransmit pkt2
+    Note over R: Ignore duplicate pkt2
+
+    Note over S: Timeout again
+    S->>R: Retransmit pkt2
+
+```
+
+Sender 永远收不到 ACK2。
+
+它的 window 永远无法向前移动。
+
+因此，即使 receiver 之前已经收到并交付了 pkt2，它仍然需要再次返回 ACK2。
+
+这个动作叫作 **Reacknowledgment**。
+
+```mermaid
+
+sequenceDiagram
+    participant S as Sender
+    participant R as Receiver
+
+    S->>R: pkt2
+    R--xS: ACK2 lost
+
+    Note over S: Timeout
+    S->>R: Retransmit pkt2
+
+    Note over R: Already delivered
+    R-->>S: ACK2 again
+
+    Note over S: Window moves forward
+
+```
+
+注意，receiver 只需要再次发送 ACK2，不可以再次将 pkt2 的数据交给 upper layer，否则 upper layer 就会收到重复的数据。
+
+------
+
+**9. SR Receiver 的三种处理规则**
+
+现在我们已经知道为什么需要这些规则，就可以理解书中 Figure 3.25 的正式描述了。
+
+假设：
+
+```
+rcv_base = 6
+N = 4
+```
+
+那么我们可以将 sequence numbers 分成三个区域。
+
+| 区域            | Sequence numbers  | 处理方式             |
+| --------------- | ----------------- | -------------------- |
+| Previous Window | 2、3、4、5        | 再次发送对应的 ACK   |
+| Current Window  | 6、7、8、9        | 接收并发送对应的 ACK |
+| 其他范围        | 例如 0、1、10、11 | Ignore               |
+
+这里暂时假设 sequence numbers 还没有循环使用。
+
+**Case 1：Packet 在 Current Window 内**
+
+书中的数学表达为：
+
+\[ [rcv\_base,\ rcv\_base+N-1] \]
+
+代入我们的例子：
+
+\[ [6,\ 6+4-1]=[6,9] \]
+
+如果收到的是正确的 pkt6、pkt7、pkt8 或 pkt9：
+
+- 返回对应的 ACK。
+- 如果之前没有收到过，就保存该 packet。
+- 如果它正好是 `rcv_base`，就将所有从这里开始连续收到的 packets 按顺序交给 upper layer，并移动 window。
+
+例如，现在收到 pkt8，就先保存并返回 ACK8。
+
+**Case 2：Packet 在 Previous Window 内**
+
+书中的数学表达为：
+
+\[ [rcv\_base-N,\ rcv\_base-1] \]
+
+代入我们的例子：
+
+\[ [6-4,\ 6-1]=[2,5] \]
+
+如果收到的是 pkt2、pkt3、pkt4 或 pkt5，就再次返回对应的 ACK。
+
+因为很可能是之前的 ACK 丢失了，导致 sender 重新发送。
+
+这些 packets 已经交付过了，所以不需要再次交付。
+
+至于为什么只需要往前考虑 `N` 个位置，是因为 sender window 最多只有 `N` 个位置。在正常的 SR 运作下，receiver 即使已经收完 sender 当前整个 window 的 packets，而 sender 一个 ACK 都没收到，两者的左边界最多也就相差 `N`。
+
+**Case 3：其他情况**
+
+直接 Ignore。
+
+例如，当前 receiver window 是 `[6,9]`，却收到了 pkt12，它就不属于当前能够接受的范围。
+
+------
+
+**10. 最后一个问题：Packet Reordering**
+
+在这一节的最后，作者重新审视了我们从 3.4 开始一直使用的一个假设。
+
+之前我们设计 reliable data transfer protocols 时，假设 underlying channel 可以：
+
+- Corrupt packets
+- Lose packets
+
+但是我们一直假设 channel 本身不会改变 packets 的传输顺序。
+
+你可能会觉得奇怪。
+
+前面不是一直在讨论 out-of-order packets 吗？
+
+这里其实存在两种不同的情况。
+
+*情况一：Packet Loss*
+
+Sender 发送：
+
+```
+0 → 1 → 2 → 3 → 4
+```
+
+Receiver 收到：
+
+```
+0 → 1 → 3 → 4
+```
+
+pkt2 丢失，因此 pkt3 和 pkt4 提前出现在 receiver 正在等待的位置之后。
+
+其他成功到达的 packets 之间，原本的顺序并没有改变。
+
+*情况二：Packet Reordering*
+
+Sender 发送：
+
+```
+0 → 1 → 2 → 3 → 4
+```
+
+Receiver 收到：
+
+```
+0 → 1 → 3 → 4 → 2
+```
+
+这次没有任何 packet 丢失。
+
+只是 pkt2 在 network 中经历了更长的 delay，导致后面发送的 packets 反而先到达。
+
+这就是 Packet Reordering。
+
+在真实的 network 中，这种情况是可能发生的。
+
+对于 SR 来说，普通的 Packet Reordering 并不难处理，因为 receiver 本来就支持 buffering out-of-order packets。
+
+但是它会引出另一个更麻烦的问题。
+
+**如果旧的 Packet 在很久之后才出现呢？**
+
+还记得之前学习过的 sequence number 吗？
+
+由于 packet header 中用来保存 sequence number 的 bits 是有限的，因此 sequence numbers 最终需要重复使用。
+
+假设我们使用 3 bits 表示 sequence number。
+
+那么一共有：
+
+\[ 2^3=8 \]
+
+个不同的 sequence numbers。
+
+它们会循环使用。
+
+```
+0 → 1 → 2 → 3 → 4 → 5 → 6 → 7
+↑                           ↓
+0 ←─────────────────────────┘
+```
+
+假设第一轮发送的 pkt0 因为某些原因，在 network 中停留了很长时间。
+
+Sender 因为 timeout，重新发送了 pkt0，而重新发送的副本成功到达了。
+
+之后传输正常进行，直到 sequence number 再次循环到 0。
+
+此时，之前那个迟迟没有到达的旧 pkt0 突然出现了。
+
+Receiver 就可能面临一个问题：
+
+> 这个 pkt0 到底是上一轮的旧数据，还是这一轮的新数据？
+
+因为它们拥有相同的 sequence number。
+
+书中提到，实际解决这个问题的一种方法是引入 **Maximum Packet Lifetime** 的概念。
+
+假设一个 packet 在 network 中最多只能存活一定的时间。
+
+那么在重新使用某个 sequence number 之前，就需要确保之前使用该 sequence number 的旧 packets 已经不可能继续存在于 network 中。
+
+这样才能避免旧数据被误认为新数据。
+
+------
+
+**11. GBN vs. SR**
+
+现在我们已经学完了两种 Pipelined Reliable Data Transfer Protocols，可以完整地比较它们了。
+
+| 特性                          | Go-Back-N (GBN)                  | Selective Repeat (SR)                  |
+| ----------------------------- | -------------------------------- | -------------------------------------- |
+| Pipelining                    | 支持                             | 支持                                   |
+| Sender window size            | N                                | N                                      |
+| Receiver window size          | 1                                | N                                      |
+| ACK                           | Cumulative ACK                   | Individual ACK                         |
+| Timer                         | 一个                             | 每个 outstanding packet 一个逻辑 timer |
+| Out-of-order packets          | 丢弃                             | 保存在 buffer                          |
+| Timeout                       | 重新发送所有 outstanding packets | 只重新发送对应的 packet                |
+| Receiver memory requirement   | 较低                             | 较高                                   |
+| 实现复杂度                    | 较低                             | 较高                                   |
+| 出现 packet loss 时的传输效率 | 通常较低                         | 通常较高                               |
+
+SR 通过增加 sender 和 receiver 需要维护的状态，以及 receiver 所需的 buffer 空间，减少了不必要的 retransmissions。
+
+这也是一个很典型的设计取舍（Trade-off）。
+
+------
+
+**12. 回顾整个 3.4 的发展过程**
+
+从 3.4.1 一路学到这里，其实我们一直在尝试解决同一个问题。
+
+**如何在一个不可靠的 channel 上实现可靠的数据传输？**
+
+每当我们发现现有设计存在一个问题，就引入一个新的机制来解决它。
+
+| Protocol   | 遇到的问题                           | 引入的解决机制                           |
+| ---------- | ------------------------------------ | ---------------------------------------- |
+| rdt1.0     | 假设 channel 完全可靠                | 基本的发送与接收                         |
+| rdt2.0     | Packet 可能发生 bit errors           | Checksum、ACK、NAK                       |
+| rdt2.1     | ACK 和 NAK 也可能损坏                | Sequence number                          |
+| rdt2.2     | 希望只使用 ACK                       | Duplicate ACK                            |
+| rdt3.0     | Packet 和 ACK 可能丢失               | Timer、Timeout、Retransmission           |
+| Pipelining | Stop-and-Wait 效率太低               | 同时发送多个 packets                     |
+| GBN        | 如何管理多个 outstanding packets     | Sliding Window、Cumulative ACK           |
+| SR         | GBN 产生大量不必要的 retransmissions | Individual ACK、Individual Timer、Buffer |
+
+如果你想记住 GBN 和 SR 的本质区别，可以回到最开始听写文章的例子。
+
+**GBN：**
+
+> 第三个单词我没有听清楚，你从第三个单词开始重新念吧。
+
+**SR：**
+
+> 第三个单词我没有听清楚，但是后面的我都已经记下来了。你只需要重新念第三个单词就可以了。
+
+而这一整节所学习的 Individual ACK、Timer、Buffer 和 Receiver Window，都是为了让第二种做法能够真正实现。
