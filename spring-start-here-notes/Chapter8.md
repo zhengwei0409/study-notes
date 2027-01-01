@@ -1589,3 +1589,1867 @@ flowchart TD
 那么，如果用户需要填写一个 HTML form，输入商品名称和价格，再点击 Submit button 将数据发送给 Server，又应该怎么实现呢？
 
 这就是下一节 **8.2 Using the GET and POST HTTP methods** 要解决的问题。
+
+## **8.2 Using the GET and POST HTTP methods**
+
+在上一节 8.1，我们学习了如何使用 **Thymeleaf、Model 和 Controller** 来实现 dynamic view。
+
+我们已经能够让用户通过 browser 发送数据给 server，然后根据这些数据生成不同内容的 HTML page。
+
+但是，目前为止，我们实现的 web app 都有一个共同点。
+
+**用户只能获取数据，却还没有真正地修改 server 上的数据。**
+
+假设现在我们要开发一个简单的商品管理系统，用户可以：
+
+- 查看目前有哪些商品。
+- 添加新的商品。
+
+这就引出了这一节的核心知识 —— **HTTP methods**。
+
+------
+
+### **8.2.1 为什么需要 HTTP methods？**
+
+假设我们现在有一个 web app，提供以下 URL：
+
+```
+http://localhost:8080/products
+```
+
+当用户访问这个 URL 时，server 应该做什么？
+
+是获取所有商品？添加商品？修改商品？还是删除商品？
+
+单单通过 `/products`，我们其实无法确定用户想执行什么操作。
+
+因为 `/products` 只告诉我们用户想操作的 **resource**，却没有说明用户想对这个 resource 做什么。
+
+因此，HTTP 引入了 HTTP method（也称为 HTTP verb），用来表达 client 想执行的操作。
+
+例如：
+
+```
+GET /products
+```
+
+表示：
+
+> 请给我目前所有的商品。
+
+而：
+
+```
+POST /products
+```
+
+表示：
+
+> 我有新的商品数据，请帮我添加进去。
+
+虽然两者使用完全相同的 path，但是它们的意图不同。
+
+因此，在这一节中，我们需要开始从两个角度来看待一个 HTTP request。
+
+| 组成部分    | 代表的意思          | 例子      |
+| ----------- | ------------------- | --------- |
+| HTTP method | 想执行什么操作      | GET       |
+| Path        | 想操作什么 resource | /products |
+
+这也是为什么 HTTP method 有时候会被称为 **verb（动词）**。
+
+你可以把它理解成一个英文句子。
+
+| Verb   | Resource |
+| ------ | -------- |
+| Get    | Products |
+| Add    | Products |
+| Delete | Products |
+
+------
+
+### **8.2.2 常见的 HTTP methods**
+
+书中的 Table 8.2 介绍了五种常见的 HTTP methods。
+
+![CleanShot 2027-01-01 at 1.33.54 PM](./assets/CleanShot%202027-01-01%20at%201.33.54%20PM.png)
+
+假设我们的系统目前有一本书。
+
+```
+{
+    "id": 1,
+    "name": "Spring Start Here",
+    "price": 100,
+    "stock": 20
+}
+```
+
+我们来看看不同 HTTP methods 表达的意图。
+
+**GET —— Retrieve data**
+
+```
+GET /books/1
+```
+
+用户想获取这本书的信息。
+
+Server 返回：
+
+```
+{
+    "id": 1,
+    "name": "Spring Start Here",
+    "price": 100,
+    "stock": 20
+}
+```
+
+Server 上的商品数据保持不变。
+
+实际上，从 Chapter 7 开始，当我们直接在 browser 的 address bar 输入 URL 时，就已经一直在使用 GET 了。
+
+只是之前我们没有特别注意到它。
+
+**POST —— Add new data**
+
+```
+POST /books
+```
+
+用户提交一本新书的数据。
+
+```
+{
+    "name": "Effective Java",
+    "price": 150,
+    "stock": 10
+}
+```
+
+Server 接收到数据后，将新书添加到系统中。
+
+这是 POST 很常见的一种用途，也是这一节要实现的功能。
+
+**PUT —— Replace data**
+
+假设我们想替换一本书的完整资料。
+
+```
+PUT /books/1
+{
+    "name": "Spring Start Here",
+    "price": 120,
+    "stock": 30
+}
+```
+
+我们提供完整的新资料来替换原有资料。
+
+**PATCH —— Partially update data**
+
+假设我们只想修改 `stock`。
+
+```
+PATCH /books/1
+{
+    "stock": 30
+}
+```
+
+其他资料保持不变。
+
+这就是 PUT 和 PATCH 在设计意图上的区别。
+
+作者也提到，在实际开发中，并不是所有开发者都会严格区分两者。
+
+**DELETE —— Delete data**
+
+```
+DELETE /books/1
+```
+
+表示用户想删除这本书。
+
+**总结**
+
+| HTTP method | 用途                  | 对应的 CRUD |
+| ----------- | --------------------- | ----------- |
+| GET         | Retrieve data         | Read        |
+| POST        | Add new data          | Create      |
+| PUT         | Replace data          | Update      |
+| PATCH       | Partially update data | Update      |
+| DELETE      | Delete data           | Delete      |
+
+这里使用 JSON 只是为了方便展示数据。接下来书中的例子会使用 HTML form 来提交数据。
+
+**一个重要的问题**
+
+**我们可以使用 GET 来删除数据吗？**
+
+例如：
+
+```
+@GetMapping("/deleteProduct")
+public String deleteProduct() {
+    productService.deleteProduct();
+    return "products.html";
+}
+```
+
+技术上完全可以。
+
+Spring 不会检查你的 Java method 里面有没有执行删除操作。
+
+但是，这违反了 GET 的设计意图。
+
+想象一下，假设用户只需要访问以下 URL 就会删除商品：
+
+```
+http://localhost:8080/deleteProduct
+```
+
+那么，当用户误点一个 link，甚至某些自动化程序尝试访问这个 link 时，都可能意外删除数据。
+
+GET 的设计约定是让 client 能够安全地获取数据，不应该要求 server 修改业务数据。
+
+所以作者特别强调：
+
+**HTTP method 表达的是操作的意图，开发者有责任让实际实现符合这个意图。**
+
+------
+
+### **8.2.3 本节要实现什么？**
+
+接下来进入书中的项目 **`sq-ch8-ex5`**。
+
+我们要实现一个非常简单的商品管理页面。
+
+假设最终的页面长这样。
+
+**Products**
+
+**View products**
+
+| PRODUCT NAME | PRODUCT PRICE |
+| ------------ | ------------- |
+| Apple        | 5.0           |
+| Banana       | 3.0           |
+
+**Add a product**
+
+```
+Name:  [ Orange       ]
+
+Price: [ 4            ]
+
+       [ Add product ]
+```
+
+这个页面包含两个 use cases。
+
+**Use case 1：查看商品**
+
+当用户访问：
+
+```
+GET /products
+```
+
+Server 获取所有商品，然后生成 HTML page 返回给用户。
+
+**Use case 2：添加商品**
+
+当用户填写资料并点击 `Add product`：
+
+```
+POST /products
+```
+
+Server 添加商品，然后将更新后的商品列表显示给用户。
+
+注意，这两个操作使用的是**同一个 path**。
+
+```mermaid
+
+flowchart TD
+    A["Browser"] --> B["GET /products"]
+    A --> C["POST /products"]
+
+    B --> D["View all products"]
+    C --> E["Add a new product"]
+
+    E --> F["Retrieve updated product list"]
+    D --> G["products.html"]
+    F --> G
+
+```
+
+现在我们一步一步来实现它。
+
+------
+
+### **8.2.4 Step 1：创建项目**
+
+作者创建了一个新的 Spring Boot project，并添加两个我们已经很熟悉的 dependencies。
+
+```
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-thymeleaf</artifactId>
+</dependency>
+
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-web</artifactId>
+</dependency>
+```
+
+| Dependency                    | 作用                                         |
+| ----------------------------- | -------------------------------------------- |
+| spring-boot-starter-web       | 提供 Spring MVC、embedded Tomcat 等 web 功能 |
+| spring-boot-starter-thymeleaf | 提供 Thymeleaf template engine               |
+
+最终的项目结构大致如下：
+
+```
+src/main
+├── java
+│   └── com.example
+│       ├── controllers
+│       │   └── ProductsController.java
+│       ├── model
+│       │   └── Product.java
+│       ├── service
+│       │   └── ProductService.java
+│       └── Application.java
+│
+└── resources
+    └── templates
+        └── products.html
+```
+
+我们先从最基础的部分开始。
+
+------
+
+### **8.2.5 Step 2：如何表示一个商品？**
+
+**Listing 8.5**
+
+既然我们需要管理商品，首先就需要一种方式，在 Java 中表示一个商品。
+
+目前一个商品只需要两个属性：
+
+- Name
+- Price
+
+因此我们创建一个 `Product` class。
+
+```
+public class Product {
+
+    private String name;
+    private double price;
+
+    public String getName() {
+        return name;
+    }
+
+    public void setName(String name) {
+        this.name = name;
+    }
+
+    public double getPrice() {
+        return price;
+    }
+
+    public void setPrice(double price) {
+        this.price = price;
+    }
+}
+```
+
+现在我们就可以通过以下方式创建商品。
+
+```
+Product p = new Product();
+
+p.setName("Apple");
+p.setPrice(5.0);
+```
+
+这个 class 的职责很简单，就是描述一个商品的数据。
+
+这也是我们之前在 Chapter 5 接触过的 **model class**。
+
+注意，`Product` 并没有使用 `@Component`。
+
+因为它只是用来表示数据，我们可以根据需要创建任意数量的 `Product` instances。
+
+------
+
+### **8.2.6 Step 3：商品应该存放在哪里？**
+
+**Listing 8.6**
+
+现在我们已经能够创建一个商品了。
+
+但是，如果用户添加了多个商品，我们应该将这些商品保存在哪里？
+
+正常情况下，我们会使用 database。
+
+不过作者希望我们先专注于 HTTP methods，所以暂时使用 Java 的 `ArrayList` 来存放商品。
+
+```
+@Service
+public class ProductService {
+
+    private List<Product> products = new ArrayList<>();
+
+    public void addProduct(Product p) {
+        products.add(p);
+    }
+
+    public List<Product> findAll() {
+        return products;
+    }
+}
+```
+
+这个 `ProductService` 提供了两个 operations。
+
+**addProduct()**
+
+```
+public void addProduct(Product p) {
+    products.add(p);
+}
+```
+
+负责将一个新的商品加入 List。
+
+例如：
+
+```
+productService.addProduct(apple);
+productService.addProduct(banana);
+```
+
+此时 List 中就有两个商品。
+
+**findAll()**
+
+```
+public List<Product> findAll() {
+    return products;
+}
+```
+
+负责获取目前所有的商品。
+
+实际上，这两个 Java methods 就是我们一开始提出的两个业务需求。
+
+| 用户需求     | Service method |
+| ------------ | -------------- |
+| 查看所有商品 | `findAll()`    |
+| 添加商品     | `addProduct()` |
+
+**为什么商品不会在每次 request 后消失？**
+
+这里可以联系 Chapter 5 学习过的 bean scope。
+
+```
+@Service
+public class ProductService {
+```
+
+由于我们使用了 `@Service`，Spring 会创建并管理这个 bean。
+
+而 Spring bean 默认使用什么 scope？
+
+**Singleton scope。**
+
+因此，在同一个 Spring context 中，这个 bean 默认只有一个 instance。
+
+```mermaid
+
+flowchart TD
+    A["Request 1<br/>Add Apple"] --> D
+    B["Request 2<br/>Add Banana"] --> D
+    C["Request 3<br/>View products"] --> D
+
+    D["ProductService<br/>Singleton bean"]
+
+    D --> E["ArrayList"]
+
+    E --> F["Apple"]
+    E --> G["Banana"]
+
+```
+
+不同 request 使用的是同一个 `ProductService` instance，自然也会访问同一个 `ArrayList`。
+
+因此，第一次 request 添加的商品，第二次 request 仍然能够获取。
+
+不过，一旦重新启动 application，这些商品就会消失，因为数据只存在 memory 中。
+
+**作者特别提醒的一个问题**
+
+还记得 Chapter 5 讨论 singleton bean 时提到的 thread safety 吗？
+
+一个 web application 可以同时处理多个 HTTP requests。
+
+假设两个用户同时添加商品。
+
+```mermaid
+
+flowchart TD
+    A["User A"] --> B["Thread 1"]
+    C["User B"] --> D["Thread 2"]
+
+    B --> E["productService.addProduct()"]
+    D --> E
+
+    E --> F["Shared ArrayList"]
+
+```
+
+两个 threads 可能同时修改同一个 `ArrayList`。
+
+而 `ArrayList` 本身并不是 thread-safe 的，因此可能发生 race condition，导致数据丢失等问题。
+
+需要记住：
+
+**Singleton scope 只保证 bean instance 的数量，不保证 thread safety。**
+
+作者这里为了简化教学才采用这种设计。到了 Chapter 12，我们就会开始学习如何使用 database 来存储数据。
+
+------
+
+### **8.2.7 Step 4：创建 Controller**
+
+**Listing 8.7**
+
+现在我们的 Service 已经实现了两个业务功能。
+
+但是 browser 无法直接调用 Java 的 `findAll()` 或 `addProduct()`。
+
+Browser 只能发送 HTTP request。
+
+因此，我们需要一个 Controller 来接收 HTTP request，并调用对应的 Service method。
+
+```
+@Controller
+public class ProductsController {
+
+    private final ProductService productService;
+
+    public ProductsController(ProductService productService) {
+        this.productService = productService;
+    }
+}
+```
+
+这里使用了 Chapter 3 学习过的 Constructor Injection。
+
+Spring 会从 Spring context 中找到 `ProductService` bean，然后注入到 `ProductsController`。
+
+目前各个 class 的职责如下。
+
+```mermaid
+
+flowchart TD
+    A["Browser"] -->|"HTTP request"| B["ProductsController"]
+    B -->|"Java method call"| C["ProductService"]
+    C --> D["List of Product objects"]
+
+```
+
+接下来，我们先实现第一个需求。
+
+------
+
+### **8.2.8 Step 5：使用 GET 查看所有商品**
+
+**Listing 8.8**
+
+我们在 Controller 中添加一个 method。
+
+```
+@GetMapping("/products")
+public String viewProducts(Model model) {
+
+    var products = productService.findAll();
+
+    model.addAttribute("products", products);
+
+    return "products.html";
+}
+```
+
+这里我直接采用书中 Listing 8.11 最终使用的 `@GetMapping` 写法。
+
+我们逐行理解。
+
+**`@GetMapping("/products")`**
+
+```
+@GetMapping("/products")
+```
+
+告诉 Spring，当收到以下 HTTP request 时：
+
+```
+GET /products
+```
+
+就执行这个 Java method。
+
+```
+viewProducts()
+```
+
+**获取所有商品**
+
+```
+var products = productService.findAll();
+```
+
+Controller 向 Service 获取目前所有商品。
+
+这里的 `var` 是 Java 的 local variable type inference。
+
+等价于：
+
+```
+List<Product> products = productService.findAll();
+```
+
+假设目前 List 中有两个商品。
+
+| name   | price |
+| ------ | ----- |
+| Apple  | 5.0   |
+| Banana | 3.0   |
+
+**将商品交给 View**
+
+```
+model.addAttribute("products", products);
+```
+
+这就是上一节 8.1 学习过的内容。
+
+我们希望 Thymeleaf 能够获取 Java 中的商品列表，因此将它放入 Model。
+
+```
+model.addAttribute("products", products);
+//                  ↑           ↑
+//                 key        value
+```
+
+此时可以将 Model 理解成保存以下数据的容器。
+
+| Key          | Value                     |
+| ------------ | ------------------------- |
+| `"products"` | List 包含 Apple 和 Banana |
+
+之后 Thymeleaf 就能够使用：
+
+```
+${products}
+```
+
+来获取这个 List。
+
+**返回 View name**
+
+```
+return "products.html";
+```
+
+告诉 Spring MVC，我们希望使用 `products.html` 这个 template 来展示数据。
+
+最后 Thymeleaf 会结合 Model 和 HTML template，生成完整的 HTML response。
+
+------
+
+### **8.2.9 Step 6：如何在 HTML 中显示整个 List？**
+
+**Listing 8.9**
+
+上一节我们主要学习了如何使用 Thymeleaf 显示单个数据。
+
+例如：
+
+```
+<h1 th:text="${username}"></h1>
+```
+
+但是，现在有一个新的问题。
+
+我们拿到的是一个 `List<Product>`。
+
+而且我们事先不知道这个 List 里面有多少个商品。
+
+可能是 0 个、2 个，也可能是 100 个。
+
+难道我们要提前写好 100 个 `<tr>` 吗？
+
+当然不用。
+
+Thymeleaf 提供了 **`th:each`**，让我们能够在 template 中执行 iteration。
+
+在 `resources/templates` 中创建 `products.html`。
+
+```
+<!DOCTYPE html>
+<html lang="en"
+      xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Home Page</title>
+</head>
+
+<body>
+
+    <h1>Products</h1>
+
+    <h2>View products</h2>
+
+    <table>
+        <tr>
+            <th>PRODUCT NAME</th>
+            <th>PRODUCT PRICE</th>
+        </tr>
+
+        <tr th:each="p : ${products}">
+            <td th:text="${p.name}"></td>
+            <td th:text="${p.price}"></td>
+        </tr>
+    </table>
+
+</body>
+</html>
+```
+
+重点是这一部分。
+
+```
+<tr th:each="p : ${products}">
+    <td th:text="${p.name}"></td>
+    <td th:text="${p.price}"></td>
+</tr>
+```
+
+**理解 `th:each`**
+
+```
+th:each="p : ${products}"
+```
+
+其实它的概念和 Java 的 enhanced for loop 非常类似。
+
+```
+for (Product p : products) {
+
+    System.out.println(p.getName());
+    System.out.println(p.getPrice());
+
+}
+```
+
+两者的对应关系如下：
+
+| Thymeleaf     | Java                  |
+| ------------- | --------------------- |
+| `${products}` | `products`            |
+| `p`           | 当前的 Product object |
+| `${p.name}`   | `p.getName()`         |
+| `${p.price}`  | `p.getPrice()`        |
+| `th:each`     | enhanced for loop     |
+
+**Thymeleaf 实际上做了什么？**
+
+假设我们有两个商品。
+
+```
+products = [Apple, Banana];
+```
+
+Thymeleaf 读取以下 template。
+
+```
+<tr th:each="p : ${products}">
+    <td th:text="${p.name}"></td>
+    <td th:text="${p.price}"></td>
+</tr>
+```
+
+第一次 iteration，`p` 代表 Apple。
+
+生成：
+
+```
+<tr>
+    <td>Apple</td>
+    <td>5.0</td>
+</tr>
+```
+
+第二次 iteration，`p` 代表 Banana。
+
+生成：
+
+```
+<tr>
+    <td>Banana</td>
+    <td>3.0</td>
+</tr>
+```
+
+最终 browser 接收到的是：
+
+```
+<table>
+    <tr>
+        <th>PRODUCT NAME</th>
+        <th>PRODUCT PRICE</th>
+    </tr>
+
+    <tr>
+        <td>Apple</td>
+        <td>5.0</td>
+    </tr>
+
+    <tr>
+        <td>Banana</td>
+        <td>3.0</td>
+    </tr>
+</table>
+```
+
+Browser 显示出来的结果就是：
+
+| PRODUCT NAME | PRODUCT PRICE |
+| ------------ | ------------- |
+| Apple        | 5.0           |
+| Banana       | 3.0           |
+
+注意，browser 收到的 HTML 已经没有 `th:each`、`th:text` 或 `${products}` 了。
+
+因为 Thymeleaf 已经在 server 端处理完这些内容。
+
+这就是 **server-side rendering**。
+
+------
+
+### **8.2.10 GET request 的完整执行过程**
+
+对应书中的 **Figure 8.10**。
+
+![CleanShot 2027-01-01 at 2.00.25 PM](./assets/CleanShot%202027-01-01%20at%202.00.25%20PM.png)
+
+现在我们可以将 Chapter 7 和 Chapter 8 学习的知识连接起来。
+
+当用户在 browser 输入：
+
+```
+http://localhost:8080/products
+```
+
+整个过程如下：
+
+```mermaid
+
+sequenceDiagram
+    participant B as Browser
+    participant D as DispatcherServlet
+    participant H as HandlerMapping
+    participant C as ProductsController
+    participant S as ProductService
+    participant V as Thymeleaf View
+
+    B->>D: GET /products
+    D->>H: Find matching handler
+    H-->>D: viewProducts()
+
+    D->>C: viewProducts(model)
+
+    C->>S: findAll()
+    S-->>C: List of products
+
+    C->>C: model.addAttribute()
+
+    C-->>D: products.html
+
+    D->>V: Render template with Model
+    V-->>D: Generated HTML
+
+    D-->>B: HTTP Response
+
+```
+
+为了方便理解，图中省略了 Tomcat 和 ViewResolver。
+
+整个过程可以理解为：
+
+1. Browser 发送 `GET /products`。
+2. DispatcherServlet 通过 HandlerMapping 找到对应的 Controller method。
+3. Spring MVC 调用 `viewProducts()`。
+4. Controller 通过 Service 获取商品列表。
+5. Controller 将商品列表放入 Model。
+6. Controller 返回 View name。
+7. Spring MVC 通过 ViewResolver 找到对应的 View，Thymeleaf 生成 HTML。
+8. Server 将 HTML 返回给 browser。
+
+到这里，我们已经完成了第一个需求。
+
+但是，如果你现在启动 application，会发现一个问题。
+
+页面只有一个空的 table。
+
+因为我们的 `ArrayList` 一开始就是空的。
+
+```
+private List<Product> products = new ArrayList<>();
+```
+
+我们还没有提供任何方式让用户添加商品。
+
+这就是为什么我们需要 POST。
+
+------
+
+### **8.2.11 Step 7：使用 POST 添加商品**
+
+**Listing 8.10**
+
+现在我们要实现第二个需求。
+
+假设用户填写了以下资料：
+
+```
+Name:  Apple
+Price: 5.0
+```
+
+然后将这些数据发送给 server。
+
+我们希望 Controller 完成以下操作：
+
+1. 接收用户提交的 name 和 price。
+2. 创建一个 Product object。
+3. 将 Product 添加到 List。
+4. 获取更新后的商品列表。
+5. 将更新后的页面返回给用户。
+
+对应的 Java code 如下：
+
+```
+@PostMapping("/products")
+public String addProduct(
+        @RequestParam String name,
+        @RequestParam double price,
+        Model model
+) {
+
+    Product p = new Product();
+
+    p.setName(name);
+    p.setPrice(price);
+
+    productService.addProduct(p);
+
+    var products = productService.findAll();
+
+    model.addAttribute("products", products);
+
+    return "products.html";
+}
+```
+
+我们再一次逐步拆解。
+
+**接收 POST request**
+
+```
+@PostMapping("/products")
+```
+
+告诉 Spring，当收到：
+
+```
+POST /products
+```
+
+就执行 `addProduct()`。
+
+现在我们的 Controller 中有两个相同 path 的 mappings。
+
+```
+@GetMapping("/products")
+public String viewProducts(...) {
+    ...
+}
+
+@PostMapping("/products")
+public String addProduct(...) {
+    ...
+}
+```
+
+Spring 不会混淆它们，因为 Spring MVC 在寻找对应的 Controller method 时，也会考虑 HTTP method。
+
+| HTTP method | Path        | 执行的 Java method |
+| ----------- | ----------- | ------------------ |
+| GET         | `/products` | `viewProducts()`   |
+| POST        | `/products` | `addProduct()`     |
+
+这就是本节最重要的概念之一。
+
+**接收用户提交的数据**
+
+```
+@RequestParam String name,
+@RequestParam double price
+```
+
+还记得上一节 8.1 学习的 `@RequestParam` 吗？
+
+之前我们可能通过 GET 发送：
+
+```
+GET /home?name=ZhengWei
+```
+
+然后通过：
+
+```
+@RequestParam String name
+```
+
+获取数据。
+
+现在我们同样可以通过 `@RequestParam` 获取 HTML form 使用 POST 提交的数据。
+
+例如：
+
+```
+POST /products HTTP/1.1
+Host: localhost:8080
+Content-Type: application/x-www-form-urlencoded
+
+name=Apple&price=5.0
+```
+
+Spring MVC 会将对应的 request parameters 传递给 Java method。
+
+```
+name = "Apple";
+price = 5.0;
+```
+
+而且，它也会自动将 `"5.0"` 转换成 `double`。
+
+这里有一个值得理解的地方。
+
+**`@RequestParam` 并不局限于 GET request。**
+
+在 Spring MVC 中，它也能够读取这种 HTML form 提交的 request parameters。
+
+**创建 Product object**
+
+```
+Product p = new Product();
+
+p.setName(name);
+p.setPrice(price);
+```
+
+相当于执行：
+
+```
+Product p = new Product();
+
+p.setName("Apple");
+p.setPrice(5.0);
+```
+
+我们将用户提交的数据封装成一个 Java object。
+
+**保存商品**
+
+```
+productService.addProduct(p);
+```
+
+Controller 将创建好的 Product object 交给 Service。
+
+Service 内部执行：
+
+```
+products.add(p);
+```
+
+现在 List 中就有 Apple 了。
+
+**为什么还要再次调用 findAll()？**
+
+```
+var products = productService.findAll();
+
+model.addAttribute("products", products);
+
+return "products.html";
+```
+
+这部分 code 和刚才的 GET method 完全一样。
+
+为什么添加完商品后还需要执行这些操作？
+
+因为用户点击 Add product 后，我们希望他能够立即看到更新后的商品列表。
+
+假设原本页面有：
+
+| PRODUCT NAME | PRODUCT PRICE |
+| ------------ | ------------- |
+| Apple        | 5.0           |
+| Banana       | 3.0           |
+
+用户添加 Orange 后，页面应该变成：
+
+| PRODUCT NAME | PRODUCT PRICE |
+| ------------ | ------------- |
+| Apple        | 5.0           |
+| Banana       | 3.0           |
+| Orange       | 4.0           |
+
+所以 POST method 在完成添加操作后，也需要准备 View 所需要的数据。
+
+还有一点特别容易产生误解。
+
+```
+return "products.html";
+```
+
+**这行 code 不会自动调用 `viewProducts()`，也不会自动发送另一个 GET request。**
+
+它只是告诉 Spring MVC，使用 `products.html` 来生成这一次 POST request 的 response。
+
+因此，POST method 必须自己准备好 Model。
+
+------
+
+### **8.2.12 `@RequestMapping`、`@GetMapping` 和 `@PostMapping`**
+
+在之前的章节中，我们一直使用：
+
+```
+@RequestMapping("/home")
+```
+
+为什么现在突然出现 `@GetMapping` 和 `@PostMapping`？
+
+实际上，`@RequestMapping` 已经允许我们指定 HTTP method。
+
+例如：
+
+```
+@RequestMapping(
+    path = "/products",
+    method = RequestMethod.GET
+)
+```
+
+等价于：
+
+```
+@GetMapping("/products")
+```
+
+同样地：
+
+```
+@RequestMapping(
+    path = "/products",
+    method = RequestMethod.POST
+)
+```
+
+等价于：
+
+```
+@PostMapping("/products")
+```
+
+Spring 提供了这些更加简洁、明确的 annotations，让开发者能够直接表达支持的 HTTP method。
+
+| 简洁写法         | 对应的 `@RequestMapping` method |
+| ---------------- | ------------------------------- |
+| `@GetMapping`    | `RequestMethod.GET`             |
+| `@PostMapping`   | `RequestMethod.POST`            |
+| `@PutMapping`    | `RequestMethod.PUT`             |
+| `@PatchMapping`  | `RequestMethod.PATCH`           |
+| `@DeleteMapping` | `RequestMethod.DELETE`          |
+
+**这里需要纠正书中的一个小错误**
+
+作者在第 192 和 194 页提到，如果没有指定 `@RequestMapping` 的 method，默认会使用 GET。
+
+这个说法并不准确。
+
+根据 Spring 官方文档，以下写法：
+
+```
+@RequestMapping("/products")
+```
+
+默认没有限制 HTTP method，因此能够匹配多种 HTTP methods，包括 GET 和 POST。[docs.spring.io](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-requestmapping.html?utm_source=chatgpt.com)
+
+之前我们一直看到 GET，是因为直接在 browser address bar 访问 URL 时，browser 发送的是 GET request。
+
+所以，如果明确只希望处理 GET，应该写：
+
+```
+@GetMapping("/products")
+```
+
+这也是为什么实际开发中，我们通常会优先使用这些专门的 mapping annotations。
+
+------
+
+### **8.2.13 Step 8：如何让 Browser 发送 POST request？**
+
+**Listing 8.12**
+
+现在 backend 已经准备好了。
+
+但是，当我们直接在 browser 输入 URL 时，发送的是 GET request。
+
+那么，用户应该如何发送 POST request？
+
+HTML 本身已经提供了一个非常方便的功能。
+
+**HTML form。**
+
+我们在原本的 `products.html` 中添加以下内容。
+
+```
+<h2>Add a product</h2>
+
+<form action="/products" method="post">
+
+    Name:
+    <input type="text" name="name">
+    <br>
+
+    Price:
+    <input type="number" step="any" name="price">
+    <br>
+
+    <button type="submit">
+        Add product
+    </button>
+
+</form>
+```
+
+这里有几个重要的部分。
+
+**action —— 发送到哪里？**
+
+```
+<form action="/products">
+```
+
+`action` 告诉 browser，用户提交这个 form 时，应该将数据发送到哪个 path。
+
+这里就是：
+
+```
+/products
+```
+
+**method —— 使用什么 HTTP method？**
+
+```
+<form method="post">
+```
+
+告诉 browser 使用 POST 来发送数据。
+
+因此：
+
+```
+<form action="/products" method="post">
+```
+
+组合起来就是：
+
+```
+POST /products
+```
+
+正好对应我们的：
+
+```
+@PostMapping("/products")
+```
+
+**name —— 提交的数据叫什么？**
+
+```
+<input type="text" name="name">
+```
+
+这里第二个 `name` 是我们给 request parameter 取的名字。
+
+假设用户输入：
+
+```
+Apple
+```
+
+Browser 就会构建：
+
+```
+name=Apple
+```
+
+同样地：
+
+```
+<input type="number" step="any" name="price">
+```
+
+假设用户输入：
+
+```
+5.0
+```
+
+Browser 就会构建：
+
+```
+price=5.0
+```
+
+其中 `step="any"` 允许用户输入小数。
+
+最终提交的数据就是：
+
+```
+name=Apple&price=5.0
+```
+
+现在你应该能够看出 HTML 和 Java 之间的关系了。
+
+| HTML           | HTTP request parameter | Java                         |
+| -------------- | ---------------------- | ---------------------------- |
+| `name="name"`  | `name=Apple`           | `@RequestParam String name`  |
+| `name="price"` | `price=5.0`            | `@RequestParam double price` |
+
+Spring 就是通过这些 parameter names 来匹配数据的。
+
+**submit —— 什么时候发送？**
+
+```
+<button type="submit">
+    Add product
+</button>
+```
+
+当用户点击这个 button 时，browser 就会收集 form 中的数据，并按照 `action` 和 `method` 的设置发送 HTTP request。
+
+整个过程甚至不需要我们编写 JavaScript。
+
+------
+
+### **8.2.14 完整模拟一次用户操作**
+
+现在我们从用户的角度，完整地走一遍整个 application。
+
+**第一次操作：打开网页**
+
+用户输入：
+
+```
+http://localhost:8080/products
+```
+
+Browser 发送：
+
+```
+GET /products
+```
+
+Spring 执行：
+
+```
+@GetMapping("/products")
+public String viewProducts(Model model) {
+
+    var products = productService.findAll();
+
+    model.addAttribute("products", products);
+
+    return "products.html";
+}
+```
+
+此时：
+
+```
+products = [];
+```
+
+用户看到一个空的 table 和一个 form。
+
+------
+
+**第二次操作：添加 Apple**
+
+用户填写：
+
+```
+Name:  Apple
+Price: 5.0
+```
+
+点击 Add product。
+
+Browser 发送：
+
+```
+POST /products HTTP/1.1
+Content-Type: application/x-www-form-urlencoded
+
+name=Apple&price=5.0
+```
+
+Spring 执行：
+
+```
+addProduct("Apple", 5.0, model);
+```
+
+Service 中的 List 变成：
+
+```
+products = [Apple];
+```
+
+Thymeleaf 重新生成 HTML。
+
+用户看到：
+
+| PRODUCT NAME | PRODUCT PRICE |
+| ------------ | ------------- |
+| Apple        | 5.0           |
+
+------
+
+**第三次操作：添加 Banana**
+
+用户填写：
+
+```
+Name:  Banana
+Price: 3.0
+```
+
+Browser 发送：
+
+```
+POST /products HTTP/1.1
+Content-Type: application/x-www-form-urlencoded
+
+name=Banana&price=3.0
+```
+
+Service 中的 List 变成：
+
+```
+products = [Apple, Banana];
+```
+
+用户看到：
+
+| PRODUCT NAME | PRODUCT PRICE |
+| ------------ | ------------- |
+| Apple        | 5.0           |
+| Banana       | 3.0           |
+
+------
+
+**整体执行流程**
+
+```mermaid
+
+flowchart TD
+    A["Browser opens /products"] --> B["GET /products"]
+
+    B --> C["viewProducts()"]
+    C --> D["productService.findAll()"]
+
+    D --> E["Add products to Model"]
+    E --> F["Thymeleaf renders products.html"]
+
+    F --> G["Browser displays page"]
+
+    G --> H["User fills in HTML form"]
+    H --> I["Click Add product"]
+
+    I --> J["POST /products"]
+    J --> K["addProduct()"]
+
+    K --> L["Create Product object"]
+    L --> M["productService.addProduct()"]
+
+    M --> N["productService.findAll()"]
+    N --> E
+
+```
+
+你可以观察到，GET 和 POST 最后都使用同一个 HTML template。
+
+它们的区别在于，POST 在获取商品列表之前，多执行了添加商品的操作。
+
+------
+
+### **8.2.15 Spring 还能进一步简化我们的 Code**
+
+**Listing 8.13 — `sq-ch8-ex6`**
+
+这是本节最后一个知识点，也是一个非常值得理解的 Spring 功能。
+
+回顾一下我们原本的 POST method。
+
+```
+@PostMapping("/products")
+public String addProduct(
+        @RequestParam String name,
+        @RequestParam double price,
+        Model model
+) {
+
+    Product p = new Product();
+
+    p.setName(name);
+    p.setPrice(price);
+
+    productService.addProduct(p);
+
+    var products = productService.findAll();
+
+    model.addAttribute("products", products);
+
+    return "products.html";
+}
+```
+
+仔细观察这一部分。
+
+```
+@RequestParam String name,
+@RequestParam double price
+```
+
+以及：
+
+```
+Product p = new Product();
+
+p.setName(name);
+p.setPrice(price);
+```
+
+我们先接收两个 parameters，然后手动创建 Product object，再逐个调用 setter。
+
+现在只有两个属性，所以还好。
+
+但是，假设 Product 有 20 个属性呢？
+
+```
+private String name;
+private double price;
+private String description;
+private String category;
+private int stock;
+private String brand;
+// ...
+```
+
+我们岂不是需要写很多 `@RequestParam` 和 setter？
+
+Spring 已经考虑到了这个问题。
+
+因此，Spring MVC 允许我们直接这样写：
+
+```
+@PostMapping("/products")
+public String addProduct(
+        Product p,
+        Model model
+) {
+
+    productService.addProduct(p);
+
+    var products = productService.findAll();
+
+    model.addAttribute("products", products);
+
+    return "products.html";
+}
+```
+
+所有手动创建 Product、接收单独 parameters 和调用 setter 的 code 都消失了。
+
+但是，这里出现了一个问题。
+
+**这个 `Product p` 到底是从哪里来的？**
+
+**Spring MVC 自动帮我们创建 Object**
+
+假设 HTML form 是：
+
+```
+<input type="text" name="name">
+
+<input type="number" name="price">
+```
+
+而 Product class 是：
+
+```
+public class Product {
+
+    private String name;
+    private double price;
+
+    // getters and setters
+}
+```
+
+你会发现 HTML form 的 parameter names，刚好和 Product 的 property names 一样。
+
+| Request parameter | Product property |
+| ----------------- | ---------------- |
+| name              | name             |
+| price             | price            |
+
+因此，当 Spring MVC 收到：
+
+```
+name=Apple&price=5.0
+```
+
+它可以在调用 Controller method 之前，自动完成类似以下的操作：
+
+```
+Product p = new Product();
+
+p.setName("Apple");
+p.setPrice(5.0);
+```
+
+接着才调用：
+
+```
+addProduct(p, model);
+```
+
+这个过程称为 **Data Binding**。
+
+```mermaid
+
+flowchart TD
+    A["HTML Form"] --> B["POST /products"]
+
+    B --> C["Request Parameters"]
+
+    C --> D["name = Apple"]
+    C --> E["price = 5.0"]
+
+    D --> F["Spring MVC Data Binding"]
+    E --> F
+
+    F --> G["new Product()"]
+    G --> H["setName(Apple)"]
+    H --> I["setPrice(5.0)"]
+
+    I --> J["Product object"]
+
+    J --> K["addProduct(Product p, Model model)"]
+
+```
+
+在书中的这个例子里，Spring 使用 no-argument constructor 创建 Product object，再通过 setters 填入数据。
+
+也因此，我们需要确保 Product 能够通过这种方式被创建和赋值。
+
+**这和 Dependency Injection 一样吗？**
+
+你可能会注意到，下面两种情况看起来非常相似。
+
+第一种：
+
+```
+public ProductsController(ProductService productService) {
+    this.productService = productService;
+}
+```
+
+第二种：
+
+```
+public String addProduct(Product p, Model model) {
+    ...
+}
+```
+
+两者都是 Spring 自动提供 object。
+
+但是它们背后的机制不同。
+
+|                        | Dependency Injection            | Data Binding                 |
+| ---------------------- | ------------------------------- | ---------------------------- |
+| 例子                   | `ProductService productService` | `Product p`                  |
+| Object 来源            | Spring context                  | HTTP request 中的数据        |
+| 目的                   | 提供依赖关系                    | 将用户输入转换成 Java object |
+| 本例是否为 Spring bean | 是                              | 否                           |
+| 本例创建时机           | 默认在 application 启动期间     | 处理对应 request 时          |
+
+这一点很重要。
+
+不要因为看到 Spring 自动提供了一个 object，就认为它一定是通过 `@Autowired` 或 Spring context 得到的。
+
+Spring MVC 也能够根据 HTTP request 创建 object。
+
+------
+
+### **8.2.16 本节完整的 Controller**
+
+现在回过头来看书中的 Listing 8.11，你应该已经能够理解每一行 code 的作用了。
+
+```
+@Controller
+public class ProductsController {
+
+    private final ProductService productService;
+
+    public ProductsController(ProductService productService) {
+        this.productService = productService;
+    }
+
+    @GetMapping("/products")
+    public String viewProducts(Model model) {
+
+        var products = productService.findAll();
+
+        model.addAttribute("products", products);
+
+        return "products.html";
+    }
+
+    @PostMapping("/products")
+    public String addProduct(
+            @RequestParam String name,
+            @RequestParam double price,
+            Model model
+    ) {
+
+        Product p = new Product();
+
+        p.setName(name);
+        p.setPrice(price);
+
+        productService.addProduct(p);
+
+        var products = productService.findAll();
+
+        model.addAttribute("products", products);
+
+        return "products.html";
+    }
+}
+```
+
+这里其实已经综合运用了我们前面多个 Chapter 学习的知识。
+
+| 知识                                        | 来源        |
+| ------------------------------------------- | ----------- |
+| Spring context                              | Chapter 2   |
+| Constructor Injection                       | Chapter 3   |
+| `@Service`、`@Controller`                   | Chapter 4   |
+| Singleton scope                             | Chapter 5   |
+| DispatcherServlet、Spring MVC               | Chapter 7   |
+| Thymeleaf、Model、`@RequestParam`           | Section 8.1 |
+| `@GetMapping`、`@PostMapping`、Data Binding | Section 8.2 |
+
+你会开始发现，前面花了那么多时间学习 Spring context、DI 和 bean scope，现在终于能够将它们组合起来，实现一个真正可以与用户交互的 web application。
+
+------
+
+### **8.2.17 总结**
+
+这一节最重要的是理解三个问题。
+
+**① Spring 如何知道应该执行哪个 Controller method？**
+
+在本节的例子中，Spring 通过 **HTTP method + Path** 来区分不同的操作。
+
+```
+@GetMapping("/products")
+```
+
+负责查看商品。
+
+```
+@PostMapping("/products")
+```
+
+负责添加商品。
+
+**② Browser、Controller 和 View 之间如何传递数据？**
+
+```mermaid
+
+flowchart TD
+    A["Browser"] -->|"HTML form"| B["HTTP Request"]
+
+    B -->|"RequestParam or Data Binding"| C["Controller"]
+
+    C -->|"Java method call"| D["Service"]
+
+    D -->|"Product list"| C
+
+    C -->|"model.addAttribute()"| E["Model"]
+
+    E --> F["Thymeleaf Template"]
+
+    F -->|"Generated HTML"| G["HTTP Response"]
+
+    G --> A
+
+```
+
+- Browser → Controller：通过 request parameters。
+- Controller → View：通过 Model。
+- View → Browser：通过生成的 HTML response。
+
+**③ Spring 如何自动将用户输入转换成 Java object？**
+
+通过 Data Binding，Spring MVC 可以根据 request parameter names 和 Java object 的 property names 自动完成数据匹配及转换。
+
+```
+public String addProduct(Product p, Model model)
+```
+
+这就是为什么即使我们没有手动执行 `new Product()`，Controller 依然能够获取一个包含用户输入数据的 Product object。
+
+**如果说 8.1 教会我们如何让 server 动态地展示数据，那么 8.2 就进一步教会我们如何让用户参与其中，提交数据、改变数据，并看到更新后的结果。**
