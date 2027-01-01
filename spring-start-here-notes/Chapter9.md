@@ -3172,8 +3172,10 @@ Location: /
 
 然后 Browser 自动发送一个新的 HTTP request。
 
-````
+```
 GET /
+```
+
 ```mermaid
 sequenceDiagram
     participant B as Browser
@@ -3186,7 +3188,6 @@ sequenceDiagram
     B->>L: GET /
     L-->>B: 200 OK + Login Page
 ```
-````
 
 这里总共有两个 HTTP requests。
 
