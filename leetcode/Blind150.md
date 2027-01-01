@@ -46,6 +46,7 @@ typora-copy-images-to: "./assets"
 38. [Invert Binary Tree](#38-invert-binary-tree)
 39. [Maximum Depth of Binary Tree](#39-maximum-depth-of-binary-tree)
 40. [Diameter of Binary Tree](#40-diameter-of-binary-tree)
+41. [Balanced Binary Tree](#41-balanced-binary-tree)
 
 ---
 
@@ -17327,3 +17328,964 @@ diameter = Math.max(diameter, left + right);
 记住一句话就好：
 
 **计算 Diameter 时，可以连接左右两边。计算 Height 时，只能选择较长的一边。**
+
+---
+
+## 41. Balanced Binary Tree
+
+### 41.1 Question
+
+**LeetCode 110**
+
+> Given a binary tree, determine if it is height-balanced.
+
+给你一个 Binary Tree，判断它是否是一个 **Height-Balanced Binary Tree**。
+
+如果是，return `true`，否则 return `false`。
+
+那么，什么叫做 Height-Balanced？
+
+什么是 Height-Balanced？
+
+一个 Binary Tree 被称为 Height-Balanced，需要满足以下条件：
+
+**对于每一个 node，它的 left subtree 和 right subtree 的 height 差距不能超过 1。**
+
+用数学表达就是：
+
+\[ |leftHeight-rightHeight|\leq 1 \]
+
+因此：
+
+| Left Height | Right Height | Difference | Balanced？ |
+| ----------- | ------------ | ---------- | ---------- |
+| 0           | 0            | 0          | ✅          |
+| 1           | 0            | 1          | ✅          |
+| 1           | 1            | 0          | ✅          |
+| 2           | 1            | 1          | ✅          |
+| 3           | 1            | 2          | ❌          |
+| 4           | 1            | 3          | ❌          |
+
+我们这里沿用之前 Maximum Depth 那道题的计算方式。
+
+- `null` 的 height 是 0。
+- Leaf node 的 height 是 1。
+- 其他 node 的 height 是 `1 + Math.max(leftHeight, rightHeight)`。
+
+Example 1 — Balanced
+
+我们来看题目给的例子。
+
+```
+          3
+        /   \
+       9     20
+            /  \
+           15   7
+```
+
+先看 node `3`。
+
+它的 left subtree 是：
+
+```
+       9
+```
+
+Height = 1。
+
+它的 right subtree 是：
+
+```
+       20
+      /  \
+     15   7
+```
+
+Height = 2。
+
+因此：
+
+\[ |1-2|=1 \]
+
+符合要求。
+
+但是我们还不能直接 return `true`，因为题目要求的是 **每一个 node** 都必须满足条件。
+
+所以我们继续检查其他 node。
+
+| Node | Left Height | Right Height | Difference | Balanced？ |
+| ---- | ----------- | ------------ | ---------- | ---------- |
+| 9    | 0           | 0            | 0          | ✅          |
+| 15   | 0           | 0            | 0          | ✅          |
+| 7    | 0           | 0            | 0          | ✅          |
+| 20   | 1           | 1            | 0          | ✅          |
+| 3    | 1           | 2            | 1          | ✅          |
+
+所有 node 都满足条件。
+
+```
+return true;
+```
+
+Example 2 — Unbalanced
+
+```
+           1
+         /   \
+        2     2
+       / \
+      3   3
+     / \
+    4   4
+```
+
+我们来看 root node `1`。
+
+它的 left subtree：
+
+```
+        2
+       / \
+      3   3
+     / \
+    4   4
+```
+
+Height = 3。
+
+它的 right subtree：
+
+```
+        2
+```
+
+Height = 1。
+
+因此：
+
+\[ |3-1|=2 \]
+
+超过了允许的差距 1。
+
+所以：
+
+```
+return false;
+```
+
+一个容易犯错的地方
+
+假设现在有这样的 Binary Tree：
+
+```
+             1
+           /   \
+          2     3
+         /     / \
+        4     6   7
+       /
+      5
+```
+
+如果我们只检查 root node `1`：
+
+- Left Height = 3
+- Right Height = 2
+- Difference = 1
+
+看起来是 Balanced，对吧？
+
+但是我们再看看 node `2`。
+
+```
+          2
+         /
+        4
+       /
+      5
+```
+
+- Left Height = 2
+- Right Height = 0
+- Difference = 2
+
+Node `2` 已经违反了条件。
+
+因此整棵 Binary Tree 都是 Unbalanced。
+
+**只要有一个 node 不满足条件，整棵 Binary Tree 就是 Unbalanced。**
+
+这是这道题最重要的要求。
+
+### 41.2 Idea
+
+这道题其实是你之前学过的 **104. Maximum Depth of Binary Tree** 和 **543. Diameter of Binary Tree** 的延伸。
+
+这三道题都有一个共同点，就是我们需要知道每一个 node 的左右 subtree 的 height，只是拿到 height 之后，所做的事情不同。
+
+我们先从题目开始，一步一步推导出解决方案。
+
+如何想到解决方案？
+
+先不要急着写代码。
+
+假设现在你是某一个 node，你需要判断自己是否 Balanced。
+
+```
+              Current
+              /     \
+             /       \
+       Left           Right
+      Subtree         Subtree
+```
+
+你需要知道什么信息？
+
+很简单，只需要两个信息：
+
+1. Left subtree 的 height。
+2. Right subtree 的 height。
+
+拿到这两个信息之后，就可以进行判断。
+
+```
+Math.abs(leftHeight - rightHeight) <= 1
+```
+
+其中 `Math.abs()` 是计算 absolute value。
+
+例如：
+
+```
+Math.abs(1 - 3); // 2
+Math.abs(3 - 1); // 2
+```
+
+因为我们只关心差距有多大，不关心哪一边比较高。
+
+那么现在的问题就变成了：
+
+**我们应该如何获得左右 subtree 的 height？**
+
+还记得之前做过的 Maximum Depth of Binary Tree 吗？
+
+从之前学过的 Maximum Depth 开始
+
+之前我们写过这样的代码。
+
+```
+public int maxDepth(TreeNode root) {
+    if (root == null) {
+        return 0;
+    }
+
+    int left = maxDepth(root.left);
+    int right = maxDepth(root.right);
+
+    return 1 + Math.max(left, right);
+}
+```
+
+这段代码做了什么？
+
+假设有以下 Binary Tree：
+
+```
+          3
+        /   \
+       9     20
+            /  \
+           15   7
+```
+
+当 recursion 执行完成后，每一个 node 都计算出了自己的 height。
+
+```
+            3 (h=3)
+           /       \
+      9 (h=1)     20 (h=2)
+                  /      \
+            15 (h=1)    7 (h=1)
+```
+
+现在仔细观察这两行代码：
+
+```
+int left = maxDepth(root.left);
+int right = maxDepth(root.right);
+```
+
+你有没有发现？
+
+**我们在计算 Maximum Depth 的过程中，其实已经获得了判断 Balanced 所需要的所有信息。**
+
+所以我们完全可以在计算 height 的过程中，顺便检查当前 node 是否 Balanced。
+
+```
+int left = maxDepth(root.left);
+int right = maxDepth(root.right);
+
+// 新增的判断
+if (Math.abs(left - right) > 1) {
+    // 发现 Unbalanced！
+}
+
+return 1 + Math.max(left, right);
+```
+
+现在只剩下最后一个问题。
+
+当我们在某个 node 发现 Unbalanced 时，应该如何通知最上层的 caller？
+
+### 41.3 Solution
+
+Solution 1 — 使用一个 boolean variable
+
+最直观的方法，就是准备一个 variable，记录整棵 Binary Tree 是否 Balanced。
+
+一开始我们假设它是 Balanced。
+
+```
+private boolean balanced = true;
+```
+
+在计算 height 的过程中，只要发现任何一个 node 不满足要求，就把它改变成 `false`。
+
+```
+if (Math.abs(left - right) > 1) {
+    balanced = false;
+}
+```
+
+由于只需要一个 node 违反条件，就足以证明整棵 Binary Tree 是 Unbalanced，因此一旦变成 `false`，在这次检查中就不需要再改回 `true`。
+
+完整 Java Code
+
+```
+class Solution {
+
+    private boolean balanced;
+
+    public boolean isBalanced(TreeNode root) {
+        balanced = true;
+
+        height(root);
+
+        return balanced;
+    }
+
+    private int height(TreeNode root) {
+        if (root == null) {
+            return 0;
+        }
+
+        int left = height(root.left);
+        int right = height(root.right);
+
+        if (Math.abs(left - right) > 1) {
+            balanced = false;
+        }
+
+        return 1 + Math.max(left, right);
+    }
+}
+```
+
+你会发现，这段代码和 Maximum Depth 非常相似。
+
+我们只是多做了一次检查。
+
+一步一步模拟代码执行过程
+
+我们使用一个简单的 Unbalanced Binary Tree。
+
+```
+          1
+         /
+        2
+       /
+      3
+```
+
+一开始：
+
+```
+balanced = true;
+```
+
+然后调用：
+
+```
+height(1);
+```
+
+Step 1 — 访问 node 1
+
+```
+int left = height(root.left);
+```
+
+Node `1` 需要知道 node `2` 的 height。
+
+但是目前还不知道，所以先调用 `height(2)`，等待它完成。
+
+Step 2 — 访问 node 2
+
+Node `2` 同样需要知道 node `3` 的 height。
+
+所以调用：
+
+```
+height(3);
+```
+
+Step 3 — 访问 node 3
+
+```
+          3
+         / \
+      null null
+```
+
+由于左右都是 `null`：
+
+```
+int left = 0;
+int right = 0;
+```
+
+检查是否 Balanced。
+
+```
+if (Math.abs(0 - 0) > 1) {
+    balanced = false;
+}
+```
+
+条件不成立。
+
+因此：
+
+```
+balanced = true;
+```
+
+接下来计算自己的 height。
+
+```
+return 1 + Math.max(0, 0);
+```
+
+Return `1` 给 node `2`。
+
+Step 4 — 回到 node 2
+
+```
+          2
+         / \
+        3  null
+      (h=1)
+```
+
+现在 node `2` 已经获得了左右 height。
+
+```
+int left = 1;
+int right = 0;
+```
+
+检查：
+
+```
+Math.abs(1 - 0) > 1
+```
+
+结果是 `false`，所以 node `2` 也满足条件。
+
+接下来：
+
+```
+return 1 + Math.max(1, 0);
+```
+
+Return `2` 给 node `1`。
+
+Step 5 — 回到 node 1
+
+```
+          1
+         / \
+        2  null
+      (h=2)
+       /
+      3
+```
+
+现在：
+
+```
+int left = 2;
+int right = 0;
+```
+
+检查：
+
+```
+if (Math.abs(2 - 0) > 1) {
+    balanced = false;
+}
+```
+
+条件成立！
+
+因此：
+
+```
+balanced = false;
+```
+
+最后 `height(1)` return `3`。
+
+回到：
+
+```
+public boolean isBalanced(TreeNode root) {
+    balanced = true;
+
+    height(root);
+
+    return balanced;
+}
+```
+
+最终 return `false`。
+
+整个过程总结
+
+| Node | Left Height | Right Height | Difference | Return Height | balanced |
+| ---- | ----------- | ------------ | ---------- | ------------- | -------- |
+| 3    | 0           | 0            | 0          | 1             | true     |
+| 2    | 1           | 0            | 1          | 2             | true     |
+| 1    | 2           | 0            | 2          | 3             | false    |
+
+这里使用的就是 **Bottom-Up DFS（Postorder Traversal）**。
+
+之所以使用 Postorder，是因为我们必须先获得左右 child 的结果，才能处理当前 node。
+
+```mermaid
+
+flowchart TD
+    A["height(1)"] --> B["height(2)"]
+    B --> C["height(3)"]
+    C --> D["Left = 0, Right = 0"]
+    D --> E["Balanced, Return 1"]
+    E --> F["Node 2, Left = 1, Right = 0"]
+    F --> G["Balanced, Return 2"]
+    G --> H["Node 1, Left = 2, Right = 0"]
+    H --> I["Unbalanced"]
+    I --> J["balanced = false"]
+    J --> K["Return false"]
+
+```
+
+Solution 2 — 使用 -1 代表 Unbalanced
+
+上面的 Solution 已经是一个很好的解决方案了。
+
+但是我们可以进一步思考。
+
+假设有一棵非常大的 Binary Tree：
+
+```
+                 1
+               /   \
+              2     5
+             /     / \
+            3     ... ...
+           /      10000 nodes
+          4
+```
+
+当我们检查完 node `2` 的时候，已经发现它是 Unbalanced。
+
+这个时候，我们还有必要继续检查右边的 10000 个 node 吗？
+
+显然没有必要。
+
+因为无论右边是否 Balanced，最终答案都已经确定是 `false`。
+
+但是 Solution 1 仍然会继续计算右边的 height。
+
+有没有办法让 recursion 在发现 Unbalanced 的时候，提前停止剩余的检查？
+
+为什么使用 -1？
+
+我们先思考一下，正常情况下 height 可能是什么值？
+
+```
+null       → 0
+Leaf node  → 1
+           → 2
+           → 3
+           → ...
+```
+
+Height 永远不会是负数。
+
+所以我们可以利用 `-1` 这个不可能出现的 height，赋予它一个特殊的含义。
+
+| Return Value | Meaning                    |
+| ------------ | -------------------------- |
+| -1           | 当前 subtree 是 Unbalanced |
+| 0            | Empty subtree              |
+| 1            | Balanced，height 为 1      |
+| 2            | Balanced，height 为 2      |
+| 3            | Balanced，height 为 3      |
+| ...          | ...                        |
+
+这种具有特殊含义的值叫做 **Sentinel Value**。
+
+这样我们的 `height()` method 就可以同时传递两种信息：
+
+- 这个 subtree 是否 Balanced。
+- 如果 Balanced，它的 height 是多少。
+
+完整 Java Code（推荐）
+
+```
+class Solution {
+
+    public boolean isBalanced(TreeNode root) {
+        return height(root) != -1;
+    }
+
+    private int height(TreeNode root) {
+        if (root == null) {
+            return 0;
+        }
+
+        int left = height(root.left);
+
+        if (left == -1) {
+            return -1;
+        }
+
+        int right = height(root.right);
+
+        if (right == -1) {
+            return -1;
+        }
+
+        if (Math.abs(left - right) > 1) {
+            return -1;
+        }
+
+        return 1 + Math.max(left, right);
+    }
+}
+```
+
+逐段理解代码
+
+Part 1 — Base Case
+
+```
+if (root == null) {
+    return 0;
+}
+```
+
+Empty subtree 的 height 是 0，同时也符合 Balanced 的要求。
+
+Part 2 — 检查 Left Subtree
+
+```
+int left = height(root.left);
+
+if (left == -1) {
+    return -1;
+}
+```
+
+先让 left subtree 检查自己。
+
+如果它 return `-1`，说明它内部已经存在某个 Unbalanced node。
+
+那么当前 subtree 也必然是 Unbalanced。
+
+直接 return `-1`，连 right subtree 都不需要访问。
+
+Part 3 — 检查 Right Subtree
+
+```
+int right = height(root.right);
+
+if (right == -1) {
+    return -1;
+}
+```
+
+同样的道理，如果 right subtree 已经是 Unbalanced，就直接向上一层传递 `-1`。
+
+Part 4 — 检查当前 Node
+
+```
+if (Math.abs(left - right) > 1) {
+    return -1;
+}
+```
+
+能够执行到这里，说明：
+
+- Left subtree 是 Balanced。
+- Right subtree 是 Balanced。
+
+但是这两个 subtree 的 height 差距仍然可能超过 1。
+
+所以还需要检查当前 node 本身。
+
+Part 5 — Return Height
+
+```
+return 1 + Math.max(left, right);
+```
+
+如果能够执行到这里，说明当前 subtree 已经通过了所有检查。
+
+因此正常计算 height，交给 parent node 使用。
+
+Part 6 — 最终判断
+
+```
+return height(root) != -1;
+```
+
+例如：
+
+```
+height(root) = 3
+```
+
+代表整棵 Binary Tree 是 Balanced，并且 height 是 3。
+
+```
+3 != -1  // true
+```
+
+如果：
+
+```
+height(root) = -1
+```
+
+代表整棵 Binary Tree 是 Unbalanced。
+
+```
+-1 != -1  // false
+```
+
+为什么需要将 -1 一直往上传递？
+
+我们再看刚才那个容易犯错的例子。
+
+```
+             1
+           /   \
+          2     3
+         /     / \
+        4     6   7
+       /
+      5
+```
+
+从最下面开始计算。
+
+**Node 5**
+
+```
+left = 0;
+right = 0;
+
+return 1;
+```
+
+**Node 4**
+
+```
+left = 1;
+right = 0;
+
+return 2;
+```
+
+**Node 2**
+
+```
+left = 2;
+right = 0;
+```
+
+发现：
+
+```
+Math.abs(2 - 0) > 1
+```
+
+所以：
+
+```
+return -1;
+```
+
+**Node 1**
+
+```
+int left = height(root.left);
+```
+
+接收到：
+
+```
+left = -1;
+```
+
+于是：
+
+```
+if (left == -1) {
+    return -1;
+}
+```
+
+直接结束。
+
+整个过程如下：
+
+```
+              1  → return -1
+            /   \
+           2     3  ← 不需要访问
+          /     / \
+         4     6   7
+        /
+       5
+
+       5 → return 1
+       4 → return 2
+       2 → return -1
+       1 → return -1
+```
+
+这个过程叫做 **Early Termination**。
+
+一旦确定最终答案，就可以跳过剩余不必要的计算。
+
+Time & Space Complexity
+
+Time Complexity — O(n)
+
+每一个 node 最多只会被访问一次。
+
+每次访问只需要进行简单的计算。
+
+```
+Math.abs(left - right);
+Math.max(left, right);
+```
+
+这些操作都是 O(1)。
+
+因此，Worst Case：
+
+\[ O(n) \]
+
+Space Complexity — O(h)
+
+虽然我们没有使用额外的 Array 或 HashMap，但是 recursion 需要使用 Call Stack。
+
+其中 `h` 是 Binary Tree 的 height。
+
+| Tree Structure       | Space Complexity |
+| -------------------- | ---------------- |
+| Balanced Binary Tree | O(log n)         |
+| Skewed Binary Tree   | O(n)             |
+
+Worst Case 是 O(n)。
+
+将这三道 LeetCode 串联起来
+
+我觉得这是你目前最值得掌握的部分。
+
+你最近做的这三道 Binary Tree 题目，其实都建立在同一个思路上。
+
+| LeetCode                     | 获得左右 Height 后做什么？ |
+| ---------------------------- | -------------------------- |
+| 104. Maximum Depth           | 计算当前 height            |
+| 543. Diameter of Binary Tree | 更新最大 diameter          |
+| 110. Balanced Binary Tree    | 检查 height 差距           |
+
+— Maximum Depth
+
+```
+int left = dfs(root.left);
+int right = dfs(root.right);
+
+return 1 + Math.max(left, right);
+```
+
+— Diameter of Binary Tree
+
+```
+int left = dfs(root.left);
+int right = dfs(root.right);
+
+diameter = Math.max(diameter, left + right);
+
+return 1 + Math.max(left, right);
+```
+
+— Balanced Binary Tree
+
+```
+int left = dfs(root.left);
+int right = dfs(root.right);
+
+if (Math.abs(left - right) > 1) {
+    balanced = false;
+}
+
+return 1 + Math.max(left, right);
+```
+
+有没有发现它们的结构几乎一模一样？
+
+这就是你可以逐渐建立起来的 **Postorder DFS Pattern**。
+
+```
+private int dfs(TreeNode root) {
+    if (root == null) {
+        return 0;
+    }
+
+    // 1. 获取 Left Subtree 的信息
+    int left = dfs(root.left);
+
+    // 2. 获取 Right Subtree 的信息
+    int right = dfs(root.right);
+
+    // 3. 利用左右信息，解决当前 node 的问题
+    // 根据题目要求编写
+
+    // 4. 将 Parent Node 需要的信息返回
+    return 1 + Math.max(left, right);
+}
+```
+
+以后遇到新的 Binary Tree 题目时，可以先问自己三个问题：
+
+1. **当前 node 需要从左右 child 获得什么信息？**
+2. **获得这些信息之后，当前 node 需要做什么计算或判断？**
+3. **当前 node 需要 return 什么信息给 parent node？**
+
+当你能够回答这三个问题，很多 Bottom-Up Recursion 的题目就会自然地推导出来。
