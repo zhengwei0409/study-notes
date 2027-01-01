@@ -2190,3 +2190,1983 @@ flowchart TD
 **Request scope 的本质，就是让一个 bean instance 的 life cycle 与一次 HTTP request 绑定在一起。**
 
 同一个 request 内可以复用这个 instance，不同 request 之间拥有独立的 instance。当 request 结束时，这个 instance 的使命也就结束了。
+
+## **9.2 Using the session scope in a Spring web app**
+
+在上一节 9.1，我们学习了 `@RequestScope`，并且实现了一个简单的 login 功能。
+
+现在，作者准备在原有的基础上，增加一个非常重要的功能。
+
+**让 Web application 记住用户已经登录了。**
+
+这听起来好像很简单，毕竟我们每天使用 Facebook、YouTube、Shopee 的时候，登录一次之后，就可以自由地浏览其他页面。
+
+但是，如果我们从 HTTP 和 Java object 的角度思考，就会发现一个问题。
+
+------
+
+### **9.2.1 为什么我们需要 Session Scope？**
+
+**回顾上一节的 Login 功能**
+
+在 9.1，我们实现了一个 `LoginProcessor`。
+
+```
+@Component
+@RequestScope
+public class LoginProcessor {
+
+    private String username;
+    private String password;
+
+    public boolean login() {
+        return "natalie".equals(username)
+            && "password".equals(password);
+    }
+
+    // Getters and setters
+}
+```
+
+假设现在用户输入：
+
+```
+Username: natalie
+Password: password
+```
+
+然后点击 Login button。
+
+整个过程如下。
+
+```mermaid
+flowchart TD
+    A["Browser 提交 Login Form"]
+    B["POST /"]
+    C["Spring 创建 LoginProcessor"]
+    D["设置 username 和 password"]
+    E["执行 login()"]
+    F["Login successful"]
+    G["返回 HTTP Response"]
+    H["Request 结束"]
+    I["LoginProcessor 生命周期结束"]
+
+    A --> B --> C --> D --> E --> F --> G --> H --> I
+```
+
+到目前为止，一切都没有问题。
+
+但是，现在假设用户成功登录之后，想要访问另一个页面。
+
+```
+GET /main
+```
+
+问题来了。
+
+**Server 怎么知道这个用户刚才已经登录成功了？**
+
+上一個 request 使用的 `LoginProcessor` 已经结束了它的生命周期。
+
+它里面的 `username` 和 `password` 也不会自动保留给下一个 request 使用。
+
+而且 HTTP 本身具有一个非常重要的特性。
+
+**HTTP is stateless**
+
+Stateless 的意思是 HTTP protocol 本身不会自动记住之前的 request 发生过什么事情。
+
+例如：
+
+```
+POST /
+```
+
+用户提交 username 和 password，登录成功。
+
+接下来：
+
+```
+GET /main
+```
+
+再接下来：
+
+```
+GET /profile
+```
+
+从 HTTP protocol 本身的角度来看，这三个 request 是相互独立的。
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant S as Server
+
+    B->>S: POST / (username, password)
+    S-->>B: Login successful
+
+    B->>S: GET /main
+    Note right of S: Who are you?
+
+    B->>S: GET /profile
+    Note right of S: Have you logged in?
+```
+
+我们当然不希望用户每访问一个页面，都需要重新输入 username 和 password。
+
+所以，现在我们有了一个新的需求。
+
+> 我们需要一种机制，让 Server 能够在多个 HTTP requests 之间，保留属于同一个用户的信息。
+
+这就是 HTTP Session 存在的原因。
+
+------
+
+### **9.2.2 什么是 HTTP Session？**
+
+在理解 Spring 的 Session Scope 之前，我们需要先理解 HTTP Session。
+
+Session 这个英文单词本身就有一段持续活动的意思。
+
+例如，你今天去图书馆学习三个小时，可以称为一次 study session。
+
+在 Web application 中，一个 HTTP Session 可以理解为：
+
+**Client 与 Server 之间一段具有连续状态的交互过程。**
+
+在这段期间，用户可以发送多个 HTTP requests，而 Server 可以保留属于这个 session 的数据。
+
+例如，Natalie 登录 Shopee。
+
+| 时间  | 用户操作     | HTTP Request   |
+| ----- | ------------ | -------------- |
+| 10:00 | 登录         | `POST /login`  |
+| 10:01 | 浏览首页     | `GET /home`    |
+| 10:03 | 搜索商品     | `GET /search`  |
+| 10:05 | 添加商品     | `POST /cart`   |
+| 10:08 | 查看购物车   | `GET /cart`    |
+| 10:10 | 查看个人资料 | `GET /profile` |
+
+虽然这里有六个不同的 HTTP requests，但它们可以属于同一个 HTTP Session。
+
+```mermaid
+flowchart TD
+    subgraph S["HTTP Session A"]
+        A["Request 1: Login"]
+        B["Request 2: Home"]
+        C["Request 3: Search"]
+        D["Request 4: Add to Cart"]
+        E["Request 5: View Cart"]
+        F["Request 6: Profile"]
+
+        A --> B --> C --> D --> E --> F
+    end
+
+    G["Session Data<br/>username = natalie"]
+
+    A --> G
+    B -.-> G
+    C -.-> G
+    D -.-> G
+    E -.-> G
+    F -.-> G
+```
+
+只要这个 session 仍然有效，后续的 requests 就可以继续访问之前保留下来的数据。
+
+这里需要注意，**Session 和 Login 是两个不同的概念。**
+
+用户还没有登录的时候，也可以拥有一个 HTTP Session。
+
+例如，你还没有登录 Shopee，就已经把一些商品加入购物车。
+
+------
+
+### **9.2.3 Server 怎么知道哪些 Request 属于同一个 Session？**
+
+你可能会想到一个问题。
+
+既然 HTTP 是 stateless，那么 Server 怎么知道这次发送 request 的 Browser，就是刚才发送 request 的 Browser？
+
+这里就需要用到我们之前学习过的两个东西。
+
+- Session ID
+- Cookie
+
+我们以常见的 Spring Boot + Tomcat application 为例。
+
+**第一次访问网站**
+
+假设 Natalie 第一次访问网站。
+
+```
+GET /
+```
+
+当 application 需要创建一个 HTTP Session 时，Tomcat 会为这个 session 分配一个唯一的 Session ID。
+
+假设是：
+
+```
+ABC123
+```
+
+Server 会维护这个 session 对应的数据。
+
+| Session ID | Session Data    |
+| ---------- | --------------- |
+| ABC123     | username = null |
+
+接着，Server 可以通过 HTTP Response Header，把 Session ID 交给 Browser。
+
+```
+HTTP/1.1 200 OK
+Set-Cookie: JSESSIONID=ABC123; Path=/; HttpOnly
+```
+
+`JSESSIONID` 是 Java Servlet application 默认常用的 session cookie 名称。
+
+Browser 收到之后，会保存这个 Cookie。
+
+**用户登录**
+
+现在 Natalie 输入 username 和 password。
+
+Browser 会自动在符合 Cookie 发送条件的 request 中带上之前保存的 Cookie。
+
+```
+POST /
+Cookie: JSESSIONID=ABC123
+
+username=natalie&password=password
+```
+
+Server 收到之后，就可以通过 `ABC123` 找到对应的 HTTP Session。
+
+登录成功之后，application 将 username 保存到这个 session 中。
+
+| Session ID | Session Data       |
+| ---------- | ------------------ |
+| ABC123     | username = natalie |
+
+**用户访问其他页面**
+
+接下来 Natalie 访问：
+
+```
+GET /main
+Cookie: JSESSIONID=ABC123
+```
+
+Server 再次通过 Session ID 找到对应的数据。
+
+```
+ABC123 → username = natalie
+```
+
+于是，Server 就知道这个 session 已经完成登录。
+
+整个过程如下，为了方便理解，这里假设 Session ID 保持不变。
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant T as Tomcat
+    participant S as HTTP Session
+
+    B->>T: GET /
+    T->>S: Create Session ABC123
+    T-->>B: Set-Cookie: JSESSIONID=ABC123
+
+    B->>T: POST / + Cookie ABC123
+    T->>S: Find Session ABC123
+    T->>S: Store username = natalie
+    T-->>B: Redirect to /main
+
+    B->>T: GET /main + Cookie ABC123
+    T->>S: Find Session ABC123
+    S-->>T: username = natalie
+    T-->>B: Welcome, natalie
+```
+
+所以，你可以这样理解它们之间的关系。
+
+| 概念          | Responsibility                                   |
+| ------------- | ------------------------------------------------ |
+| Cookie        | 让 Browser 保存并自动携带相关信息                |
+| Session ID    | 用来识别对应的 HTTP Session                      |
+| HTTP Session  | 在 Server 端保留跨 request 的数据                |
+| Session Scope | 让 Spring 根据 HTTP Session 管理 bean 的生命周期 |
+
+现在我们已经理解了 HTTP Session，就可以正式进入这一节的核心内容了。
+
+------
+
+### **9.2.4 什么是 Session Scope？**
+
+还记得 Chapter 5 学习的 Bean Scope 吗？
+
+Bean Scope 决定了 Spring 在什么情况下创建新的 bean instance，以及什么时候复用已有的 instance。
+
+我们目前已经学习过以下几种 scope。
+
+| Bean Scope | Spring 如何管理 instance                                     |
+| ---------- | ------------------------------------------------------------ |
+| Singleton  | 每个 Spring container 中，每个 bean definition 默认共享一个 instance |
+| Prototype  | 每次向 Spring 请求这个 bean 时，创建新的 instance            |
+| Request    | 每个 HTTP request 使用自己的 instance                        |
+| Session    | 每个 HTTP session 使用自己的 instance                        |
+
+Session Scope 的核心规则非常简单。
+
+> **对于同一个 session-scoped bean，同一个 HTTP Session 共享同一个 instance，不同的 HTTP Sessions 使用不同的 instances。**
+
+在 Spring 中，只需要使用 `@SessionScope`。
+
+```
+@Service
+@SessionScope
+public class LoggedUserManagementService {
+
+    private String username;
+
+    // Getters and setters
+}
+```
+
+这里有两个 annotation。
+
+**`@Service`**
+
+告诉 Spring 管理这个 class，使它成为一个 bean。
+
+**`@SessionScope`**
+
+告诉 Spring 这个 bean 的 scope 是 session。
+
+Spring 会在某个 HTTP Session 第一次实际需要这个 bean 时创建对应的 instance，之后属于这个 session 的 requests 就可以重复使用它。
+
+------
+
+### **9.2.5 Request Scope 和 Session Scope 有什么区别？**
+
+这是书中 Figure 9.8 和 Figure 9.9 想让你理解的重点。
+
+我们使用书中的两位用户。
+
+- Richard
+- Daniella
+
+假设 Richard 发送两个 requests，Daniella 发送一个 request。
+
+**使用 Request Scope**
+
+```
+@Component
+@RequestScope
+public class LoginProcessor {
+    // ...
+}
+```
+
+每个使用这个 bean 的 HTTP request 都会获得自己的 instance。
+
+```mermaid
+flowchart TD
+    A["Richard"]
+    B["Daniella"]
+
+    A --> R1["HTTP Request 1"]
+    A --> R2["HTTP Request 2"]
+    B --> R3["HTTP Request 3"]
+
+    R1 --> I1["LoginProcessor@001"]
+    R2 --> I2["LoginProcessor@002"]
+    R3 --> I3["LoginProcessor@003"]
+```
+
+即使 Richard 连续发送两次 request，Spring 仍然会为它们创建两个不同的 `LoginProcessor` instances。
+
+| User     | Request   | Bean Instance        |
+| -------- | --------- | -------------------- |
+| Richard  | Request 1 | `LoginProcessor@001` |
+| Richard  | Request 2 | `LoginProcessor@002` |
+| Daniella | Request 3 | `LoginProcessor@003` |
+
+总共三个 instances。
+
+**使用 Session Scope**
+
+```
+@Service
+@SessionScope
+public class LoggedUserManagementService {
+    // ...
+}
+```
+
+现在假设 Richard 和 Daniella 分别拥有自己的 HTTP Session。
+
+```mermaid
+flowchart TD
+    subgraph S1["HTTP Session A - Richard"]
+        R1["HTTP Request 1"]
+        R2["HTTP Request 2"]
+        I1["LoggedUserManagementService@001<br/>username = Richard"]
+
+        R1 --> I1
+        R2 --> I1
+    end
+
+    subgraph S2["HTTP Session B - Daniella"]
+        R3["HTTP Request 3"]
+        I2["LoggedUserManagementService@002<br/>username = Daniella"]
+
+        R3 --> I2
+    end
+```
+
+Richard 的两个 requests 使用同一个 instance。
+
+Daniella 则拥有自己的 instance。
+
+| User     | Request   | Bean Instance                     |
+| -------- | --------- | --------------------------------- |
+| Richard  | Request 1 | `LoggedUserManagementService@001` |
+| Richard  | Request 2 | `LoggedUserManagementService@001` |
+| Daniella | Request 3 | `LoggedUserManagementService@002` |
+
+总共两个 instances。
+
+这意味着 Richard 在第一个 request 中保存的数据，可以在第二个 request 中继续使用。
+
+同时，Daniella 也不会因为 Richard 修改了自己的 username 而受到影响。
+
+**一个容易误解的地方**
+
+Session Scope 的单位是 **HTTP Session**。
+
+同一个现实中的用户也可以拥有多个 sessions。
+
+例如，你同时使用以下设备登录同一个账号。
+
+| 设备           | HTTP Session | Bean Instance |
+| -------------- | ------------ | ------------- |
+| MacBook Chrome | Session A    | Instance A    |
+| MacBook Safari | Session B    | Instance B    |
+| iPhone Safari  | Session C    | Instance C    |
+
+即使三个设备登录的账号都是 `natalie`，它们仍然可以拥有三个独立的 `LoggedUserManagementService` instances。
+
+而同一个 Chrome 中打开多个普通 tabs，通常会共享同一个 session cookie，因此也会共享同一个 session-scoped bean。
+
+------
+
+### **9.2.6 为什么不直接使用 Singleton？**
+
+在继续阅读代码之前，我们先思考一个设计问题。
+
+既然我们希望数据能够跨越多个 requests 保留下来，那么之前学习的 Singleton 不也可以做到吗？
+
+假设我们这样写。
+
+```
+@Service
+public class LoggedUserManagementService {
+
+    private String username;
+
+    // Getters and setters
+}
+```
+
+因为没有指定 scope，所以它默认是 Singleton。
+
+现在 Richard 登录。
+
+```
+loggedUserManagementService.setUsername("Richard");
+```
+
+此时：
+
+```
+username = Richard
+```
+
+接着 Daniella 登录。
+
+```
+loggedUserManagementService.setUsername("Daniella");
+```
+
+此时：
+
+```
+username = Daniella
+```
+
+现在 Richard 再次访问自己的主页。
+
+```
+loggedUserManagementService.getUsername();
+```
+
+他会得到什么？
+
+```
+Daniella
+```
+
+因为所有用户都在操作同一个 object。
+
+```mermaid
+flowchart TD
+    A["Richard"] --> C
+    B["Daniella"] --> C
+
+    C["Singleton Bean<br/>LoggedUserManagementService<br/>username = Daniella"]
+
+    C --> D["Richard 读取到 Daniella"]
+    C --> E["Daniella 读取到 Daniella"]
+```
+
+这显然是一个严重的问题。
+
+现在我们重新审视这三种 scope。
+
+| Scope     | 能否跨 Request 保存数据 | 不同 Session 的数据是否独立 |
+| --------- | ----------------------- | --------------------------- |
+| Singleton | 可以                    | 否                          |
+| Request   | 不可以                  | 是                          |
+| Session   | 可以                    | 是                          |
+
+这就是为什么 Session Scope 非常适合书中这个需求。
+
+我们既希望数据能够跨越多个 requests，又希望不同 sessions 的数据彼此独立。
+
+------
+
+### **9.2.7 实现书中的 Login Application**
+
+接下来，作者使用 `sq-ch9-ex2` 项目，在 9.1 的基础上继续扩展。
+
+之前我们的 application 只能告诉用户登录是否成功。
+
+现在我们希望实现完整一点的流程。
+
+```mermaid
+flowchart TD
+    A["Login Page"]
+    B["提交 username 和 password"]
+    C{"Credentials 正确吗？"}
+    D["显示 Login failed!"]
+    E["保存 username 到 Session Bean"]
+    F["Redirect 到 /main"]
+    G["Welcome, natalie"]
+    H["点击 Log out"]
+    I["清除 username"]
+
+    A --> B --> C
+    C -->|No| D
+    D --> A
+    C -->|Yes| E
+    E --> F --> G --> H --> I --> A
+```
+
+除此之外，我们还需要确保一件事情。
+
+如果用户没有登录，直接在 Browser 输入：
+
+```
+http://localhost:8080/main
+```
+
+application 应该将他送回 Login Page。
+
+我们一步一步实现。
+
+------
+
+### **9.2.8 Step 1 — 创建 Session-scoped Bean**
+
+对应 Listing 9.5。
+
+```
+@Service
+@SessionScope
+public class LoggedUserManagementService {
+
+    private String username;
+
+    public String getUsername() {
+        return username;
+    }
+
+    public void setUsername(String username) {
+        this.username = username;
+    }
+}
+```
+
+这个 class 非常简单，只有一个 attribute。
+
+```
+private String username;
+```
+
+为什么只需要 username？
+
+因为在这个例子中，作者使用 username 来表示用户是否已经登录，以及登录的是谁。
+
+| username    | 含义                                   |
+| ----------- | -------------------------------------- |
+| `null`      | 尚未登录                               |
+| `"natalie"` | Natalie 已经登录                       |
+| `"richard"` | Richard 已经登录，假设系统支持这个账号 |
+
+因此，我们可以通过下面的代码判断用户是否已登录。
+
+```
+if (username == null) {
+    // User has not logged in
+}
+```
+
+这里还有一个值得注意的细节。
+
+为什么没有保存 password？
+
+因为 password 只在检查 credentials 的过程中需要使用。完成 authentication 后，就没有理由继续把它保存在这个 session bean 中。
+
+这也引出了接下来两个 bean 的职责划分。
+
+------
+
+### **9.2.9 Step 2 — 修改 LoginProcessor**
+
+对应 Listing 9.6。
+
+作者保留了之前的 `LoginProcessor`，然后通过 Constructor Injection 注入刚才创建的 `LoggedUserManagementService`。
+
+```
+@Component
+@RequestScope
+public class LoginProcessor {
+
+    private final LoggedUserManagementService
+        loggedUserManagementService;
+
+    private String username;
+    private String password;
+
+    public LoginProcessor(
+        LoggedUserManagementService loggedUserManagementService
+    ) {
+        this.loggedUserManagementService =
+            loggedUserManagementService;
+    }
+
+    public boolean login() {
+
+        String username = this.getUsername();
+        String password = this.getPassword();
+
+        boolean loginResult = false;
+
+        if ("natalie".equals(username)
+                && "password".equals(password)) {
+
+            loginResult = true;
+
+            loggedUserManagementService
+                .setUsername(username);
+        }
+
+        return loginResult;
+    }
+
+    // Getters and setters
+}
+```
+
+相比 9.1，最重要的变化就是这一行。
+
+```
+loggedUserManagementService.setUsername(username);
+```
+
+当用户提供正确的 credentials 时，我们将 username 保存到 session-scoped bean 中。
+
+**为什么 LoginProcessor 仍然是 Request Scope？**
+
+这是这一段代码非常值得理解的地方。
+
+注意现在 application 中有两个不同的 bean。
+
+```
+@RequestScope
+public class LoginProcessor {
+
+    private String username;
+    private String password;
+}
+```
+
+以及：
+
+```
+@SessionScope
+public class LoggedUserManagementService {
+
+    private String username;
+}
+```
+
+你可能会觉得很奇怪。
+
+为什么两个 class 都有 username？
+
+因为虽然它们保存的值可能相同，但是它们代表不同含义的数据。
+
+**LoginProcessor 中的 username**
+
+代表用户这一次尝试登录时提交的 username。
+
+这个 username 可能是正确的，也可能是错误的。
+
+```
+username = natalie
+password = wrongPassword
+```
+
+此时我们还不能认为用户已经登录了。
+
+**LoggedUserManagementService 中的 username**
+
+代表已经通过 authentication 的用户。
+
+只有 authentication 成功之后，我们才会将 username 保存进去。
+
+```
+if ("natalie".equals(username)
+        && "password".equals(password)) {
+
+    loggedUserManagementService.setUsername(username);
+}
+```
+
+因此：
+
+|                | LoginProcessor      | LoggedUserManagementService       |
+| -------------- | ------------------- | --------------------------------- |
+| Scope          | Request             | Session                           |
+| Responsibility | 检查登录信息        | 记住已登录的用户                  |
+| username       | 用户提交的 username | 已通过 authentication 的 username |
+| password       | 需要                | 不需要                            |
+| 生命周期       | 一次 HTTP request   | 一整个 HTTP session               |
+
+**从 Object 生命周期观察**
+
+假设 Natalie 成功登录。
+
+在登录 request 处理期间，存在以下两个 objects。
+
+```mermaid
+flowchart TD
+    subgraph S["HTTP Session"]
+        subgraph R["POST / - HTTP Request"]
+            A["LoginProcessor@001<br/>username = natalie<br/>password = password"]
+        end
+
+        B["LoggedUserManagementService@002<br/>username = natalie"]
+
+        A -->|"setUsername()"| B
+    end
+```
+
+当这个 request 结束之后：
+
+```mermaid
+flowchart TD
+    subgraph S["HTTP Session 仍然有效"]
+        A["LoginProcessor@001<br/>生命周期结束"]
+        B["LoggedUserManagementService@002<br/>username = natalie"]
+
+        C["GET /main"] --> B
+        D["GET /profile"] --> B
+        E["GET /settings"] --> B
+    end
+
+    style A fill:#eeeeee,stroke:#999999,color:#777777
+```
+
+`LoginProcessor` 已经不再需要了。
+
+但是 `LoggedUserManagementService` 仍然存在。
+
+这就是两个不同 Bean Scopes 配合工作的方式。
+
+------
+
+### **9.2.10 Step 3 — 创建 MainController**
+
+对应 Listing 9.7。
+
+现在用户成功登录之后，我们希望他能够访问一个新的页面。
+
+```
+http://localhost:8080/main
+```
+
+但是，这个页面只能让已经登录的用户访问。
+
+因此，我们创建一个新的 Controller。
+
+```
+@Controller
+public class MainController {
+
+    private final LoggedUserManagementService
+        loggedUserManagementService;
+
+    public MainController(
+        LoggedUserManagementService loggedUserManagementService
+    ) {
+        this.loggedUserManagementService =
+            loggedUserManagementService;
+    }
+
+    @GetMapping("/main")
+    public String home() {
+
+        String username =
+            loggedUserManagementService.getUsername();
+
+        if (username == null) {
+            return "redirect:/";
+        }
+
+        return "main.html";
+    }
+}
+```
+
+我们逐步分析。
+
+**获取当前用户的 username**
+
+```
+String username =
+    loggedUserManagementService.getUsername();
+```
+
+Spring 会让我们访问当前 HTTP Session 对应的 `LoggedUserManagementService` instance。
+
+例如：
+
+| 当前 Session | getUsername() |
+| ------------ | ------------- |
+| Session A    | `"natalie"`   |
+| Session B    | `null`        |
+| Session C    | `"richard"`   |
+
+我们不需要自己写代码来查找 Session ID，也不需要自己维护一个 `Map` 来管理所有用户。
+
+Spring 和 Servlet container 已经帮我们处理了这些工作。
+
+**判断用户是否已登录**
+
+```
+if (username == null) {
+    return "redirect:/";
+}
+```
+
+如果 username 是 `null`，就说明按照这个 application 的规则，用户还没有登录。
+
+因此，将用户 redirect 回 Login Page。
+
+**返回 Main Page**
+
+```
+return "main.html";
+```
+
+如果 username 有值，说明用户已经登录，可以访问 Main Page。
+
+整个判断过程如下。
+
+```mermaid
+flowchart TD
+    A["GET /main"]
+    B["MainController.home()"]
+    C["取得当前 Session Bean"]
+    D["getUsername()"]
+    E{"username == null?"}
+    F["redirect:/"]
+    G["Login Page"]
+    H["main.html"]
+    I["Main Page"]
+
+    A --> B --> C --> D --> E
+    E -->|Yes| F --> G
+    E -->|No| H --> I
+```
+
+------
+
+### **9.2.11 理解 redirect 的作用**
+
+在刚才的代码中，出现了两个不同类型的 return value。
+
+```
+return "main.html";
+```
+
+以及：
+
+```
+return "redirect:/";
+```
+
+它们有什么区别？
+
+**return "main.html"**
+
+```
+return "main.html";
+```
+
+这代表告诉 Spring MVC 去寻找对应的 View，并且生成 HTML Response。
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant C as MainController
+    participant T as Thymeleaf
+
+    B->>C: GET /main
+    C->>T: main.html
+    T-->>C: Generated HTML
+    C-->>B: 200 OK + HTML
+```
+
+整个过程只有一个 HTTP request。
+
+**return "redirect:/"**
+
+```
+return "redirect:/";
+```
+
+这代表告诉 Spring MVC，让 Browser 重新访问另一个 URL。
+
+Browser 通常会收到类似这样的 Response。
+
+```
+HTTP/1.1 302 Found
+Location: /
+```
+
+然后 Browser 自动发送一个新的 HTTP request。
+
+````
+GET /
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant M as MainController
+    participant L as LoginController
+
+    B->>M: GET /main
+    Note right of M: username == null
+    M-->>B: 302 Redirect, Location: /
+    B->>L: GET /
+    L-->>B: 200 OK + Login Page
+```
+````
+
+这里总共有两个 HTTP requests。
+
+这也是为什么 Session Scope 在这个例子中如此重要。
+
+**Redirect 会产生新的 HTTP request，但是仍然可以使用原来的 HTTP Session。**
+
+------
+
+### **9.2.12 一个重要问题 — Singleton Controller 如何使用 Session Bean？**
+
+这里虽然作者没有重新深入解释，但是结合我们之前学习的 Spring Proxy，你应该能够发现一个问题。
+
+观察这段代码。
+
+```
+@Controller
+public class MainController {
+
+    private final LoggedUserManagementService
+        loggedUserManagementService;
+
+    public MainController(
+        LoggedUserManagementService loggedUserManagementService
+    ) {
+        this.loggedUserManagementService =
+            loggedUserManagementService;
+    }
+}
+```
+
+`MainController` 没有指定 scope，所以默认是 Singleton。
+
+而 `LoggedUserManagementService` 是 Session Scope。
+
+这就产生了一个疑问。
+
+> 如果 MainController 只有一个 instance，而且 Constructor Injection 在创建 Controller 时就已经完成，那么不同用户怎么可能使用不同的 LoggedUserManagementService instance？
+
+甚至在 application 刚启动的时候，可能还没有任何用户访问网站，也还没有 HTTP Session。
+
+Spring 要注入什么进去？
+
+答案就是我们之前学习过的 **Proxy**。
+
+**Spring 注入一个 Scoped Proxy**
+
+当我们使用 `@SessionScope` 时，Spring 默认会使用 Scoped Proxy。
+
+你可以把这个 Proxy 理解成一个负责寻找当前 session 对应 object 的中间人。
+
+```mermaid
+flowchart TD
+    A["Richard Request"]
+    B["Daniella Request"]
+
+    A --> C["MainController<br/>Singleton"]
+    B --> C
+
+    C --> D["Scoped Proxy"]
+
+    D -->|"Session A"| E["LoggedUserManagementService@001<br/>username = Richard"]
+    D -->|"Session B"| F["LoggedUserManagementService@002<br/>username = Daniella"]
+```
+
+当 Controller 执行：
+
+```
+loggedUserManagementService.getUsername();
+```
+
+实际上，这个 method call 会先经过 Proxy。
+
+Proxy 会根据当前 request 所属的 HTTP Session，找到正确的 target instance。
+
+如果对应的 instance 还不存在，就由 Spring 创建。
+
+因此：
+
+- `MainController` 可以一直是同一个 instance。
+- 注入 Controller 的 Proxy 也可以一直是同一个 instance。
+- Proxy 背后实际调用的 target instance 可以根据 session 改变。
+
+这也是 Chapter 6 学习 Proxy 之后，你可以进一步理解 Spring 内部机制的一个例子。
+
+之前学习 Spring AOP 时，Proxy 可以在 method execution 前后加入额外的逻辑。
+
+在这里，Proxy 则负责将 method call 转发给当前 scope 对应的 object。
+
+------
+
+### **9.2.13 Step 4 — 显示用户名并实现 Logout**
+
+对应 Listing 9.8 至 Listing 9.10。
+
+现在我们已经能够判断用户是否登录了。
+
+接下来，我们希望 Main Page 显示：
+
+> Welcome, natalie
+>
+> Log out
+
+因此，我们在以下位置创建 `main.html`。
+
+```
+src/main/resources/templates/main.html
+<!DOCTYPE html>
+<html lang="en"
+      xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Welcome</title>
+</head>
+
+<body>
+
+    <h1>
+        Welcome, <span th:text="${username}"></span>
+    </h1>
+
+    <a href="/main?logout">Log out</a>
+
+</body>
+</html>
+```
+
+这里有两个重点。
+
+**显示当前用户的 username**
+
+```
+<span th:text="${username}"></span>
+```
+
+这是在 Chapter 8 学习过的 Thymeleaf。
+
+Thymeleaf 会从这里使用的 Model attribute 中获取 username，然后将它显示到 HTML 中。
+
+所以 Controller 需要提供：
+
+```
+model.addAttribute("username", username);
+```
+
+假设 username 是 `natalie`，最终生成的 HTML 就会是：
+
+```
+<h1>
+    Welcome, <span>natalie</span>
+</h1>
+```
+
+注意这里有两个不同的数据存放位置。
+
+|          | Session Bean         | Model                          |
+| -------- | -------------------- | ------------------------------ |
+| 用途     | 保存已登录用户的信息 | 将数据提供给 View              |
+| 生命周期 | 可以跨多个 requests  | 在这里用于当前页面的 rendering |
+| 操作     | `setUsername()`      | `addAttribute()`               |
+
+因此，数据的流动过程是：
+
+```mermaid
+flowchart TD
+    A["Session Bean<br/>username = natalie"]
+    B["MainController"]
+    C["Model<br/>username = natalie"]
+    D["Thymeleaf"]
+    E["HTML<br/>Welcome, natalie"]
+
+    A -->|"getUsername()"| B
+    B -->|"addAttribute()"| C
+    C --> D --> E
+```
+
+**Log out Link**
+
+```
+<a href="/main?logout">Log out</a>
+```
+
+当用户点击这个 link 时，Browser 会发送：
+
+```
+GET /main?logout
+```
+
+这里的 `logout` 是一个 Request Parameter。
+
+作者使用这个 parameter 来表示用户想要执行 Logout。
+
+所以，我们需要修改 `MainController`。
+
+------
+
+### **9.2.14 修改 MainController 来处理 Logout**
+
+对应 Listing 9.10。
+
+```
+@Controller
+public class MainController {
+
+    private final LoggedUserManagementService
+        loggedUserManagementService;
+
+    public MainController(
+        LoggedUserManagementService loggedUserManagementService
+    ) {
+        this.loggedUserManagementService =
+            loggedUserManagementService;
+    }
+
+    @GetMapping("/main")
+    public String home(
+        @RequestParam(required = false) String logout,
+        Model model
+    ) {
+
+        if (logout != null) {
+            loggedUserManagementService.setUsername(null);
+        }
+
+        String username =
+            loggedUserManagementService.getUsername();
+
+        if (username == null) {
+            return "redirect:/";
+        }
+
+        model.addAttribute("username", username);
+
+        return "main.html";
+    }
+}
+```
+
+我们逐步理解新增的代码。
+
+**为什么 required = false？**
+
+```
+@RequestParam(required = false) String logout
+```
+
+因为现在 `/main` 可以有两种访问方式。
+
+正常访问 Main Page：
+
+```
+GET /main
+```
+
+以及点击 Logout：
+
+```
+GET /main?logout
+```
+
+如果没有设置 `required = false`，那么 Spring MVC 默认会要求 request 必须提供这个 parameter。
+
+这样用户正常访问 `/main` 时，就可能收到 `400 Bad Request`。
+
+设置 `required = false` 之后：
+
+| Request             | logout 的值 |
+| ------------------- | ----------- |
+| `/main`             | `null`      |
+| `/main?logout`      | `""`        |
+| `/main?logout=true` | `"true"`    |
+
+所以作者可以直接判断：
+
+```
+if (logout != null)
+```
+
+只要这个 parameter 存在，就执行 Logout。
+
+**如何执行 Logout？**
+
+```
+if (logout != null) {
+    loggedUserManagementService.setUsername(null);
+}
+```
+
+还记得我们之前定义的规则吗？
+
+```
+username != null → 已登录
+username == null → 未登录
+```
+
+既然如此，只需要将 username 设置为 `null`，application 就会将这个用户视为尚未登录。
+
+**Logout 之前**
+
+```
+LoggedUserManagementService@001
+
+username = "natalie"
+```
+
+**Logout 之后**
+
+```
+LoggedUserManagementService@001
+
+username = null
+```
+
+接下来继续执行：
+
+```
+String username =
+    loggedUserManagementService.getUsername();
+
+if (username == null) {
+    return "redirect:/";
+}
+```
+
+因为 username 已经是 `null`，所以用户会被 redirect 回 Login Page。
+
+这里有一个细节。
+
+**书中的 Logout 只是清除了 username，并没有销毁整个 HTTP Session。**
+
+原来的 session-scoped bean 仍然可能存在，只是它已经不再保存登录用户的 username 了。
+
+------
+
+### **9.2.15 Step 5 — 修改 LoginController**
+
+对应 Listing 9.11。
+
+最后，我们需要让用户成功登录之后，自动跳转到 Main Page。
+
+```
+@Controller
+public class LoginController {
+
+    private final LoginProcessor loginProcessor;
+
+    public LoginController(LoginProcessor loginProcessor) {
+        this.loginProcessor = loginProcessor;
+    }
+
+    @PostMapping("/")
+    public String loginPost(
+        @RequestParam String username,
+        @RequestParam String password,
+        Model model
+    ) {
+
+        loginProcessor.setUsername(username);
+        loginProcessor.setPassword(password);
+
+        boolean loggedIn = loginProcessor.login();
+
+        if (loggedIn) {
+            return "redirect:/main";
+        }
+
+        model.addAttribute("message", "Login failed!");
+
+        return "login.html";
+    }
+}
+```
+
+最重要的变化就是：
+
+```
+if (loggedIn) {
+    return "redirect:/main";
+}
+```
+
+如果登录成功，Browser 会重新发送：
+
+```
+GET /main
+```
+
+虽然原本的 POST request 已经结束，但是 username 已经被保存在 session-scoped bean 中。
+
+所以新的 GET request 仍然能够取得 username。
+
+如果登录失败：
+
+```
+model.addAttribute("message", "Login failed!");
+
+return "login.html";
+```
+
+就直接重新显示 Login Page 和错误信息。
+
+------
+
+### **9.2.16 完整走一次 Application 的执行过程**
+
+现在我们将所有代码联系起来。
+
+这是整节最重要的部分。
+
+假设用户第一次访问网站，然后成功登录，刷新页面，最后 Logout。
+
+**Request 1 — 访问 Login Page**
+
+```
+GET /
+```
+
+Spring MVC 返回 `login.html`。
+
+此时用户还没有登录。
+
+```
+username = null
+```
+
+**Request 2 — 提交 Login Form**
+
+```
+POST /
+
+username=natalie
+password=password
+```
+
+`LoginController` 收到 request。
+
+```
+loginProcessor.setUsername(username);
+loginProcessor.setPassword(password);
+
+boolean loggedIn = loginProcessor.login();
+```
+
+Spring 为这个 request 创建对应的 `LoginProcessor` instance。
+
+```
+LoginProcessor@001
+
+username = natalie
+password = password
+```
+
+`login()` 检查 credentials。
+
+```
+if ("natalie".equals(username)
+        && "password".equals(password)) {
+
+    loginResult = true;
+    loggedUserManagementService.setUsername(username);
+}
+```
+
+于是 session-scoped bean 保存了 username。
+
+```
+LoggedUserManagementService@002
+
+username = natalie
+```
+
+接下来：
+
+```
+return "redirect:/main";
+```
+
+POST request 结束。
+
+| Object                            | 状态         |
+| --------------------------------- | ------------ |
+| `LoginProcessor@001`              | 生命周期结束 |
+| `LoggedUserManagementService@002` | 继续存在     |
+
+**Request 3 — 访问 Main Page**
+
+Browser 根据 redirect 发送新的 request。
+
+```
+GET /main
+```
+
+`MainController` 执行：
+
+```
+String username =
+    loggedUserManagementService.getUsername();
+```
+
+取得之前保存的数据。
+
+```
+username = natalie
+```
+
+因此：
+
+```
+if (username == null) {
+    return "redirect:/";
+}
+```
+
+这个条件不成立。
+
+继续执行：
+
+```
+model.addAttribute("username", username);
+
+return "main.html";
+```
+
+Browser 显示：
+
+> **Welcome, natalie**
+>
+> Log out
+
+**Request 4 — 用户刷新页面**
+
+```
+GET /main
+```
+
+又是一个新的 HTTP request。
+
+但是，因为仍然属于同一个 HTTP Session，所以 Spring 仍然使用：
+
+```
+LoggedUserManagementService@002
+
+username = natalie
+```
+
+用户依然能够看到：
+
+> **Welcome, natalie**
+
+这就是为什么刷新页面之后不需要重新登录。
+
+**Request 5 — 用户点击 Logout**
+
+```
+GET /main?logout
+```
+
+执行：
+
+```
+loggedUserManagementService.setUsername(null);
+```
+
+现在：
+
+```
+LoggedUserManagementService@002
+
+username = null
+```
+
+接下来：
+
+```
+return "redirect:/";
+```
+
+Browser 再发送 `GET /`，用户回到 Login Page。
+
+**完整 Sequence Diagram**
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant L as LoginController
+    participant P as LoginProcessor (Request Scope)
+    participant S as User Service (Session Scope)
+    participant M as MainController
+
+    B->>L: GET /
+    L-->>B: Login Page
+
+    B->>L: POST / (username, password)
+    L->>P: login()
+    Note over P: Verify credentials
+    P->>S: setUsername("natalie")
+    P-->>L: true
+    L-->>B: Redirect /main
+
+    Note over P: POST ends and LoginProcessor is released
+    Note over S: Username persists across requests in this HTTP session
+
+    B->>M: GET /main
+    M->>S: getUsername()
+    S-->>M: natalie
+    M-->>B: Welcome, natalie
+
+    B->>M: GET /main (Refresh)
+    M->>S: getUsername()
+    S-->>M: natalie
+    M-->>B: Welcome, natalie
+
+    B->>M: GET /main?logout
+    M->>S: setUsername(null)
+    Note over S: Username cleared, HTTP session continues
+    M->>S: getUsername()
+    S-->>M: null
+    M-->>B: Redirect /
+
+    B->>L: GET /
+    L-->>B: Login Page
+```
+
+------
+
+### **9.2.17 Session-scoped Bean 什么时候被销毁？**
+
+Request-scoped bean 的生命周期非常容易理解。
+
+Request 结束，它的生命周期就结束了。
+
+那么 Session-scoped bean 呢？
+
+它的生命周期取决于对应的 HTTP Session。
+
+常见的结束方式有以下几种。
+
+**Session Timeout**
+
+假设 application 设定 session 在连续 30 分钟没有活动之后过期。
+
+```
+10:00  Login
+10:05  View Profile
+10:10  View Products
+10:40  Session Timeout
+```
+
+HTTP Session 过期之后，对应的 session-scoped bean 生命周期也随之结束。
+
+用户再次访问网站时，通常需要重新登录。
+
+**主动结束 Session**
+
+Application 可以通过 Servlet API 主动使 session 失效。
+
+```
+session.invalidate();
+```
+
+这会结束整个 HTTP Session，同时结束与它关联的 session-scoped beans 的生命周期。
+
+**Application 停止或重启**
+
+如果 session 数据只保存在 application 的 memory 中，而且没有额外的持久化机制，那么 application 重启后，原来的 session 数据也可能丢失。
+
+另外，关闭 Browser 并不保证 Server 立即销毁 HTTP Session。
+
+因为 Server 通常无法马上知道用户是否已经关闭了 Browser。
+
+------
+
+### **9.2.18 使用 Session Scope 时需要注意的问题**
+
+作者在第 211 页专门列出了一张表格，讨论 Session Scope 在 production application 中需要考虑的问题。
+
+这一部分非常重要，因为它解释了为什么我们不能随意地将所有数据都放进 Session Scope。
+
+**Memory Consumption**
+
+Session-scoped bean 的生命周期比 request-scoped bean 长。
+
+假设一个 request 只需要 100 milliseconds 就可以处理完成，而一个 HTTP Session 可以持续 30 分钟甚至几个小时。
+
+这意味着 session-scoped bean 会占用 memory 更长的时间。
+
+假设每个 session 保存 1 MB 的数据。
+
+| Active Sessions | Session Data Memory |
+| --------------- | ------------------- |
+| 100             | 100 MB              |
+| 1,000           | 1 GB                |
+| 10,000          | 10 GB               |
+| 100,000         | 100 GB              |
+
+以上是简化估算，尚未计算额外的 object 和管理开销。
+
+所以作者建议，不要在 session 中保存过多的数据。
+
+例如：
+
+```
+@SessionScope
+@Service
+public class UserSession {
+
+    private Long userId;
+    private String username;
+}
+```
+
+这种少量数据相对容易管理。
+
+但是如果你保存：
+
+```
+@SessionScope
+@Service
+public class UserSession {
+
+    private List<Order> orderHistory;
+    private List<Product> allProducts;
+    private List<Image> images;
+}
+```
+
+随着用户数量增加，就可能产生很大的 memory 压力。
+
+作者也特别强调，不要在 session bean 中保存 password、private key 等敏感信息。
+
+------
+
+**Multithreading 和 Race Condition**
+
+在学习 Request Scope 时，我们知道每个 request 都有自己的 bean instance。
+
+但是 Session Scope 有一个不同的特点。
+
+**同一个 session 可以同时发送多个 HTTP requests。**
+
+例如，用户在同一个 Browser 打开两个 tabs，同时操作购物车。
+
+假设购物车有以下代码。
+
+```
+@Service
+@SessionScope
+public class ShoppingCart {
+
+    private int quantity = 5;
+
+    public void addProduct() {
+        quantity++;
+    }
+}
+```
+
+现在两个 tabs 同时发送 request。
+
+```mermaid
+flowchart TD
+    A["Browser Tab A"] --> C["Request A - Thread 1"]
+    B["Browser Tab B"] --> D["Request B - Thread 2"]
+
+    C --> E["ShoppingCart@001<br/>quantity = 5"]
+    D --> E
+```
+
+你可能认为执行两次 `quantity++` 之后，结果一定是 7。
+
+但是 `quantity++` 实际上涉及几个步骤。
+
+1. 读取当前 quantity。
+2. 将读取到的值加 1。
+3. 将结果写回 quantity。
+
+假设两个 Threads 的执行顺序如下。
+
+| Step | Thread 1   | Thread 2   | 实际 quantity |
+| ---- | ---------- | ---------- | ------------- |
+| 1    | 读取 5     |            | 5             |
+| 2    |            | 读取 5     | 5             |
+| 3    | 计算 5 + 1 |            | 5             |
+| 4    |            | 计算 5 + 1 | 5             |
+| 5    | 写入 6     |            | 6             |
+| 6    |            | 写入 6     | 6             |
+
+最终结果是：
+
+```
+Expected: 7
+Actual:   6
+```
+
+这就是 Race Condition 的一个例子。
+
+所以，即使一个 session-scoped bean 只属于一个 session，也不代表它一定是 thread-safe 的。
+
+作者建议在设计时尽量避免这种并发修改共享数据的情况，确实有需要时才考虑 synchronization。
+
+------
+
+**Stateful Application 与多个 Server 的问题**
+
+作者提出的第三个问题，在未来你学习 Backend System Design 的时候会非常有用。
+
+假设刚开始，我们的 application 只有一个 Server。
+
+```mermaid
+flowchart TD
+    A["Browser"] --> B["Spring Boot Server"]
+
+    B --> C["Session ABC123<br/>username = natalie"]
+```
+
+所有 requests 都发送给同一个 Server，因此可以正常取得 session 数据。
+
+但是，随着用户数量越来越多，一个 Server 已经不足以处理所有 requests。
+
+于是，我们启动两个 Spring Boot application instances，并使用 Load Balancer 分配 requests。
+
+Load Balancer 的作用就是将收到的 requests 分配给不同的 Servers。
+
+```mermaid
+flowchart TD
+    A["Browser"]
+    B["Load Balancer"]
+
+    A --> B
+
+    B -->|"POST /"| C["Server A"]
+    B -->|"GET /main"| D["Server B"]
+
+    C --> E["Session ABC123<br/>username = natalie"]
+    D --> F["找不到对应的 Session Data"]
+```
+
+假设登录 request 被发送到 Server A。
+
+Server A 在自己的 memory 中保存：
+
+```
+Session ABC123
+username = natalie
+```
+
+但是，下一次访问 `/main` 的 request 被分配到 Server B。
+
+虽然 Browser 携带了同一个 Session ID，但是 Server B 的 memory 中没有这份数据。
+
+于是 Server B 可能认为用户还没有登录。
+
+这就是作者所说的 Stateful 问题。
+
+**什么是 Stateful？**
+
+State 指的是 application 需要保留的状态或数据。
+
+当后续 request 的处理依赖于之前保存在某个 Server 中的状态时，这个设计就具有 Stateful 的特点。
+
+作者建议，在决定使用 Session Scope 之前，可以考虑是否将需要共享的数据保存在 Database 等独立的数据存储中，从而减少对某个 application instance 的依赖。
+
+```mermaid
+flowchart TD
+    A["Browser"] --> B["Load Balancer"]
+
+    B --> C["Server A"]
+    B --> D["Server B"]
+
+    C --> E[("Shared Database")]
+    D --> E
+```
+
+这样，不同 Servers 就有机会访问同一份数据。
+
+当然，application 仍然需要一种机制来识别当前用户以及找到正确的数据。
+
+现阶段你只需要理解为什么将数据保存在单个 Server 的 memory 中，会影响 application 将来的扩展能力。
+
+------
+
+### **9.2.19 实际 Production System 会使用 Session Scope 吗？**
+
+结合你上一节提出的问题，这里也值得说明一下。
+
+HTTP Session 在实际 production application 中仍然是一个非常重要的机制。
+
+不过，开发人员不一定会像书中这样，自己创建一个 `@SessionScope` bean 来管理登录状态。
+
+尤其是在使用 Spring Security 的 application 中，通常会交给 Spring Security 管理 authentication 和相关的登录状态。
+
+书中的以下代码：
+
+```
+if ("natalie".equals(username)
+        && "password".equals(password)) {
+
+    loggedUserManagementService.setUsername(username);
+}
+```
+
+以及：
+
+```
+if (username == null) {
+    return "redirect:/";
+}
+```
+
+都是为了让你能够直接看到登录状态是如何被保存和检查的。
+
+实际 production system 也不应该直接照搬书中使用 GET 执行 Logout、hardcoded password，以及仅检查 username 的做法。
+
+那么学习这一节对未来学习 Spring Security 有没有帮助？
+
+**非常有帮助。**
+
+因为现在你已经能够回答几个重要的问题。
+
+- 为什么用户登录一次之后，可以继续访问其他页面？
+- 为什么 HTTP 是 stateless，却仍然能够维持登录状态？
+- 为什么不同用户不会共享同一份登录信息？
+- 为什么 Session Timeout 之后用户可能需要重新登录？
+- 为什么多个 Server 会让 Session 管理变得困难？
+
+未来学习 Spring Security 时，你就能理解它正在帮你解决哪些问题。
+
+至于 `@SessionScope` 这个 annotation 本身，你不一定需要经常使用，但它背后的 HTTP Session 与 object lifecycle 非常值得掌握。
+
+------
+
+### **9.2.20 总结**
+
+到目前为止，我们已经学习了两种 Spring Web Scopes。
+
+它们之间最本质的区别是数据需要存活多久。
+
+|                   | Request Scope    | Session Scope                 |
+| ----------------- | ---------------- | ----------------------------- |
+| Annotation        | `@RequestScope`  | `@SessionScope`               |
+| Instance 创建单位 | HTTP Request     | HTTP Session                  |
+| 生命周期          | 一次 Request     | 整个 Session                  |
+| 跨 Request 共享   | 不可以           | 可以                          |
+| 不同 Session 共享 | 不可以           | 不可以                        |
+| Concurrent Access | 通常较少         | 有可能                        |
+| 书中的例子        | `LoginProcessor` | `LoggedUserManagementService` |
+| 适合保存          | 当前提交的信息   | 需要跨页面保留的信息          |
+
+最后，我们从整个 application 的角度，再看一次各个 class 的关系。
+
+```mermaid
+flowchart TD
+    A["Browser"]
+
+    A -->|"POST /"| B["LoginController<br/>Singleton"]
+    A -->|"GET /main"| C["MainController<br/>Singleton"]
+
+    B --> D["LoginProcessor<br/>Request Scope"]
+
+    D -->|"Authentication 成功后<br/>setUsername()"| E["LoggedUserManagementService<br/>Session Scope"]
+
+    C -->|"getUsername()"| E
+
+    C --> F["Model"]
+    F --> G["main.html"]
+```
+
+你可以用以下三个问题来记住目前学习过的这些 scope。
+
+**Singleton**
+
+> 这个 object 是否可以让整个 application 的所有用户共同使用？
+
+**Request Scope**
+
+> 这个 object 是否只在处理当前 HTTP request 的过程中需要存在？
+
+**Session Scope**
+
+> 这个 object 是否需要在同一个 HTTP Session 的多个 requests 之间持续存在？
+
+而下一节 9.3，作者将介绍最后一种 Web Scope —— **Application Scope**，它允许不同 HTTP Sessions 之间共享同一个 bean instance。
