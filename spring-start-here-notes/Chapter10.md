@@ -2122,3 +2122,1941 @@ src/main/resources/templates/login.html
 3. 如果希望 `/login` 返回 HTML 页面，而 `/username` 返回 plain text，最少需要修改哪一行代码？
 
 如果你能够解释这三个问题，就代表你已经真正理解了这一节的核心知识。
+
+## **10.3 Managing the HTTP response**
+
+在上一节 10.2 中，我们已经学会了如何使用 `@RestController` 来实现一个 REST endpoint。
+
+例如：
+
+```
+@RestController
+public class HelloController {
+
+    @GetMapping("/hello")
+    public String hello() {
+        return "Hello!";
+    }
+}
+```
+
+当 client 发送一个 HTTP request：
+
+```
+GET /hello HTTP/1.1
+Host: localhost:8080
+```
+
+Server 就会返回一个 HTTP response。
+
+```
+HTTP/1.1 200 OK
+Content-Type: text/plain
+
+Hello!
+```
+
+但是，如果你仔细观察这里的 HTTP response，你会发现一件事情。
+
+我们明明只写了：
+
+```
+return "Hello!";
+```
+
+那么：
+
+- `200 OK` 是谁设置的？
+- `Content-Type` 是谁设置的？
+- 如果我想返回一个 Java object 呢？
+- 如果我想自己决定 HTTP status 呢？
+- 如果执行过程中发生 exception 呢？
+
+这就是整个 10.3 想要解决的问题。
+
+------
+
+### **10.3.0 先理解我们到底要管理什么**
+
+在学习 Spring 提供的解决方案之前，我们先回顾一下 HTTP response 的结构。
+
+假设我们正在开发一个查询国家资料的 API。
+
+Client 发送：
+
+```
+GET /france HTTP/1.1
+Host: localhost:8080
+```
+
+Server 返回：
+
+```
+HTTP/1.1 200 OK
+Content-Type: application/json
+Content-Length: 33
+
+{"name":"France","population":67}
+```
+
+一个 HTTP response 主要包含三个部分。
+
+| 部分    | 例子                                | 用途                                |
+| ------- | ----------------------------------- | ----------------------------------- |
+| Status  | `200 OK`                            | 告诉 client 这次 request 的处理结果 |
+| Headers | `Content-Type: application/json`    | 提供有关 response 的额外信息        |
+| Body    | `{"name":"France","population":67}` | 存放实际要传输的数据                |
+
+目前在 10.2 中，我们主要控制了 Body，其他部分都交给 Spring 自动处理。
+
+而在这一节，作者会逐步教我们如何控制整个 HTTP response。
+
+```mermaid
+flowchart TD
+    A["10.3 Managing the HTTP response"]
+
+    A --> B["10.3.1 Response Body"]
+    A --> C["10.3.2 Status and Headers"]
+    A --> D["10.3.3 Exception Handling"]
+
+    B --> E["Java Object → JSON"]
+    C --> F["ResponseEntity"]
+    D --> G["@RestControllerAdvice"]
+    D --> H["@ExceptionHandler"]
+```
+
+我们按照作者的顺序，一步一步来。
+
+------
+
+### **10.3.1 Sending objects as a response body**
+
+**为什么需要返回 Object？**
+
+在上一节，我们的 endpoint 返回的是一个简单的 String。
+
+```
+@GetMapping("/hello")
+public String hello() {
+    return "Hello!";
+}
+```
+
+但我们在实际开发 backend 的时候，很少只需要返回一句话。
+
+假设现在 frontend 需要显示一个国家的资料。
+
+| Name   | Population (million) |
+| ------ | -------------------- |
+| France | 67                   |
+
+我们当然可以这样写：
+
+```
+@GetMapping("/france")
+public String france() {
+    return "France,67";
+}
+```
+
+这样做能够传输数据。
+
+但是 frontend 收到：
+
+```
+France,67
+```
+
+它需要事先知道：
+
+- 第一个值代表国家名称。
+- 第二个值代表人口。
+- 两个值之间使用逗号分隔。
+
+如果未来我们再加入 capital、continent 等资料，双方都需要重新协调数据格式。
+
+所以，我们希望能够传输一种具有明确结构的数据。
+
+例如 JSON。
+
+```
+{
+    "name": "France",
+    "population": 67
+}
+```
+
+这样 frontend 就能够通过属性名称取得对应的数据。
+
+那么问题来了。
+
+**我们在 Java 中操作的是 Object，HTTP response 中传输的却是 JSON。两者之间如何转换？**
+
+------
+
+**创建一个 Country object**
+
+作者在项目 `sq-ch10-ex3` 中定义了一个 `Country` class。
+
+```
+public class Country {
+
+    private String name;
+    private int population;
+
+    public static Country of(
+            String name,
+            int population) {
+
+        Country country = new Country();
+
+        country.setName(name);
+        country.setPopulation(population);
+
+        return country;
+    }
+
+    // Getters and setters
+}
+```
+
+这里没有什么特别的，就是一个普通的 Java class。
+
+不过你可能会注意到作者定义了一个 `of()` method。
+
+```
+public static Country of(
+        String name,
+        int population)
+```
+
+为什么要这样写？
+
+原本我们创建一个 object 需要这样做：
+
+```
+Country country = new Country();
+
+country.setName("France");
+country.setPopulation(67);
+```
+
+现在可以直接写成：
+
+```
+Country country = Country.of("France", 67);
+```
+
+这种写法称为 **Static Factory Method**。
+
+它只是为了方便创建 object，和 Spring 本身没有直接关系。
+
+------
+
+**什么是 DTO？**
+
+作者在这里引入了一个以后你在 Java backend 开发中会经常遇到的术语。
+
+**DTO — Data Transfer Object**
+
+我们先从它的名字来理解。
+
+- Data：数据
+- Transfer：传输
+- Object：对象
+
+当我们定义一个 object，主要目的是用来承载不同 application 之间需要传输的数据，我们就可以称它为 DTO。
+
+例如这个 `Country`：
+
+```
+public class Country {
+
+    private String name;
+    private int population;
+
+    // Getters and setters
+}
+```
+
+它的主要职责就是承载我们需要发送给 client 的国家资料。
+
+因此，这里的 `Country` 就是一个 DTO。
+
+假设在你的 PasarPixel 项目中，frontend 需要取得一个商品的资料，你也可以定义：
+
+```
+public class ProductDTO {
+
+    private String name;
+    private double price;
+    private String description;
+
+    // Getters and setters
+}
+```
+
+它负责描述 backend 要传输给 frontend 的数据结构。
+
+注意，DTO 是一种根据 object 的**职责**而给予的名称。
+
+你不需要：
+
+- 添加 `@DTO` annotation。
+- 继承某个 Spring class。
+- 实现某个 Spring interface。
+- 将它注册为 Spring bean。
+
+一个普通的 Java object 就可以是 DTO。
+
+------
+
+**如何将 Country object 返回给 client？**
+
+现在我们已经有了 Country class。
+
+接下来，作者创建一个 REST controller。
+
+```
+@RestController
+public class CountryController {
+
+    @GetMapping("/france")
+    public Country france() {
+
+        Country c = Country.of("France", 67);
+
+        return c;
+    }
+}
+```
+
+注意这里的 return type。
+
+之前是：
+
+```
+public String hello()
+```
+
+现在变成：
+
+```
+public Country france()
+```
+
+然后直接：
+
+```
+return c;
+```
+
+我们没有手动编写任何 JSON，也没有调用任何转换 JSON 的 method。
+
+但是当 client 发送：
+
+```
+GET /france
+```
+
+它却能够收到：
+
+```
+{
+    "name": "France",
+    "population": 67
+}
+```
+
+为什么？
+
+因为 Spring MVC 帮我们完成了转换。
+
+------
+
+**Spring 内部是如何将 Object 转换成 JSON 的？**
+
+这里可以联系回我们之前学过的 Spring MVC architecture。
+
+你还记得 `DispatcherServlet` 吗？
+
+它负责接收 HTTP request，并协调 Spring MVC 中的其他 components 来完成 request 的处理。
+
+现在我们来看看这一次的完整过程。
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant D as DispatcherServlet
+    participant R as CountryController
+    participant M as HttpMessageConverter
+    participant J as Jackson
+
+    C->>D: GET /france
+    D->>R: france()
+    R->>R: Country.of("France", 67)
+    R-->>D: Country object
+    D->>M: Write response body
+    M->>J: Serialize Country object
+    J-->>M: JSON data
+    M-->>D: Response body written
+    D-->>C: HTTP Response with JSON
+```
+
+这是简化后的内部流程，省略了部分 Spring MVC components。
+
+我们重点理解其中两个角色。
+
+**HttpMessageConverter**
+
+Spring MVC 提供了一个叫作 `HttpMessageConverter` 的 interface。
+
+它的职责是负责 Java object 与 HTTP message body 之间的转换。
+
+不同的数据类型可以由不同的 converter 负责。
+
+例如：
+
+| Java return type | 常见 Converter                        | Response body |
+| ---------------- | ------------------------------------- | ------------- |
+| `String`         | `StringHttpMessageConverter`          | Plain text    |
+| `Country`        | `MappingJackson2HttpMessageConverter` | JSON          |
+| `List<Country>`  | `MappingJackson2HttpMessageConverter` | JSON array    |
+
+这里使用的是书中对应的 Spring 技术栈。
+
+**Jackson**
+
+Jackson 是一个 Java library，负责处理 Java object 与 JSON 之间的转换。
+
+在书中的 Spring Boot 项目中，使用 `spring-boot-starter-web` 时，默认就已经包含了 Jackson 相关的 dependencies。
+
+所以我们不需要自己编写 JSON 转换逻辑。
+
+Java 中的 object：
+
+```
+Country c = Country.of("France", 67);
+```
+
+经过 Jackson 处理后，变成：
+
+```
+{
+    "name": "France",
+    "population": 67
+}
+```
+
+这个过程有一个专业名称。
+
+**Serialization**
+
+也就是将 object 转换成适合储存或传输的数据格式。
+
+反方向则称为 **Deserialization**。
+
+```mermaid
+flowchart TD
+    A["Java Object"]
+    B["JSON"]
+
+    A -->|"Serialization"| B
+    B -->|"Deserialization"| A
+```
+
+目前 10.3 主要学习的是 Serialization。
+
+下一节 10.4 学习如何接收 request body 时，我们就会遇到 Deserialization。
+
+**一个容易产生的误解**
+
+当我们写：
+
+```
+return c;
+```
+
+并不意味着 Java object 本身通过网络跑到了 client 的 memory 中。
+
+实际过程是：
+
+1. Server 在自己的 JVM 中创建 Country object。
+2. Jackson 读取 object 的属性并生成 JSON。
+3. Server 通过 HTTP 将 JSON 数据发送出去。
+4. Client 根据自己的需要解析 JSON。
+
+这也是为什么一个使用 Java 编写的 backend，可以和一个使用 JavaScript 编写的 frontend 沟通。
+
+双方只需要理解共同约定的数据格式，例如 JSON。
+
+------
+
+**如果我想返回多个 Object 呢？**
+
+假设现在 frontend 需要取得所有国家的资料。
+
+作者在同一个 controller 中加入了另外一个 endpoint。
+
+```
+@RestController
+public class CountryController {
+
+    @GetMapping("/all")
+    public List<Country> countries() {
+
+        Country c1 = Country.of("France", 67);
+        Country c2 = Country.of("Spain", 47);
+
+        return List.of(c1, c2);
+    }
+}
+```
+
+这次我们返回的是：
+
+```
+List<Country>
+```
+
+当 client 发送：
+
+```
+GET /all
+```
+
+收到的 response body 就会是：
+
+```
+[
+    {
+        "name": "France",
+        "population": 67
+    },
+    {
+        "name": "Spain",
+        "population": 47
+    }
+]
+```
+
+Jackson 会自动将 Java collection 转换为 JSON array。
+
+所以我们现在已经可以返回不同结构的数据了。
+
+| Controller return type | Response body        |
+| ---------------------- | -------------------- |
+| `String`               | `Hello!`             |
+| `Country`              | `{ ... }`            |
+| `List<Country>`        | `[{ ... }, { ... }]` |
+
+到这里，我们已经解决了第一个问题。
+
+**如何控制 HTTP response body？**
+
+直接从 `@RestController` 的 method 返回我们希望发送的数据即可。
+
+但是我们还没有控制 HTTP status 和 headers。
+
+------
+
+### **10.3.2 Setting the response status and headers**
+
+**为什么需要自己设置 HTTP status？**
+
+回到刚才的例子。
+
+```
+@GetMapping("/france")
+public Country france() {
+
+    Country c = Country.of("France", 67);
+
+    return c;
+}
+```
+
+当这个 method 成功执行，Spring 默认会返回：
+
+```
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{
+    "name": "France",
+    "population": 67
+}
+```
+
+通常情况下，Spring 会根据 request 的处理情况，自动设置一些常见的 HTTP status。
+
+例如：
+
+| HTTP status                 | 含义                            |
+| --------------------------- | ------------------------------- |
+| `200 OK`                    | Request 成功处理                |
+| `404 Not Found`             | 找不到请求的 resource           |
+| `500 Internal Server Error` | Server 发生未妥善处理的内部错误 |
+
+但是 Spring 并不了解我们所有的 business logic。
+
+举个例子。
+
+假设我们正在开发三个不同的 endpoints。
+
+| Endpoint          | 处理结果                     | 希望返回的 status |
+| ----------------- | ---------------------------- | ----------------- |
+| `GET /products/1` | 成功找到商品                 | `200 OK`          |
+| `POST /products`  | 成功创建商品                 | `201 Created`     |
+| `POST /reports`   | 已接受报告生成任务，稍后完成 | `202 Accepted`    |
+
+虽然三个 controller method 都成功执行了，但是我们希望它们返回不同的 HTTP status。
+
+Spring 无法单纯通过 method 有没有成功执行，就判断我们希望表达哪一种 business result。
+
+所以我们需要一种方式，主动告诉 Spring 应该返回什么 HTTP status。
+
+------
+
+**引入 ResponseEntity**
+
+Spring 提供了一个叫作 `ResponseEntity` 的 class。
+
+```
+ResponseEntity<T>
+```
+
+你可以将它理解为一个用来描述完整 HTTP response 的 Java object。
+
+它允许我们同时指定：
+
+- HTTP status
+- HTTP headers
+- HTTP body
+
+为了方便理解，假设我们自己设计一个类似的 class，它的概念大致会是这样。
+
+```
+public class ResponseEntity<T> {
+
+    private HttpStatus status;
+
+    private HttpHeaders headers;
+
+    private T body;
+}
+```
+
+这是简化后的概念代码，并非 Spring 的实际源码。
+
+这里的 `T` 就是你在 Java SE 学过的 Generics。
+
+它代表 response body 的数据类型。
+
+例如：
+
+| Return type                     | Body 的数据类型 |
+| ------------------------------- | --------------- |
+| `ResponseEntity<String>`        | String          |
+| `ResponseEntity<Country>`       | Country         |
+| `ResponseEntity<List<Country>>` | List of Country |
+| `ResponseEntity<Void>`          | 不需要 body     |
+
+所以当你看到：
+
+```
+ResponseEntity<Country>
+```
+
+你可以理解成：
+
+> 我要返回一个 HTTP response，而这个 response 的 body 包含一个 Country object 所表示的数据。
+
+------
+
+**使用 ResponseEntity**
+
+作者在项目 `sq-ch10-ex4` 中修改了之前的代码。
+
+```
+@RestController
+public class CountryController {
+
+    @GetMapping("/france")
+    public ResponseEntity<Country> france() {
+
+        Country c = Country.of("France", 67);
+
+        return ResponseEntity
+                .status(HttpStatus.ACCEPTED)
+                .header("continent", "Europe")
+                .header("capital", "Paris")
+                .header("favorite_food", "cheese and wine")
+                .body(c);
+    }
+}
+```
+
+第一次看到这段代码可能会觉得有点长。
+
+我们逐行来看。
+
+**第一步：指定 HTTP status**
+
+```
+ResponseEntity
+    .status(HttpStatus.ACCEPTED)
+```
+
+`HttpStatus` 是 Spring 提供的 enum，包含许多 HTTP status。
+
+例如：
+
+```
+HttpStatus.OK                     // 200
+HttpStatus.CREATED                // 201
+HttpStatus.ACCEPTED               // 202
+HttpStatus.BAD_REQUEST            // 400
+HttpStatus.NOT_FOUND              // 404
+HttpStatus.INTERNAL_SERVER_ERROR  // 500
+```
+
+所以：
+
+```
+.status(HttpStatus.ACCEPTED)
+```
+
+就是告诉 Spring：
+
+```
+HTTP/1.1 202 Accepted
+```
+
+这里有一点值得注意。
+
+作者选择 `202 Accepted` 主要是为了展示如何修改 HTTP status。
+
+在实际开发中，查询 France 的资料已经完成，通常使用 `200 OK` 更合理。`202 Accepted` 通常表示 server 已经接受 request，但处理尚未完成。
+
+------
+
+**第二步：添加 HTTP headers**
+
+```
+.header("continent", "Europe")
+.header("capital", "Paris")
+.header("favorite_food", "cheese and wine")
+```
+
+每一次调用 `.header()` 都是在添加 HTTP header。
+
+例如：
+
+```
+.header("capital", "Paris")
+```
+
+对应：
+
+```
+capital: Paris
+```
+
+所以这三行最终会添加：
+
+```
+continent: Europe
+capital: Paris
+favorite_food: cheese and wine
+```
+
+作者这里同样是为了演示如何添加 custom headers。
+
+实际设计 API 时，像 capital、continent 这种属于国家本身的资料，通常更适合放在 response body。
+
+Headers 一般用来提供与 response 有关的额外信息，例如：
+
+```
+Content-Type: application/json
+Cache-Control: no-cache
+```
+
+------
+
+**第三步：指定 HTTP body**
+
+```
+.body(c);
+```
+
+这里指定我们要发送的实际数据。
+
+Spring 仍然会通过之前介绍的 `HttpMessageConverter` 和 Jackson 将 Country object 转换成 JSON。
+
+------
+
+**最终得到的 HTTP response**
+
+现在把整段代码放在一起。
+
+```
+return ResponseEntity
+        .status(HttpStatus.ACCEPTED)
+        .header("continent", "Europe")
+        .header("capital", "Paris")
+        .header("favorite_food", "cheese and wine")
+        .body(c);
+```
+
+Client 最终收到的 HTTP response 大致如下。
+
+```
+HTTP/1.1 202 Accepted
+Content-Type: application/json
+continent: Europe
+capital: Paris
+favorite_food: cheese and wine
+
+{
+    "name": "France",
+    "population": 67
+}
+```
+
+你会发现 Java code 和 HTTP response 之间有非常直接的对应关系。
+
+```mermaid
+flowchart TD
+    A["ResponseEntity"]
+
+    A --> B[".status(...)"]
+    A --> C[".header(...)"]
+    A --> D[".body(c)"]
+
+    B --> E["202 Accepted"]
+    C --> F["capital: Paris"]
+    D --> G["HttpMessageConverter"]
+
+    G --> J["Jackson"]
+    J --> H["JSON Body"]
+```
+
+如果你使用 Postman 测试，就可以在不同的位置查看这些信息。
+
+- Status 区域查看 `202 Accepted`。
+- Headers tab 查看添加的三个 headers。
+- Body tab 查看 JSON 数据。
+
+------
+
+**为什么可以一直使用 `.xxx()`？**
+
+你可能会好奇这个 Java syntax。
+
+```
+ResponseEntity
+    .status(HttpStatus.ACCEPTED)
+    .header("capital", "Paris")
+    .body(c);
+```
+
+为什么调用一个 method 之后，还可以继续调用另一个 method？
+
+这种写法称为 **Method Chaining**，这里结合了 Builder Pattern。
+
+我们可以将它拆开来理解。
+
+```
+ResponseEntity.BodyBuilder builder =
+        ResponseEntity.status(HttpStatus.ACCEPTED);
+```
+
+`status()` 会先返回一个 builder，让我们继续配置 response。
+
+接着：
+
+```
+builder.header("capital", "Paris");
+```
+
+最后：
+
+```
+ResponseEntity<Country> response =
+        builder.body(c);
+```
+
+然后：
+
+```
+return response;
+```
+
+所以原本那一连串的 method calls，本质上就是逐步构建一个 ResponseEntity object。
+
+`.body(c)` 在这里完成构建，并返回最终的 `ResponseEntity<Country>`。
+
+------
+
+**直接返回 Object 和 ResponseEntity 有什么区别？**
+
+这是这一小节最重要的地方。
+
+**方式一：直接返回 Object**
+
+```
+@GetMapping("/france")
+public Country france() {
+
+    return Country.of("France", 67);
+}
+```
+
+我们主要指定 body，其他部分使用默认处理方式。
+
+**方式二：返回 ResponseEntity**
+
+```
+@GetMapping("/france")
+public ResponseEntity<Country> france() {
+
+    Country c = Country.of("France", 67);
+
+    return ResponseEntity
+            .status(HttpStatus.OK)
+            .body(c);
+}
+```
+
+我们可以明确指定整个 response 的内容。
+
+上面的代码也可以简写成：
+
+```
+return ResponseEntity.ok(c);
+```
+
+这两种方式在这个例子中产生的 HTTP response 是一样的。
+
+| 功能                              | `Country` | `ResponseEntity<Country>` |
+| --------------------------------- | --------- | ------------------------- |
+| 设置 body                         | ✅         | ✅                         |
+| 自动转换 JSON                     | ✅         | ✅                         |
+| 通过 return value 设置 status     | ❌         | ✅                         |
+| 通过 return value 设置 headers    | ❌         | ✅                         |
+| 根据不同执行结果动态构建 response | 有限      | ✅                         |
+
+还有一个非常重要的细节。
+
+当你返回：
+
+```
+ResponseEntity<Country>
+```
+
+Client 收到的 JSON **不会是**：
+
+```
+{
+    "status": 200,
+    "headers": {},
+    "body": {
+        "name": "France",
+        "population": 67
+    }
+}
+```
+
+Spring MVC 认识 `ResponseEntity` 这个特殊的 return type，会分别读取它的 status、headers 和 body，并将它们放在 HTTP response 对应的位置。
+
+只有其中的 body 才会在这个例子中转换成 JSON。
+
+------
+
+### **10.3.3 Managing exceptions at the endpoint level**
+
+到目前为止，我们的例子都有一个共同特点。
+
+所有的操作都成功执行了。
+
+但是现实中的 application 并没有这么理想。
+
+假设我们正在开发一个 payment system。
+
+用户拥有 RM50，但是他尝试支付 RM100。
+
+显然，我们无法完成这次 payment。
+
+那么 backend 应该如何通知 frontend？
+
+这就是本节最后一个需要解决的问题。
+
+------
+
+**定义 Business Exception**
+
+作者首先定义了一个 custom exception。
+
+```
+public class NotEnoughMoneyException
+        extends RuntimeException {
+
+}
+```
+
+这个 exception 用来表示余额不足。
+
+接下来，作者定义一个 `PaymentService`。
+
+```
+@Service
+public class PaymentService {
+
+    public PaymentDetails processPayment() {
+
+        throw new NotEnoughMoneyException();
+    }
+}
+```
+
+你可能会觉得奇怪。
+
+为什么这个 method 什么都没做，就直接 throw exception？
+
+因为作者现在想要演示的是如何处理 exception，所以故意让每一次 payment 都失败。
+
+这样我们就不需要先实现完整的 payment system。
+
+如果是实际的 business logic，可能会类似这样：
+
+```
+if (balance < paymentAmount) {
+    throw new NotEnoughMoneyException();
+}
+```
+
+目前我们只需要知道，调用：
+
+```
+paymentService.processPayment();
+```
+
+可能有两种结果。
+
+```mermaid
+flowchart TD
+    A["processPayment()"]
+    B{"Enough money?"}
+
+    A --> B
+
+    B -->|Yes| C["Return PaymentDetails"]
+    B -->|No| D["Throw NotEnoughMoneyException"]
+```
+
+------
+
+**定义成功和失败时返回的数据**
+
+当 payment 成功时，我们希望告诉 client 支付了多少钱。
+
+所以作者定义：
+
+```
+public class PaymentDetails {
+
+    private double amount;
+
+    // Getters and setters
+}
+```
+
+假设成功支付 RM100，response body 可以是：
+
+```
+{
+    "amount": 100.0
+}
+```
+
+但是当 payment 失败时，我们希望告诉 client 失败的原因。
+
+因此，作者又定义了另外一个 class。
+
+```
+public class ErrorDetails {
+
+    private String message;
+
+    // Getters and setters
+}
+```
+
+失败时返回：
+
+```
+{
+    "message": "Not enough money to make the payment."
+}
+```
+
+这里的 `PaymentDetails` 和 `ErrorDetails` 都承担着 DTO 的职责。
+
+现在我们已经明确了 API 的需求。
+
+| 情况           | HTTP status       | Response body 类型 |
+| -------------- | ----------------- | ------------------ |
+| Payment 被接受 | `202 Accepted`    | `PaymentDetails`   |
+| 余额不足       | `400 Bad Request` | `ErrorDetails`     |
+
+这里采用的是书中的 HTTP status 设计。
+
+接下来的问题就是，如何使用 Java code 实现这两种不同的 HTTP response？
+
+------
+
+### **10.3.4 第一种解决方案：在 Controller 使用 try-catch**
+
+既然我们在 Java SE 中已经学过 exception handling，那么最自然的想法就是使用 `try-catch`。
+
+作者首先展示了这种方式。
+
+```
+@RestController
+public class PaymentController {
+
+    private final PaymentService paymentService;
+
+    public PaymentController(
+            PaymentService paymentService) {
+
+        this.paymentService = paymentService;
+    }
+
+    @PostMapping("/payment")
+    public ResponseEntity<?> makePayment() {
+
+        try {
+
+            PaymentDetails paymentDetails =
+                    paymentService.processPayment();
+
+            return ResponseEntity
+                    .status(HttpStatus.ACCEPTED)
+                    .body(paymentDetails);
+
+        } catch (NotEnoughMoneyException e) {
+
+            ErrorDetails errorDetails =
+                    new ErrorDetails();
+
+            errorDetails.setMessage(
+                    "Not enough money to make the payment."
+            );
+
+            return ResponseEntity
+                    .badRequest()
+                    .body(errorDetails);
+        }
+    }
+}
+```
+
+这里的 constructor injection 你应该已经很熟悉了，我们直接关注 `makePayment()`。
+
+------
+
+**如果 Payment 成功**
+
+首先执行：
+
+```
+PaymentDetails paymentDetails =
+        paymentService.processPayment();
+```
+
+假设没有发生 exception，并成功取得 PaymentDetails object。
+
+接下来就会执行：
+
+```
+return ResponseEntity
+        .status(HttpStatus.ACCEPTED)
+        .body(paymentDetails);
+```
+
+Client 收到：
+
+```
+HTTP/1.1 202 Accepted
+Content-Type: application/json
+
+{
+    "amount": 100.0
+}
+```
+
+------
+
+**如果 Payment 失败**
+
+假设执行：
+
+```
+paymentService.processPayment();
+```
+
+的时候发生：
+
+```
+throw new NotEnoughMoneyException();
+```
+
+Java 就会跳到对应的 catch block。
+
+```
+catch (NotEnoughMoneyException e) {
+
+    ErrorDetails errorDetails =
+            new ErrorDetails();
+
+    errorDetails.setMessage(
+            "Not enough money to make the payment."
+    );
+
+    return ResponseEntity
+            .badRequest()
+            .body(errorDetails);
+}
+```
+
+这里的：
+
+```
+ResponseEntity.badRequest()
+```
+
+相当于：
+
+```
+ResponseEntity.status(HttpStatus.BAD_REQUEST)
+```
+
+所以 client 会收到：
+
+```
+HTTP/1.1 400 Bad Request
+Content-Type: application/json
+
+{
+    "message": "Not enough money to make the payment."
+}
+```
+
+由于作者的 PaymentService 故意每一次都 throw exception，所以运行书中的项目时，你会一直得到这个 `400 Bad Request` response。
+
+------
+
+**为什么 Return Type 是 `ResponseEntity<?>`？**
+
+这也是一个值得理解的 Java Generics 问题。
+
+观察这个 method 的声明：
+
+```
+public ResponseEntity<?> makePayment()
+```
+
+为什么这里使用 `?`？
+
+因为这个 method 可能返回两种不同的类型。
+
+成功时：
+
+```
+ResponseEntity<PaymentDetails>
+```
+
+失败时：
+
+```
+ResponseEntity<ErrorDetails>
+```
+
+如果我们将 method 定义为：
+
+```
+public ResponseEntity<PaymentDetails> makePayment()
+```
+
+那么 catch block 返回的：
+
+```
+ResponseEntity<ErrorDetails>
+```
+
+就会产生 compilation error。
+
+因此作者使用了 Java Generics 中的 **Unbounded Wildcard**。
+
+```
+ResponseEntity<?>
+```
+
+表示这里可以接受不同 body 类型的 ResponseEntity。
+
+```mermaid
+flowchart TD
+    A["ResponseEntity&lt;?&gt;"]
+
+    A --> B["Success"]
+    A --> C["Failure"]
+
+    B --> D["ResponseEntity&lt;PaymentDetails&gt;"]
+    C --> E["ResponseEntity&lt;ErrorDetails&gt;"]
+
+    D --> F["202 Accepted"]
+    E --> G["400 Bad Request"]
+```
+
+到这里，我们已经成功解决了 exception handling 的问题。
+
+但是作者并没有停下来，因为这个设计还有一个问题。
+
+------
+
+**当 Controller 越来越多时，会发生什么？**
+
+假设我们现在的 application 有三个 endpoints。
+
+```
+@PostMapping("/payment")
+public ResponseEntity<?> makePayment() {
+    try {
+        // Process payment
+    } catch (NotEnoughMoneyException e) {
+        // Return error response
+    }
+}
+@PostMapping("/transfer")
+public ResponseEntity<?> transferMoney() {
+    try {
+        // Transfer money
+    } catch (NotEnoughMoneyException e) {
+        // Return error response
+    }
+}
+@PostMapping("/withdraw")
+public ResponseEntity<?> withdrawMoney() {
+    try {
+        // Withdraw money
+    } catch (NotEnoughMoneyException e) {
+        // Return error response
+    }
+}
+```
+
+你有没有发现，我们正在不断重复同一段 exception handling logic？
+
+```
+catch (NotEnoughMoneyException e) {
+
+    ErrorDetails errorDetails =
+            new ErrorDetails();
+
+    errorDetails.setMessage(
+            "Not enough money to make the payment."
+    );
+
+    return ResponseEntity
+            .badRequest()
+            .body(errorDetails);
+}
+```
+
+假设未来有 30 个 endpoints 都可能发生余额不足的情况。
+
+那么我们可能需要重复编写 30 次类似的代码。
+
+如果某一天我们想修改 error response 的格式，也可能需要修改 30 个地方。
+
+除此之外，controller method 现在同时承担了两种职责：
+
+1. 处理正常的 request flow。
+2. 决定发生 exception 时如何构建 HTTP response。
+
+这就让我们的代码变得越来越难以维护。
+
+自然地，我们会想到：
+
+**能不能将 exception handling logic 抽离出来，统一放在一个地方管理？**
+
+Spring 提供了这样的解决方案。
+
+------
+
+### **10.3.5 第二种解决方案：REST Controller Advice**
+
+**先将 Controller 简化**
+
+作者首先将原本的 `try-catch` 移除。
+
+```
+@RestController
+public class PaymentController {
+
+    private final PaymentService paymentService;
+
+    public PaymentController(
+            PaymentService paymentService) {
+
+        this.paymentService = paymentService;
+    }
+
+    @PostMapping("/payment")
+    public ResponseEntity<PaymentDetails> makePayment() {
+
+        PaymentDetails paymentDetails =
+                paymentService.processPayment();
+
+        return ResponseEntity
+                .status(HttpStatus.ACCEPTED)
+                .body(paymentDetails);
+    }
+}
+```
+
+现在代码清晰了很多。
+
+Controller 只需要关心正常情况下应该做什么。
+
+而且，因为它现在只负责返回 `PaymentDetails`，所以 return type 也可以从：
+
+```
+ResponseEntity<?>
+```
+
+变回：
+
+```
+ResponseEntity<PaymentDetails>
+```
+
+但是，如果发生了 exception 怎么办？
+
+这就需要引入一个新的 component。
+
+------
+
+**创建 ExceptionControllerAdvice**
+
+```
+@RestControllerAdvice
+public class ExceptionControllerAdvice {
+
+    @ExceptionHandler(NotEnoughMoneyException.class)
+    public ResponseEntity<ErrorDetails>
+            exceptionNotEnoughMoneyHandler() {
+
+        ErrorDetails errorDetails =
+                new ErrorDetails();
+
+        errorDetails.setMessage(
+                "Not enough money to make the payment."
+        );
+
+        return ResponseEntity
+                .badRequest()
+                .body(errorDetails);
+    }
+}
+```
+
+你会发现，原本 catch block 中的代码，基本上只是被移动到了另外一个 class。
+
+真正让这一切能够运作的是两个新的 annotations。
+
+```
+@RestControllerAdvice
+```
+
+以及：
+
+```
+@ExceptionHandler
+```
+
+我们分别理解它们。
+
+------
+
+**什么是 @RestControllerAdvice？**
+
+```
+@RestControllerAdvice
+public class ExceptionControllerAdvice {
+}
+```
+
+这个 annotation 告诉 Spring MVC，这个 class 提供可以应用于多个 controllers 的共用处理逻辑。
+
+在本节中，它的职责就是集中处理 controller 执行过程中抛出的 exceptions。
+
+你可以将它理解为我们为多个 REST controllers 设置了一个统一的 exception handling component。
+
+事实上：
+
+```
+@RestControllerAdvice
+```
+
+组合了：
+
+```
+@ControllerAdvice
+@ResponseBody
+```
+
+这和你上一节学过的 `@RestController` 非常相似。
+
+| Annotation              | 组合                                  |
+| ----------------------- | ------------------------------------- |
+| `@RestController`       | `@Controller` + `@ResponseBody`       |
+| `@RestControllerAdvice` | `@ControllerAdvice` + `@ResponseBody` |
+
+因此，advice 中的 exception handler 也能够直接返回需要写入 HTTP response body 的数据。
+
+------
+
+**什么是 @ExceptionHandler？**
+
+现在 Spring 已经知道这个 class 提供共用处理逻辑。
+
+但是，Spring 怎么知道发生哪一种 exception 时，应该执行哪一个 method？
+
+这就是 `@ExceptionHandler` 的职责。
+
+```
+@ExceptionHandler(NotEnoughMoneyException.class)
+```
+
+这行 annotation 在告诉 Spring MVC：
+
+> 当 controller 执行过程中抛出 NotEnoughMoneyException，而且没有在原来的执行路径中被处理时，就可以使用这个 method 来处理它。
+
+例如：
+
+```
+@ExceptionHandler(NotEnoughMoneyException.class)
+public ResponseEntity<ErrorDetails> handle() {
+
+    // Build error response
+}
+```
+
+这里 method 的名字并不重要。
+
+你可以叫它：
+
+```
+handle()
+```
+
+也可以叫：
+
+```
+handleNotEnoughMoney()
+```
+
+Spring 主要根据 annotation 声明的 exception 类型来匹配对应的 handler。
+
+你可以联系之前学过的 request mapping 来理解。
+
+```
+@GetMapping("/france")
+```
+
+建立 URL、HTTP method 与 controller method 之间的对应关系。
+
+```
+@ExceptionHandler(NotEnoughMoneyException.class)
+```
+
+建立 exception type 与 handler method 之间的对应关系。
+
+| Annotation          | 根据什么寻找 method？    |
+| ------------------- | ------------------------ |
+| `@GetMapping`       | HTTP GET request 和 URL  |
+| `@PostMapping`      | HTTP POST request 和 URL |
+| `@ExceptionHandler` | Exception type           |
+
+------
+
+### **10.3.6 Spring 内部是怎样处理 Exception 的？**
+
+这是我认为本节最值得理解的部分。
+
+现在我们的代码中已经完全没有 `try-catch` 了。
+
+```
+@PostMapping("/payment")
+public ResponseEntity<PaymentDetails> makePayment() {
+
+    PaymentDetails paymentDetails =
+            paymentService.processPayment();
+
+    return ResponseEntity
+            .status(HttpStatus.ACCEPTED)
+            .body(paymentDetails);
+}
+```
+
+那么究竟是谁捕获了 exception？
+
+还记得 `DispatcherServlet` 吗？
+
+Controller method 是由 Spring MVC 负责调用的。
+
+当 controller method 抛出一个没有被处理的 exception 时，这个 exception 就会沿着 Java method call stack 向上传递，回到 Spring MVC 的处理流程。
+
+Spring MVC 有专门的 exception resolution mechanism，负责寻找合适的 exception handler。
+
+我们用完整流程来看。
+
+**正常情况下**
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant D as DispatcherServlet
+    participant P as PaymentController
+    participant S as PaymentService
+
+    C->>D: POST /payment
+    D->>P: makePayment()
+    P->>S: processPayment()
+
+    S-->>P: PaymentDetails
+    P-->>D: ResponseEntity with 202
+
+    D-->>C: 202 Accepted + JSON
+```
+
+正常情况下：
+
+1. Client 发送 HTTP request。
+2. Spring MVC 调用 `makePayment()`。
+3. Controller 调用 `processPayment()`。
+4. Service 返回 `PaymentDetails`。
+5. Controller 构建 ResponseEntity。
+6. Spring MVC 将 HTTP response 发送给 client。
+
+整个过程都不需要执行 exception handler。
+
+------
+
+**发生 Exception 的情况下**
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant D as DispatcherServlet
+    participant P as PaymentController
+    participant S as PaymentService
+    participant A as ExceptionControllerAdvice
+
+    C->>D: POST /payment
+    D->>P: makePayment()
+    P->>S: processPayment()
+
+    S-->>P: Throw NotEnoughMoneyException
+    P-->>D: Exception propagates
+
+    D->>D: Find matching exception handler
+    D->>A: exceptionNotEnoughMoneyHandler()
+
+    A-->>D: ResponseEntity with 400
+    D-->>C: 400 Bad Request + JSON
+```
+
+我们一步一步来看。
+
+**Step 1：Controller 调用 Service**
+
+```
+PaymentDetails paymentDetails =
+        paymentService.processPayment();
+```
+
+**Step 2：Service 抛出 Exception**
+
+```
+throw new NotEnoughMoneyException();
+```
+
+**Step 3：Exception 向上传递**
+
+因为 PaymentController 没有使用 `try-catch`，所以当前 method 的正常执行流程会中断。
+
+下面这段代码不会被执行。
+
+```
+return ResponseEntity
+        .status(HttpStatus.ACCEPTED)
+        .body(paymentDetails);
+```
+
+Exception 会继续向上传递给 Spring MVC。
+
+**Step 4：Spring MVC 寻找匹配的 Handler**
+
+Spring MVC 发现我们已经定义了：
+
+```
+@ExceptionHandler(NotEnoughMoneyException.class)
+```
+
+于是调用对应的 exception handler method。
+
+**Step 5：Handler 构建 Error Response**
+
+```
+return ResponseEntity
+        .badRequest()
+        .body(errorDetails);
+```
+
+**Step 6：Spring MVC 返回 HTTP Response**
+
+```
+HTTP/1.1 400 Bad Request
+Content-Type: application/json
+
+{
+    "message": "Not enough money to make the payment."
+}
+```
+
+整个过程完成。
+
+这里有一个非常重要的理解。
+
+**Exception handler 接管了这一次 HTTP response 的构建工作。**
+
+它处理完 exception 后，不会再回到 `makePayment()` 原本发生 exception 的位置继续执行。
+
+------
+
+### **10.3.7 Exception Handler 能取得原本的 Exception Object 吗？**
+
+作者在 10.3.3 最后还有一个补充说明。
+
+有时候我们需要读取 exception 本身携带的信息。
+
+例如：
+
+```
+public class NotEnoughMoneyException
+        extends RuntimeException {
+
+    public NotEnoughMoneyException(String message) {
+        super(message);
+    }
+}
+```
+
+抛出 exception 时：
+
+```
+throw new NotEnoughMoneyException(
+        "Insufficient account balance."
+);
+```
+
+那么如何在 exception handler 中取得这个 message？
+
+我们只需要在 method parameter 中声明对应的 exception 类型。
+
+```
+@ExceptionHandler(NotEnoughMoneyException.class)
+public ResponseEntity<ErrorDetails> handle(
+        NotEnoughMoneyException e) {
+
+    ErrorDetails errorDetails = new ErrorDetails();
+
+    errorDetails.setMessage(e.getMessage());
+
+    return ResponseEntity
+            .badRequest()
+            .body(errorDetails);
+}
+```
+
+Spring MVC 会自动将发生的 exception object 传入这个 method。
+
+所以我们就能够使用：
+
+```
+e.getMessage();
+```
+
+取得其中的信息。
+
+这和原本 Java 的：
+
+```
+catch (NotEnoughMoneyException e)
+```
+
+非常相似。
+
+实际开发时，要确保返回给 client 的 message 是适合公开的 business message，避免直接暴露内部错误细节。
+
+------
+
+### **10.3.8 为什么 Controller Advice 能改善代码设计？**
+
+这里可以联系回 Chapter 4 学过的 **Separation of Responsibilities**。
+
+每一个 object 应该拥有清晰的职责。
+
+现在我们的 application 可以分成三个主要角色。
+
+```mermaid
+flowchart TD
+    A["Client"]
+    B["Spring MVC"]
+    C["PaymentController"]
+    D["PaymentService"]
+    E["ExceptionControllerAdvice"]
+    F["Success Response"]
+    G["Error Response"]
+
+    A -->|"HTTP Request"| B
+    B --> C
+    C --> D
+
+    D -->|"PaymentDetails"| C
+    C -->|"Success ResponseEntity"| B
+
+    D -->|"Exception propagates via Controller"| B
+    B -->|"Resolve Exception"| E
+    E -->|"Error ResponseEntity"| B
+
+    B -->|"202 Accepted"| F
+    B -->|"400 Bad Request"| G
+
+    F --> A
+    G --> A
+```
+
+| Component                   | Responsibility                                       |
+| --------------------------- | ---------------------------------------------------- |
+| `PaymentService`            | 执行 payment business logic，判断余额是否足够        |
+| `PaymentController`         | 接收 HTTP request，调用 service，构建正常的 response |
+| `ExceptionControllerAdvice` | 将特定 exception 转换成适当的 HTTP error response    |
+
+`PaymentService` 只需要知道余额不足时应该：
+
+```
+throw new NotEnoughMoneyException();
+```
+
+它不需要知道 HTTP status 应该是 `400`，也不需要知道 frontend 需要什么 JSON 格式。
+
+而 `ExceptionControllerAdvice` 则负责决定：
+
+```
+NotEnoughMoneyException → 400 Bad Request
+```
+
+未来如果我们想修改 error response 的格式，就可以集中修改对应的 handler。
+
+另外，虽然这里也出现了 Advice 这个名称，但它和 Chapter 6 学习的 Spring AOP Advice 在实现机制上有所区别。这里依靠的是 Spring MVC 的 exception handling mechanism，不需要我们创建 `@Aspect` 或编写 pointcut。
+
+------
+
+### **10.3.9 整个 10.3 的知识总结**
+
+回顾这一节，其实作者是在不断增加需求，然后引入相应的解决方案。
+
+**第一阶段：返回简单文字**
+
+```
+@GetMapping("/hello")
+public String hello() {
+    return "Hello!";
+}
+```
+
+我们能够返回简单的 String。
+
+**第二阶段：返回结构化数据**
+
+```
+@GetMapping("/france")
+public Country france() {
+    return Country.of("France", 67);
+}
+```
+
+Spring MVC 使用 Jackson 等 components 自动完成 JSON serialization。
+
+**第三阶段：控制整个 HTTP response**
+
+```
+@GetMapping("/france")
+public ResponseEntity<Country> france() {
+
+    Country c = Country.of("France", 67);
+
+    return ResponseEntity
+            .status(HttpStatus.OK)
+            .header("capital", "Paris")
+            .body(c);
+}
+```
+
+使用 `ResponseEntity` 控制 status、headers 和 body。
+
+**第四阶段：统一管理异常情况**
+
+```
+@RestControllerAdvice
+public class ExceptionControllerAdvice {
+
+    @ExceptionHandler(NotEnoughMoneyException.class)
+    public ResponseEntity<String> handle() {
+
+        return ResponseEntity
+                .badRequest()
+                .body("Not enough money.");
+    }
+}
+```
+
+将 exception handling logic 从 controller 中抽离出来，统一管理。
+
+------
+
+**本节核心概念**
+
+| 概念                    | 解决什么问题？                                    |
+| ----------------------- | ------------------------------------------------- |
+| DTO                     | 定义应用之间需要传输的数据结构                    |
+| Serialization           | 如何将 Java object 转换成可传输的数据格式         |
+| Jackson                 | 如何实现 Java object 与 JSON 之间的转换           |
+| `HttpMessageConverter`  | 如何在 Spring MVC 中处理 HTTP message body 的转换 |
+| `ResponseEntity<T>`     | 如何控制完整的 HTTP response                      |
+| `HttpStatus`            | 如何表示不同的 HTTP status                        |
+| `@RestControllerAdvice` | 如何集中管理多个 controllers 的共用处理逻辑       |
+| `@ExceptionHandler`     | 如何指定某种 exception 对应的处理方法             |
+
+最后，如果你只记住这一节的一条主线，那就是：
+
+**Controller 可以通过返回 Java object 来决定 client 收到什么数据，通过 ResponseEntity 决定 client 收到怎样的 HTTP response，再通过 @RestControllerAdvice 和 @ExceptionHandler 决定发生 exception 时 client 收到怎样的 HTTP response。**
+
+到目前为止，我们已经学会了如何将数据从 server 发送给 client。
+
+下一节 **10.4 Using a request body to get data from the client**，作者就会开始介绍反方向的数据传输，也就是如何将 client 发送过来的 JSON 转换成 Java object。
