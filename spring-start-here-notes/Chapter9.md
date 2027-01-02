@@ -4171,3 +4171,1273 @@ flowchart TD
 > 这个 object 是否需要在同一个 HTTP Session 的多个 requests 之间持续存在？
 
 而下一节 9.3，作者将介绍最后一种 Web Scope —— **Application Scope**，它允许不同 HTTP Sessions 之间共享同一个 bean instance。
+
+## **9.3 Using the application scope in a Spring web app**
+
+在前面两个 section，我们已经学习了两种不同的 web scope。
+
+- **Request scope** — 让一个 bean 的生命周期跟随一个 HTTP request。
+- **Session scope** — 让一个 bean 的生命周期跟随一个 HTTP session。
+
+现在，我们来到 Chapter 9 的最后一种 web scope —— **Application scope**。
+
+这一节的内容比较简单，因为它和我们在 Chapter 5 学过的 singleton scope 非常相似。
+
+不过，这一节还有一个很重要的学习目的，就是理解为什么作者不建议在 production application 中使用 application scope，以及它可能带来的问题。
+
+------
+
+### **9.3.1 为什么我们需要 Application scope？**
+
+让我们继续使用 9.1 和 9.2 所开发的 Login Application。
+
+目前，我们的 application 已经可以做到以下事情。
+
+- 用户可以输入 username 和 password。
+- Application 可以验证用户的 credentials。
+- Login 成功后，application 可以记住当前登录的用户。
+- 用户可以 logout。
+
+假设现在我们要增加一个新的功能。
+
+**我们希望记录整个 application 从启动到现在，总共发生过多少次 login attempt。**
+
+例如：
+
+| 时间    | User     | Action             | Total Login Attempts |
+| ------- | -------- | ------------------ | -------------------- |
+| 9:00 AM | Richard  | Login successfully | 1                    |
+| 9:05 AM | Richard  | Login failed       | 2                    |
+| 9:10 AM | Daniella | Login successfully | 3                    |
+| 9:15 AM | Natalie  | Login successfully | 4                    |
+| 9:20 AM | Richard  | Login successfully | 5                    |
+
+无论是哪一个用户尝试 login，无论成功还是失败，我们都需要将同一个 counter 加一。
+
+那么问题来了。
+
+**我们应该将这个 counter 存放在哪里？**
+
+**可以使用 Request scope 吗？**
+
+假设我们这样实现。
+
+```
+@Service
+@RequestScope
+public class LoginCountService {
+
+    private int count;
+
+    public void increment() {
+        count++;
+    }
+
+    public int getCount() {
+        return count;
+    }
+}
+```
+
+当 Richard 第一次尝试 login 时，Spring 创建一个新的 `LoginCountService` instance。
+
+```
+count = 0;
+count++;
+```
+
+现在 `count` 等于 1。
+
+但是，当这个 HTTP request 结束后，这个 bean 的生命周期也结束了。
+
+当 Richard 再次尝试 login 时，Spring 又会创建一个新的 instance。
+
+```
+count = 0;
+count++;
+```
+
+结果又是 1。
+
+```mermaid
+flowchart TD
+    A[Richard - Request 1] --> B[LoginCountService Instance 1]
+    B --> C[count = 1]
+    C --> D[Request ends - Bean destroyed]
+
+    E[Richard - Request 2] --> F[LoginCountService Instance 2]
+    F --> G[count = 1]
+    G --> H[Request ends - Bean destroyed]
+```
+
+由于每一个 HTTP request 都拥有自己的 instance，我们无法累积之前的 count。
+
+因此，Request scope 无法满足这个需求。
+
+**可以使用 Session scope 吗？**
+
+既然 Request scope 的生命周期太短，那么我们尝试使用 Session scope。
+
+```
+@Service
+@SessionScope
+public class LoginCountService {
+
+    private int count;
+
+    public void increment() {
+        count++;
+    }
+
+    public int getCount() {
+        return count;
+    }
+}
+```
+
+现在，同一个 session 发出的多个 HTTP request 可以共享同一个 instance。
+
+Richard 连续尝试 login 三次，他的 counter 将会等于 3。
+
+但是，当 Daniella 使用另一个 session 尝试 login 时，Spring 会为她创建另一个 `LoginCountService` instance。
+
+```mermaid
+flowchart TD
+    subgraph S1[Richard - Session A]
+        A[Request 1] --> D[LoginCountService A]
+        B[Request 2] --> D
+        C[Request 3] --> D
+        D --> E[count = 3]
+    end
+
+    subgraph S2[Daniella - Session B]
+        F[Request 1] --> H[LoginCountService B]
+        G[Request 2] --> H
+        H --> I[count = 2]
+    end
+```
+
+我们得到的是：
+
+| Session  | Count |
+| -------- | ----- |
+| Richard  | 3     |
+| Daniella | 2     |
+
+但是我们真正想要的结果是一个所有用户共享的 counter，其值为 5。
+
+因此，Session scope 也无法满足这个需求。
+
+**我们需要一个所有用户都能共享的 bean**
+
+现在，我们可以明确这个 bean 需要具备什么特性了。
+
+1. HTTP request 结束后，bean 依然存在。
+2. HTTP session 结束后，bean 依然存在。
+3. 不同用户发出的 HTTP request 都可以访问同一个 bean。
+4. 只要这个 web application 仍然运行，bean 就可以继续保存之前的状态。
+
+这就是 **Application scope** 所提供的行为。
+
+------
+
+### **9.3.2 什么是 Application scope？**
+
+Application scope 是 Spring 提供的一种 web scope。
+
+当我们将一个 bean 定义为 application-scoped bean 时，Spring 会让同一个 web application 中的所有 HTTP request 共享这个 bean 的同一个 instance。
+
+无论这些 HTTP request 来自哪个用户、哪个 browser、哪个 session。
+
+```mermaid
+flowchart TD
+    A[Richard] --> B[HTTP Request 1]
+    A --> C[HTTP Request 2]
+
+    D[Daniella] --> E[HTTP Request 3]
+    D --> F[HTTP Request 4]
+
+    G[Natalie] --> H[HTTP Request 5]
+
+    subgraph APP[Spring Web Application]
+        I[LoginCountService Instance]
+        I --> J[count = 5]
+    end
+
+    B --> I
+    C --> I
+    E --> I
+    F --> I
+    H --> I
+```
+
+这实际上就是书中 **Figure 9.14** 想要表达的概念。
+
+你可以将这个 bean 想象成放在公司入口的一台计数器。
+
+无论哪一个员工进入公司，大家都会使用同一台计数器。
+
+员工离开公司，并不会导致计数器消失。
+
+只有当整个 application 结束运行时，这个 application-scoped bean 的生命周期才会结束。
+
+**如何定义一个 Application-scoped bean？**
+
+非常简单，只需要使用一个新的 annotation。
+
+```
+@ApplicationScope
+```
+
+例如书中的 Listing 9.12。
+
+```
+@Service
+@ApplicationScope
+public class LoginCountService {
+
+    private int count;
+
+    public void increment() {
+        count++;
+    }
+
+    public int getCount() {
+        return count;
+    }
+}
+```
+
+这里有两个 annotation，各自承担不同的责任。
+
+| Annotation          | Responsibility                                               |
+| ------------------- | ------------------------------------------------------------ |
+| `@Service`          | 告诉 Spring 将这个 class 注册为 bean，并表达它承担 service 的职责 |
+| `@ApplicationScope` | 告诉 Spring 如何管理这个 bean 的生命周期和共享范围           |
+
+由于 Java 的 `int` instance variable 默认值为 0，因此第一次使用这个 bean 时，`count` 的初始值为 0。
+
+此后，每一次调用：
+
+```
+loginCountService.increment();
+```
+
+都会修改同一个 instance 中的 `count`。
+
+------
+
+### **9.3.3 将 Application scope 整合到 Login Application**
+
+接下来，我们看看作者如何将这个功能加入之前的 Login Application。
+
+书中对应的 example project 是 `sq-ch9-ex3`。
+
+**回顾目前的 Application Architecture**
+
+在 9.1 和 9.2，我们已经创建了几个不同的 component。
+
+| Class                         | Scope     | Responsibility              |
+| ----------------------------- | --------- | --------------------------- |
+| `LoginController`             | Singleton | 接收 login request          |
+| `LoginProcessor`              | Request   | 处理当前的 login attempt    |
+| `LoggedUserManagementService` | Session   | 记住当前 session 登录的用户 |
+| `MainController`              | Singleton | 处理 main page request      |
+
+现在我们增加一个新的 component。
+
+| Class               | Scope       | Responsibility                |
+| ------------------- | ----------- | ----------------------------- |
+| `LoginCountService` | Application | 记录所有用户的 login attempts |
+
+注意，这里开始出现一个很有意思的现象。
+
+**同一个 application 中，不同 bean 可以拥有完全不同的生命周期，并且它们依然可以互相合作。**
+
+**将 LoginCountService 注入 LoginProcessor**
+
+我们应该在哪里增加 login count 呢？
+
+每当用户提交 login form 时，`LoginProcessor` 都会负责处理这一次的 login attempt。
+
+因此，我们可以让 `LoginProcessor` 调用 `LoginCountService`。
+
+书中的 Listing 9.13 如下，省略了 getter 和 setter。
+
+```
+@Component
+@RequestScope
+public class LoginProcessor {
+
+    private final LoggedUserManagementService loggedUserManagementService;
+
+    private final LoginCountService loginCountService;
+
+    private String username;
+    private String password;
+
+    public LoginProcessor(
+            LoggedUserManagementService loggedUserManagementService,
+            LoginCountService loginCountService) {
+
+        this.loggedUserManagementService = loggedUserManagementService;
+        this.loginCountService = loginCountService;
+    }
+
+    public boolean login() {
+
+        loginCountService.increment();
+
+        String username = this.getUsername();
+        String password = this.getPassword();
+
+        boolean loginResult = false;
+
+        if ("natalie".equals(username)
+                && "password".equals(password)) {
+
+            loginResult = true;
+
+            loggedUserManagementService.setUsername(username);
+        }
+
+        return loginResult;
+    }
+}
+```
+
+我们一步一步来看。
+
+**Step 1 — 使用 Constructor Injection**
+
+```
+public LoginProcessor(
+        LoggedUserManagementService loggedUserManagementService,
+        LoginCountService loginCountService) {
+
+    this.loggedUserManagementService = loggedUserManagementService;
+    this.loginCountService = loginCountService;
+}
+```
+
+这里使用了我们在 Chapter 3 学过的 Dependency Injection。
+
+Spring 将两个 dependency 注入 `LoginProcessor`。
+
+```mermaid
+flowchart TD
+    A["LoginProcessor<br/>@RequestScope"]
+
+    A -->|Dependency| B["LoggedUserManagementService<br/>@SessionScope"]
+
+    A -->|Dependency| C["LoginCountService<br/>@ApplicationScope"]
+
+    B --> D[Current session username]
+    C --> E[Total login attempts]
+```
+
+虽然每一个 HTTP request 都会获得自己的 `LoginProcessor`，但是：
+
+- 同一个 session 中的这些 `LoginProcessor` 会访问同一个 `LoggedUserManagementService` instance。
+- 所有 session 中的这些 `LoginProcessor` 都会访问同一个 `LoginCountService` instance。
+
+Spring 负责根据不同的 scope 找到对应的 instance。
+
+**Step 2 — 增加 Login Count**
+
+```
+loginCountService.increment();
+```
+
+每当 `login()` 被调用时，第一件事情就是增加 counter。
+
+这里我希望你注意一下，这行代码被放在了什么位置。
+
+```
+public boolean login() {
+
+    loginCountService.increment();
+
+    // Validate credentials
+
+    if (...) {
+        ...
+    }
+}
+```
+
+为什么作者将它放在 `if` statement 的外面，而且是在验证 credentials 之前？
+
+因为作者希望记录的是 **login attempts**。
+
+以下两种情况都应该被记录。
+
+| Username | Password | Result  | Count |
+| -------- | -------- | ------- | ----- |
+| natalie  | 123456   | Failed  | 1     |
+| natalie  | abcdef   | Failed  | 2     |
+| natalie  | password | Success | 3     |
+
+如果我们将它移动到 `if` statement 里面：
+
+```
+if ("natalie".equals(username)
+        && "password".equals(password)) {
+
+    loginCountService.increment();
+
+    loginResult = true;
+
+    loggedUserManagementService.setUsername(username);
+}
+```
+
+那么这个 counter 的含义就变成了 successful login count。
+
+相同的代码，只是放置的位置不同，就改变了整个 business logic 的含义。
+
+**Step 3 — 记录成功登录的用户**
+
+```
+loggedUserManagementService.setUsername(username);
+```
+
+这个部分和 9.2 一样。
+
+只有当用户成功 login 时，我们才需要将 username 保存到当前 session 所对应的 bean 中。
+
+到这里，我们已经同时使用了三种 web scope。
+
+------
+
+### **9.3.4 三种 Web Scope 如何一起工作？**
+
+我认为这是整个 Chapter 9 最值得理解的部分。
+
+让我们模拟一个实际运行的过程。
+
+假设现在有两个用户，分别使用不同的 browser session 访问我们的 application。
+
+为了方便理解，假设 application 支持 Richard 和 Daniella 两个账号。书中的实际代码只接受 natalie。
+
+**Step 1 — Richard 第一次尝试 Login**
+
+Richard 输入错误的 password。
+
+```
+POST /
+
+username=Richard
+password=wrongpassword
+```
+
+此时：
+
+- `LoginProcessor` 负责处理这一次提交的数据。
+- `LoginCountService` 将 count 增加到 1。
+- Credentials 验证失败，当前 session 没有保存登录用户。
+
+| Bean                                  | State              |
+| ------------------------------------- | ------------------ |
+| LoginProcessor A                      | username = Richard |
+| Richard's LoggedUserManagementService | username = null    |
+| LoginCountService                     | count = 1          |
+
+当 HTTP request 结束后，`LoginProcessor A` 的生命周期结束。
+
+但是 `count` 依然是 1。
+
+**Step 2 — Richard 再次尝试 Login**
+
+这一次，Richard 输入正确的 password。
+
+```
+POST /
+
+username=Richard
+password=correctpassword
+```
+
+Spring 为这次 request 创建一个新的 `LoginProcessor`。
+
+由于这是同一个 session，因此 Richard 仍然使用自己原来的 session-scoped bean（如果之前尚未实际创建，则在首次访问时创建）。
+
+| Bean                                  | State              |
+| ------------------------------------- | ------------------ |
+| LoginProcessor B                      | username = Richard |
+| Richard's LoggedUserManagementService | username = Richard |
+| LoginCountService                     | count = 2          |
+
+Richard 成功 login。
+
+**Step 3 — Daniella 尝试 Login**
+
+现在另一个用户 Daniella 也成功 login。
+
+由于 Daniella 拥有不同的 session，因此她会有自己的 `LoggedUserManagementService`。
+
+但是她使用的 `LoginCountService` 和 Richard 完全相同。
+
+| Bean                                   | State               |
+| -------------------------------------- | ------------------- |
+| LoginProcessor C                       | username = Daniella |
+| Richard's LoggedUserManagementService  | username = Richard  |
+| Daniella's LoggedUserManagementService | username = Daniella |
+| LoginCountService                      | count = 3           |
+
+整个过程可以用下面这张图来理解。
+
+```mermaid
+flowchart TD
+
+    subgraph R[Richard - Session A]
+        A["LoginProcessor A<br/>Failed, session username unchanged"]
+        B[LoginProcessor B]
+        C["LoggedUserManagementService A<br/>username = Richard"]
+
+        B -->|Success: setUsername| C
+    end
+
+    subgraph D[Daniella - Session B]
+        E[LoginProcessor C]
+        F["LoggedUserManagementService B<br/>username = Daniella"]
+
+        E -->|Success: setUsername| F
+    end
+
+    subgraph APP[Application Scope]
+        G["LoginCountService<br/>count = 3"]
+    end
+
+    A -->|increment| G
+    B -->|increment| G
+    E -->|increment| G
+```
+
+图中展示的是三次 request 的历史过程，各个 `LoginProcessor` 会在对应的 request 结束后销毁。
+
+**Step 4 — Richard Logout**
+
+当 Richard 点击 logout 时，书中的代码会执行：
+
+```
+loggedUserManagementService.setUsername(null);
+```
+
+现在 application 的状态变成：
+
+| Bean                                   | State               |
+| -------------------------------------- | ------------------- |
+| Richard's LoggedUserManagementService  | username = null     |
+| Daniella's LoggedUserManagementService | username = Daniella |
+| LoginCountService                      | count = 3           |
+
+Richard logout 不会影响 Daniella 的登录状态，也不会影响全局的 login count。
+
+这就是不同 scope 所提供的数据共享范围。
+
+------
+
+### **9.3.5 如何将 Login Count 显示在 Main Page？**
+
+现在我们已经可以记录 login attempts 了。
+
+接下来的问题就是如何将这个数字显示给用户。
+
+这里会重新用到我们在 Chapter 7 和 Chapter 8 学过的 Spring MVC 知识。
+
+**从 Controller 获取 Count**
+
+书中的 Listing 9.14。
+
+```
+@Controller
+public class MainController {
+
+    // Dependencies omitted
+
+    @GetMapping("/main")
+    public String home(
+            @RequestParam(required = false) String logout,
+            Model model) {
+
+        if (logout != null) {
+            loggedUserManagementService.setUsername(null);
+        }
+
+        String username =
+                loggedUserManagementService.getUsername();
+
+        int count = loginCountService.getCount();
+
+        if (username == null) {
+            return "redirect:/";
+        }
+
+        model.addAttribute("username", username);
+        model.addAttribute("loginCount", count);
+
+        return "main.html";
+    }
+}
+```
+
+这一次新增的部分是：
+
+```
+int count = loginCountService.getCount();
+```
+
+从 application-scoped bean 中读取当前 login count。
+
+然后：
+
+```
+model.addAttribute("loginCount", count);
+```
+
+通过 `Model` 将这个值传递给 view。
+
+注意这两行代码。
+
+```
+String username =
+        loggedUserManagementService.getUsername();
+
+int count = loginCountService.getCount();
+```
+
+虽然它们位于同一个 controller method 中，但它们的数据来自不同的 scope。
+
+| Data       | Source            | Sharing      |
+| ---------- | ----------------- | ------------ |
+| username   | Session scope     | 当前 session |
+| loginCount | Application scope | 所有 session |
+
+因此，两个不同的用户可以看到不同的 username，但是在读取时刻相同的情况下，他们看到的 login count 是一样的。
+
+**使用 Thymeleaf 显示 Count**
+
+书中的 Listing 9.15。
+
+```
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Login</title>
+</head>
+
+<body>
+
+    <h1>
+        Welcome, <span th:text="${username}"></span>!
+    </h1>
+
+    <h2>
+        Your login number is
+        <span th:text="${loginCount}"></span>
+    </h2>
+
+    <a href="/main?logout">Log out</a>
+
+</body>
+</html>
+```
+
+假设 Richard 和 Daniella 都在第三次 login attempt 之后访问或刷新 main page。
+
+Richard 看到的页面：
+
+> **Welcome, Richard!**
+>
+> **Your login number is 3**
+>
+> Log out
+
+Daniella 看到的页面：
+
+> **Welcome, Daniella!**
+>
+> **Your login number is 3**
+>
+> Log out
+
+这里有一个容易误解的地方。
+
+如果之后又有其他用户尝试 login，导致 count 增加到 4，Richard 已经打开的 HTML 页面并不会自动更新。
+
+因为 Thymeleaf 是在 server 处理 request 时生成 HTML 的。
+
+Richard 需要再次发送 HTTP request，例如 refresh 页面，才能获得最新的 count。
+
+整个数据流如下。
+
+```mermaid
+flowchart TD
+    A[Browser] -->|GET /main| B[MainController]
+
+    B -->|getUsername| C[Session-scoped Bean]
+    B -->|getCount| D[Application-scoped Bean]
+
+    C --> E["username = Richard"]
+    D --> F["loginCount = 3"]
+
+    E --> G[Model]
+    F --> G
+
+    G --> H[Thymeleaf]
+    H --> I[Generated HTML]
+    I --> J[Browser displays page]
+```
+
+------
+
+### **9.3.6 Application scope 和 Singleton scope 有什么区别？**
+
+读到这里，你可能已经有一个疑问了。
+
+> 在 Chapter 5 学习 singleton scope 的时候，Spring 也是只创建一个 instance，然后所有需要它的 component 都共享这个 instance。
+>
+> 那为什么我们还需要 Application scope？
+
+这是一个非常合理的问题。
+
+假设我直接移除 `@ApplicationScope`。
+
+```
+@Service
+public class LoginCountService {
+
+    private int count;
+
+    public void increment() {
+        count++;
+    }
+
+    public int getCount() {
+        return count;
+    }
+}
+```
+
+由于 Spring 默认使用 singleton scope，这个 bean 就变成了 singleton bean。
+
+那么我们的 Login Application 还能正常计算 login attempts 吗？
+
+**可以。在本书目前使用的 application architecture 中，两者表现出来的行为几乎一样。**
+
+要理解它们真正的区别，我们需要先认识两个名字非常相似的东西。
+
+**ApplicationContext 和 ServletContext**
+
+**ApplicationContext**
+
+这是我们在 Chapter 2 就已经认识的 Spring container。
+
+它负责管理 Spring beans、dependencies 和 bean life cycle。
+
+例如以前我们手动创建的：
+
+```
+var context =
+    new AnnotationConfigApplicationContext(
+        ProjectConfig.class
+    );
+```
+
+**ServletContext**
+
+当 Tomcat 运行一个 web application 时，会为这个 web application 提供一个 `ServletContext`。
+
+你可以将它理解为整个 web application 共享的一个运行环境对象。
+
+它可以保存属于整个 web application 的数据。
+
+```mermaid
+flowchart TD
+    A[Tomcat] --> B[Web Application]
+
+    B --> C[ServletContext]
+
+    C --> D[Spring ApplicationContext]
+    D --> E[Singleton Bean]
+
+    C --> F[Application-scoped Bean]
+```
+
+现在我们就能理解两者的区别了。
+
+- **Singleton scope** 的共享范围由 Spring `ApplicationContext` 决定。
+- **Application scope** 的共享范围由 `ServletContext` 决定。
+
+更准确地说，singleton 是每个 Spring container 中，每个 bean definition 对应一个 instance。Application scope 则是每个 `ServletContext` 中，每个对应的 bean name 共享一个 instance。
+
+**什么时候会出现区别？**
+
+假设一个 web application 内部存在两个 Spring `ApplicationContext`。
+
+这种 architecture 是允许存在的，目前你只需要知道这个可能性。
+
+```mermaid
+flowchart TD
+
+    subgraph WEB[Web Application - ServletContext]
+
+        subgraph C1[Spring ApplicationContext A]
+            A[Singleton Bean A]
+        end
+
+        subgraph C2[Spring ApplicationContext B]
+            B[Singleton Bean B]
+        end
+
+        C[Application-scoped Bean]
+
+        A --> C
+        B --> C
+
+    end
+```
+
+如果两个 Spring container 各自注册了相同的 singleton bean definition，它们可以分别创建自己的 singleton instance。
+
+但是对于同一个 application-scoped bean name，它们可以通过共同的 `ServletContext` 共享同一个 instance。
+
+|                               | Singleton scope       | Application scope   |
+| ----------------------------- | --------------------- | ------------------- |
+| Annotation                    | `@Scope("singleton")` | `@ApplicationScope` |
+| Default scope                 | Yes                   | No                  |
+| 共享范围                      | ApplicationContext    | ServletContext      |
+| 普通非 Web Spring application | 可以使用              | 不适用              |
+| Spring web application        | 可以使用              | 可以使用            |
+| 不同 HTTP request 共享        | Yes                   | Yes                 |
+| 不同 HTTP session 共享        | Yes                   | Yes                 |
+| 可能存在 concurrency problem  | Yes                   | Yes                 |
+
+书中对于同一个 type 只能存在一个 application-scoped instance 的说法做了简化。实际 Spring 是根据 bean name 区分的，因此同一个 Java class 也可以注册为多个不同名称的 application-scoped bean。
+
+对于目前学习的 Spring Boot application，通常只有一个主要的 `ApplicationContext`，所以你很难在这个例子中观察到两者的区别。
+
+------
+
+### **9.3.7 为什么作者不建议在 Production Application 中使用 Application scope？**
+
+这是这一节最重要的部分之一。
+
+作者甚至在介绍 Application scope 之前，就已经表达了他不建议大家在 production application 中使用它。
+
+为什么呢？
+
+我们需要回到 Chapter 5 学过的一个概念。
+
+**Mutable state 和 concurrency problem。**
+
+**问题一 — Concurrency Problem**
+
+让我们重新观察作者提供的代码。
+
+```
+@Service
+@ApplicationScope
+public class LoginCountService {
+
+    private int count;
+
+    public void increment() {
+        count++;
+    }
+
+    public int getCount() {
+        return count;
+    }
+}
+```
+
+这段代码看起来非常简单。
+
+但是它存在一个问题。
+
+假设 Richard 和 Daniella 恰好在同一时间尝试 login。
+
+Tomcat 可以使用不同的 thread 同时处理这两个 HTTP request。
+
+```mermaid
+flowchart TD
+    A[Richard] --> B[Thread A]
+    C[Daniella] --> D[Thread B]
+
+    B -->|increment| E[LoginCountService]
+    D -->|increment| E
+
+    E --> F[count = 10]
+```
+
+假设当前：
+
+```
+count = 10;
+```
+
+两个 thread 分别执行一次：
+
+```
+count++;
+```
+
+理论上，我们期望最终结果为 12。
+
+但是实际结果有可能是 11。
+
+为什么？
+
+因为虽然 `count++` 看起来只有一行 Java code，但是它实际上包含三个逻辑操作。
+
+```
+int temp = count;   // Read
+temp = temp + 1;    // Modify
+count = temp;       // Write
+```
+
+假设两个 thread 的执行顺序如下。
+
+| Step | Thread A         | Thread B         | Shared count |
+| ---- | ---------------- | ---------------- | ------------ |
+| 1    | Read 10          |                  | 10           |
+| 2    |                  | Read 10          | 10           |
+| 3    | Calculate 10 + 1 |                  | 10           |
+| 4    |                  | Calculate 10 + 1 | 10           |
+| 5    | Write 11         |                  | 11           |
+| 6    |                  | Write 11         | 11           |
+
+两个 thread 都完成了自己的工作。
+
+但是其中一次 increment 被覆盖了。
+
+最终：
+
+```
+count = 11;
+```
+
+这种情况称为 **Race Condition**，这里具体发生的是 **Lost Update**。
+
+这个问题和 Chapter 5 中 singleton bean 所面对的问题完全一样。
+
+原因在于多个 thread 正在同时修改同一个 shared mutable state。
+
+**能不能解决这个问题？**
+
+可以。例如使用 Java 提供的 `AtomicInteger`。
+
+```
+@Service
+@ApplicationScope
+public class LoginCountService {
+
+    private final AtomicInteger count =
+            new AtomicInteger(0);
+
+    public void increment() {
+        count.incrementAndGet();
+    }
+
+    public int getCount() {
+        return count.get();
+    }
+}
+```
+
+`AtomicInteger` 可以保证这里的 increment operation 具有 atomicity，避免刚才的 Lost Update。
+
+这是对书中例子的一个小补充。目前你只需要理解它解决了多个 thread 同时增加 counter 的问题。
+
+但是，即使我们解决了 concurrency problem，仍然存在其他限制。
+
+**问题二 — Application Restart 导致数据丢失**
+
+假设我们的 application 已经运行了一个月。
+
+```
+count = 125000;
+```
+
+现在 developer 修复了一个 bug，需要重新启动 application。
+
+当原来的 application 停止时，原本的 application-scoped bean 也会被销毁。
+
+新的 application 启动后，重新创建的 `LoginCountService` 中：
+
+```
+count = 0;
+```
+
+之前一个月所累积的数据全部消失了。
+
+因为这些数据一直保存在 memory 中。
+
+```mermaid
+flowchart TD
+    A[Application Running] --> B[count = 125000]
+
+    B --> C[Application Shutdown]
+
+    C --> D[Bean Destroyed]
+
+    D --> E[Application Restart]
+
+    E --> F[New LoginCountService]
+
+    F --> G[count = 0]
+```
+
+如果我们的需求只是记录本次 application 启动后的 login attempts，这个行为是合理的。
+
+但是，如果 business requirement 是记录系统历史上所有的 login attempts，那么这种设计就不合适了。
+
+**问题三 — 多个 Application Instance 无法共享数据**
+
+这是书中没有展开，但是对于你未来学习 Java backend 非常值得理解的一点。
+
+假设未来我们的 application 拥有大量用户，一台 server 已经无法处理所有 HTTP request。
+
+于是我们同时运行三个 Spring Boot application instance，通过 Load Balancer 分配 request。
+
+```mermaid
+flowchart TD
+    A[Users] --> B[Load Balancer]
+
+    B --> C[Spring Boot Instance 1]
+    B --> D[Spring Boot Instance 2]
+    B --> E[Spring Boot Instance 3]
+
+    C --> F[count = 100]
+    D --> G[count = 150]
+    E --> H[count = 200]
+```
+
+每一个 application instance 都有自己的 memory、自己的 `ServletContext` 和自己的 application-scoped bean。
+
+因此，每一个 instance 都有自己的 counter。
+
+整个系统实际上已经发生了 450 次 login attempts，但是没有任何一个 instance 的 counter 是 450。
+
+这也说明了一个很重要的概念。
+
+**Application scope 中的 Application，指的是当前运行的这个 web application instance。**
+
+它的共享范围不会自动延伸到其他 server 或其他运行中的 application instance。
+
+------
+
+### **9.3.8 那么在 Production Application 中应该怎么做？**
+
+作者建议使用 **Persistence Layer**，例如 Database。
+
+这个部分将在 Chapter 11 中学习。
+
+我们先简单理解它的设计思想。
+
+```mermaid
+flowchart TD
+    A[Users] --> B[Load Balancer]
+
+    B --> C[Spring Boot Instance 1]
+    B --> D[Spring Boot Instance 2]
+    B --> E[Spring Boot Instance 3]
+
+    C --> F[(Database)]
+    D --> F
+    E --> F
+
+    F --> G[Total Login Attempts = 450]
+```
+
+现在所有 application instance 都访问同一个 Database。
+
+我们可以让 Database 负责执行 atomic update。
+
+例如：
+
+```
+UPDATE login_statistics
+SET login_count = login_count + 1
+WHERE id = 1;
+```
+
+在支持相应 concurrency control 的常见 relational database 中，这种写法可以避免前面演示的 Lost Update。
+
+同时，application restart 也不会导致 Database 中的记录消失。
+
+至于 Spring 如何访问 Database、如何执行 SQL，我们会在 Chapter 11 详细学习。
+
+**如果 Application-scoped bean 不保存 Mutable State 呢？**
+
+这也是作者在本节提到的另一个观点。
+
+为了避免 concurrency problem，我们可以尽量让 application-scoped bean 保持 immutable 或 stateless。
+
+例如：
+
+```
+@Service
+@ApplicationScope
+public class PriceService {
+
+    public double calculatePrice(
+            double price,
+            int quantity) {
+
+        return price * quantity;
+    }
+}
+```
+
+这个 class 没有保存任何 mutable instance variable。
+
+每一次 method execution 都只使用自己的 parameters。
+
+因此，不同的 thread 调用这个 method 时，不会互相修改共享的数据。
+
+但是这样一来，我们也可以直接使用默认的 singleton scope。
+
+```
+@Service
+public class PriceService {
+
+    public double calculatePrice(
+            double price,
+            int quantity) {
+
+        return price * quantity;
+    }
+}
+```
+
+在当前的 application architecture 中，结果一样，而且定义更加简单。
+
+这就是作者不太推荐 Application scope 的原因。
+
+- 如果要保存重要的 shared mutable state，通常应该考虑 Database 等专门管理数据的组件。
+- 如果 bean 是 stateless 或 immutable，默认的 singleton scope 通常已经足够。
+
+Application scope 仍然有它的用途，例如保存只属于当前 web application、允许在 restart 后重建的共享数据。但在一般的 Spring Boot business application 中，很少需要特意使用它。
+
+------
+
+### **9.3.9 总结整个 Chapter 9 — Spring Web Scopes**
+
+现在我们已经学完了 Chapter 9 的三种 web scope。
+
+让我们将它们放在一起比较。
+
+|                                    | Request scope   | Session scope               | Application scope    |
+| ---------------------------------- | --------------- | --------------------------- | -------------------- |
+| Annotation                         | `@RequestScope` | `@SessionScope`             | `@ApplicationScope`  |
+| 生命周期                           | HTTP request    | HTTP session                | Web application      |
+| 同一个 session 的不同 request 共享 | No              | Yes                         | Yes                  |
+| 不同 session 共享                  | No              | No                          | Yes                  |
+| Request 结束后仍然存在             | No              | Yes                         | Yes                  |
+| Session 结束后仍然存在             | No              | No                          | Yes                  |
+| Application restart 后仍然存在     | No              | No                          | No                   |
+| 书中 Example                       | LoginProcessor  | LoggedUserManagementService | LoginCountService    |
+| 保存的数据                         | Credentials     | Logged-in username          | Total login attempts |
+
+**从时间的角度理解三种 Scope**
+
+假设一个 web application 从早上 8 点运行到晚上 8 点。
+
+Richard 在早上 9 点建立 session，并在早上 10 点结束 session。
+
+在这段时间内，他发送了三个 HTTP request。
+
+| 时间  | Event              | Request Bean | Session Bean | Application Bean |
+| ----- | ------------------ | ------------ | ------------ | ---------------- |
+| 8:00  | Application starts | —            | —            | 可用             |
+| 9:00  | Request 1          | A            | S1           | APP              |
+| 9:01  | Request 1 ends     | —            | S1           | APP              |
+| 9:15  | Request 2          | B            | S1           | APP              |
+| 9:16  | Request 2 ends     | —            | S1           | APP              |
+| 9:30  | Request 3          | C            | S1           | APP              |
+| 9:31  | Request 3 ends     | —            | S1           | APP              |
+| 10:00 | Session ends       | —            | —            | APP              |
+| 20:00 | Application stops  | —            | —            | —                |
+
+这里展示的是 scope 的有效范围，实际 scoped bean 的 instance 可以在第一次被访问时才创建。
+
+**从数据的角度理解三种 Scope**
+
+```mermaid
+flowchart TD
+    A[What data do we need to store?]
+
+    A --> B[Data for one HTTP request]
+    A --> C[Data for one HTTP session]
+    A --> D["Data shared within one web application"]
+
+    B --> E["@RequestScope"]
+    C --> F["@SessionScope"]
+    D --> G["@ApplicationScope"]
+
+    E --> H[Login credentials]
+    F --> I[Logged-in username]
+    G --> J[Total login attempts]
+```
+
+------
+
+### **9.3.10 这一章真正希望你学会什么？**
+
+我认为 Chapter 9 最重要的学习目标，是培养你在设计 application 时思考数据生命周期的能力。
+
+以后当你准备在一个 Spring bean 中声明一个 instance variable 时，例如：
+
+```
+private String username;
+```
+
+你应该先问自己三个问题。
+
+1. **Who owns this data?** 这个数据属于谁？
+2. **Who should share this data?** 哪些 request 或用户应该共享这个数据？
+3. **How long should this data live?** 这个数据应该存在多久？
+
+假设你错误地写成：
+
+```
+@Service
+@ApplicationScope
+public class LoggedUserManagementService {
+
+    private String username;
+
+    // Getter and Setter
+}
+```
+
+Richard login 后：
+
+```
+username = "Richard";
+```
+
+Daniella login 后：
+
+```
+username = "Daniella";
+```
+
+此时 Richard 再次访问 main page，可能会看到：
+
+> **Welcome, Daniella!**
+
+因为他们正在共享同一个 `username`。
+
+这已经是一个严重的用户数据隔离问题。
+
+即使这个变量只有一行代码，即使整个 application 可以正常 compile、正常启动、正常运行，错误的 bean scope 依然可能导致严重的设计问题。
+
+**选择一个 bean 的 scope，本质上就是决定这个 bean 的 instance 由谁共享，以及它应该存活多久。**
+
+这就是贯穿 Chapter 5 和 Chapter 9 的核心思想。
