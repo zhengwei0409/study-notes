@@ -4060,3 +4060,1039 @@ public class ExceptionControllerAdvice {
 到目前为止，我们已经学会了如何将数据从 server 发送给 client。
 
 下一节 **10.4 Using a request body to get data from the client**，作者就会开始介绍反方向的数据传输，也就是如何将 client 发送过来的 JSON 转换成 Java object。
+
+## **10.4 Using a request body to get data from the client**
+
+在上一节 10.3，我们学习了如何通过 `ResponseEntity` 控制 HTTP response，包括 HTTP status、response headers 和 response body。
+
+现在我们反过来思考一个问题。
+
+假设你正在开发一个银行系统，用户在手机上输入转账金额 RM1000，然后点击 Confirm。
+
+这时候，手机上的 application 应该如何将这笔转账的数据发送给 backend？而 Spring 又是如何接收这些数据的？
+
+这就是 10.4 要解决的问题。
+
+------
+
+### **10.4.1 回顾之前学习过的数据传递方式**
+
+在 Chapter 8，我们已经学习了两种从 client 获取数据的方式。
+
+**Request Parameters**
+
+假设 client 发送以下 HTTP request。
+
+```
+GET /products?name=iphone&price=3000 HTTP/1.1
+```
+
+我们可以使用 `@RequestParam` 获取数据。
+
+```
+@GetMapping("/products")
+public String getProducts(
+        @RequestParam String name,
+        @RequestParam double price) {
+
+    return name + " " + price;
+}
+```
+
+Spring 会自动将 URL 中的数据赋值给对应的 method parameters。
+
+```
+name = "iphone";
+price = 3000;
+```
+
+**Path Variables**
+
+假设 client 想获取 ID 为 10 的 product。
+
+```
+GET /products/10 HTTP/1.1
+```
+
+我们可以使用 `@PathVariable`。
+
+```
+@GetMapping("/products/{id}")
+public String getProduct(@PathVariable int id) {
+
+    return "Product ID: " + id;
+}
+```
+
+Spring 同样会自动获取数据。
+
+```
+id = 10;
+```
+
+由于 REST endpoints 和之前学习的 web pages 都建立在同一个 Spring MVC mechanism 上，因此之前学习的 `@RequestParam` 和 `@PathVariable` 依然可以使用。
+
+但是，现在我们遇到了一个新的需求。
+
+------
+
+### **10.4.2 为什么我们需要 Request Body？**
+
+假设我们正在开发一个用户注册功能。
+
+用户需要提交以下资料。
+
+```
+{
+    "username": "zhengwei",
+    "email": "zhengwei@example.com",
+    "age": 22,
+    "phone": "0123456789",
+    "address": "Kuala Lumpur",
+    "country": "Malaysia"
+}
+```
+
+如果我们继续使用 URL 中的 request parameters，那么 URL 就会变成这样。
+
+```
+POST /register?username=zhengwei&email=zhengwei@example.com&age=22&phone=0123456789&address=Kuala%20Lumpur&country=Malaysia
+```
+
+虽然技术上可以实现，但是随着数据越来越多，URL 会变得越来越长。
+
+如果我们还需要发送 nested objects 呢？
+
+```
+{
+    "username": "zhengwei",
+    "address": {
+        "city": "Kuala Lumpur",
+        "postcode": "50000",
+        "country": "Malaysia"
+    },
+    "interests": [
+        "Java",
+        "Spring",
+        "Networking"
+    ]
+}
+```
+
+这时候，使用 URL 来表达这些数据就会非常麻烦。
+
+好在 HTTP 本身已经提供了一个可以携带数据的地方。
+
+这个地方就叫作 **Request Body**。
+
+书中的作者建议，当需要发送的数据超过 50–100 个 characters 时，就可以考虑使用 request body。
+
+这是作者的个人建议，并非 HTTP 的强制规定。实际开发中，即使只有一个 field，也完全可以使用 request body。
+
+------
+
+### **10.4.3 Request Body 到底在哪里？**
+
+我们先暂时离开 Spring，回到 HTTP 本身。
+
+假设 client 需要向 server 发送一笔金额为 1000 的 payment。
+
+一个简化的 HTTP request 如下。
+
+```
+POST /payment HTTP/1.1
+Host: localhost:8080
+Content-Type: application/json
+Content-Length: 16
+
+{"amount": 1000}
+```
+
+我们可以将这个 HTTP request 拆分成三个部分来理解。
+
+| 部分            | 内容                                | 作用                        |
+| --------------- | ----------------------------------- | --------------------------- |
+| Request Line    | `POST /payment HTTP/1.1`            | 告诉 server 要执行什么操作  |
+| Request Headers | `Content-Type: application/json` 等 | 描述这个 request 的相关信息 |
+| Request Body    | `{"amount": 1000}`                  | 携带实际需要发送的数据      |
+
+注意，headers 和 body 之间有一个空行，用来区分这两个部分。
+
+```mermaid
+flowchart TD
+    A["HTTP/1.1 Request"]
+    A --> B["Request Line"]
+    A --> C["Request Headers"]
+    A --> D["Request Body"]
+
+    B --> E["POST /payment HTTP/1.1"]
+    C --> F["Content-Type: application/json"]
+    D --> G["JSON payment data"]
+
+    style D fill:#d5f5e3,stroke:#27ae60,color:#000
+    style G fill:#d5f5e3,stroke:#27ae60,color:#000
+```
+
+这里有一个非常重要的 header。
+
+```
+Content-Type: application/json
+```
+
+它告诉 server：
+
+> 我发送给你的 request body 使用 JSON 格式，请按照 JSON 的方式来理解这些数据。
+
+HTTP request body 本身可以携带不同格式的数据。
+
+| Content-Type                        | Body 中的数据          |
+| ----------------------------------- | ---------------------- |
+| `application/json`                  | JSON                   |
+| `application/xml`                   | XML                    |
+| `text/plain`                        | Plain text             |
+| `application/x-www-form-urlencoded` | Form data              |
+| `multipart/form-data`               | Files 和其他 form data |
+
+在这一节中，我们主要关注 JSON。
+
+------
+
+### **10.4.4 Spring 如何获取 Request Body？**
+
+现在回到书中的例子，project `sq-ch10-ex7`。
+
+假设我们要实现一个 REST endpoint。
+
+| 项目            | 内容                       |
+| --------------- | -------------------------- |
+| HTTP method     | POST                       |
+| Path            | `/payment`                 |
+| Request body    | Payment details            |
+| 功能            | 将收到的金额打印到 console |
+| Response status | 202 Accepted               |
+| Response body   | 收到的 payment details     |
+
+我们一步一步实现它。
+
+**Step 1：定义一个 Java class**
+
+首先，我们需要一个 Java object 来储存 client 发送过来的数据。
+
+为了方便理解，我们可以将 `PaymentDetails` 简化成以下形式。
+
+```
+public class PaymentDetails {
+
+    private double amount;
+
+    public double getAmount() {
+        return amount;
+    }
+
+    public void setAmount(double amount) {
+        this.amount = amount;
+    }
+}
+```
+
+假设 client 发送以下 JSON。
+
+```
+{
+    "amount": 1000
+}
+```
+
+我们希望 Spring 最终能够帮我们得到一个 Java object，其效果相当于执行了以下代码。
+
+```
+PaymentDetails paymentDetails = new PaymentDetails();
+
+paymentDetails.setAmount(1000);
+```
+
+这样，我们就可以在 Java 中直接操作这些数据。
+
+```
+paymentDetails.getAmount();
+```
+
+现在的问题是，如何让 Spring 帮我们完成这个过程？
+
+**Step 2：使用 `@RequestBody`**
+
+我们先实现一个最简单的 controller。
+
+```
+@RestController
+public class PaymentController {
+
+    @PostMapping("/payment")
+    public void makePayment(
+            @RequestBody PaymentDetails paymentDetails) {
+
+        System.out.println(paymentDetails.getAmount());
+    }
+}
+```
+
+这一节最重要的就是这一行。
+
+```
+@RequestBody PaymentDetails paymentDetails
+```
+
+我们将它拆开来看。
+
+| 部分             | 作用                                      |
+| ---------------- | ----------------------------------------- |
+| `@RequestBody`   | 告诉 Spring 从 HTTP request body 获取数据 |
+| `PaymentDetails` | 告诉 Spring 要将数据转换成什么 Java type  |
+| `paymentDetails` | 接收转换完成的 Java object 的 parameter   |
+
+换句话说，当我们写下：
+
+```
+@RequestBody PaymentDetails paymentDetails
+```
+
+我们实际上是在告诉 Spring：
+
+> 请读取 HTTP request body 中的数据，将它转换成一个 PaymentDetails object，然后作为 argument 传递给我的 method。
+
+我们自己不需要手动读取 HTTP request，也不需要手动解析 JSON。
+
+Spring 会帮我们完成。
+
+------
+
+### **10.4.5 Spring 内部是如何完成这个转换的？**
+
+这里值得深入理解一下，因为它和上一节学习的 response body 有非常密切的关系。
+
+假设 client 发送：
+
+```
+POST /payment HTTP/1.1
+Content-Type: application/json
+
+{
+    "amount": 1000
+}
+```
+
+Spring 需要经过以下几个步骤。
+
+**Step 1：找到对应的 Controller Method**
+
+HTTP request 到达 Tomcat，经过 `DispatcherServlet`，Spring MVC 找到对应的 controller method。
+
+```
+@PostMapping("/payment")
+public void makePayment(
+        @RequestBody PaymentDetails paymentDetails)
+```
+
+但是 Spring 现在还不能直接调用这个 method。
+
+为什么？
+
+因为调用一个 Java method 时，我们必须先准备好它所需要的 arguments。
+
+```
+makePayment(???);
+```
+
+这个 method 需要一个 `PaymentDetails` object，而目前收到的是 JSON 数据。
+
+因此 Spring 需要先进行转换。
+
+**Step 2：检查 `@RequestBody`**
+
+Spring MVC 发现这个 parameter 使用了：
+
+```
+@RequestBody
+```
+
+于是它知道需要从 HTTP request body 中获取数据。
+
+接下来，Spring 有两个重要信息。
+
+| 信息                             | 来源                             |
+| -------------------------------- | -------------------------------- |
+| 输入的数据格式是 JSON            | `Content-Type: application/json` |
+| 目标 Java type 是 PaymentDetails | Method parameter 的 type         |
+
+有了这两个信息，Spring 就可以选择合适的 `HttpMessageConverter`。
+
+**Step 3：将 JSON 转换成 Java Object**
+
+还记得之前学习过的 `HttpMessageConverter` 吗？
+
+它负责在 HTTP message body 和 Java object 之间进行转换。
+
+在书中使用的 Spring Boot 环境下，处理 JSON 的 converter 是 `MappingJackson2HttpMessageConverter`，它会使用 Jackson 来完成实际的 JSON 转换。
+
+Jackson 是一个 Java library，主要负责处理 JSON 和 Java object 之间的转换。
+
+它读取以下 JSON。
+
+```
+{
+    "amount": 1000
+}
+```
+
+然后根据 `PaymentDetails` 的定义，完成相当于以下操作的工作。
+
+```
+PaymentDetails paymentDetails = new PaymentDetails();
+
+paymentDetails.setAmount(1000);
+```
+
+这个将 JSON 转换成 Java object 的过程叫作 **Deserialization**。
+
+**Step 4：调用 Controller Method**
+
+现在 Spring 已经准备好了所需要的 argument。
+
+于是它终于可以调用：
+
+```
+makePayment(paymentDetails);
+```
+
+进入我们的 method 后：
+
+```
+System.out.println(paymentDetails.getAmount());
+```
+
+Console 就会打印：
+
+```
+1000.0
+```
+
+整个过程如下。
+
+```mermaid
+flowchart TD
+    A["Client"]
+    B["HTTP POST /payment"]
+    C["Tomcat"]
+    D["DispatcherServlet"]
+    E["找到 makePayment method"]
+    F["发现 @RequestBody"]
+    G["HttpMessageConverter"]
+    H["Jackson"]
+    I["PaymentDetails object"]
+    J["调用 makePayment(paymentDetails)"]
+    K["打印 amount"]
+
+    A --> B --> C --> D --> E --> F
+    F --> G --> H
+    H -->|"Deserialization"| I
+    I --> J --> K
+
+    style F fill:#fcf3cf,stroke:#d4ac0d,color:#000
+    style G fill:#d6eaf8,stroke:#2980b9,color:#000
+    style H fill:#d6eaf8,stroke:#2980b9,color:#000
+    style I fill:#d5f5e3,stroke:#27ae60,color:#000
+```
+
+**一个非常重要的理解是，在你的 controller method 开始执行之前，Spring 就已经完成了 JSON 的转换。**
+
+因此你在 controller 内部操作的已经是一个普通的 Java object。
+
+------
+
+### **10.4.6 理解书中的完整代码（Listing 10.11）**
+
+现在我们已经理解了 `@RequestBody`，就可以来看书中第 242 页的完整例子了。
+
+```
+@RestController
+public class PaymentController {
+
+    private static Logger logger =
+        Logger.getLogger(PaymentController.class.getName());
+
+    @PostMapping("/payment")
+    public ResponseEntity<PaymentDetails> makePayment(
+            @RequestBody PaymentDetails paymentDetails) {
+
+        logger.info("Received payment " +
+                paymentDetails.getAmount());
+
+        return ResponseEntity
+                .status(HttpStatus.ACCEPTED)
+                .body(paymentDetails);
+    }
+}
+```
+
+其实这段代码结合了 Chapter 10 目前所学习的几个知识点。
+
+**`@RestController`**
+
+```
+@RestController
+public class PaymentController
+```
+
+在 10.2 中，我们学习过：
+
+```
+@RestController
+```
+
+相当于组合了：
+
+```
+@Controller
+@ResponseBody
+```
+
+表示这是一个 controller，并且它的 handler methods 默认直接向 response body 返回数据。
+
+**`@PostMapping`**
+
+```
+@PostMapping("/payment")
+```
+
+表示这个 method 负责处理：
+
+```
+POST /payment
+```
+
+**`@RequestBody`**
+
+```
+@RequestBody PaymentDetails paymentDetails
+```
+
+将 client 发送的 JSON 数据转换成 `PaymentDetails` object。
+
+**Logger**
+
+```
+logger.info("Received payment " +
+        paymentDetails.getAmount());
+```
+
+将接收到的金额记录在 server 的 console 中。
+
+例如：
+
+```
+INFO: Received payment 1000.0
+```
+
+这个例子主要是为了演示如何接收数据，所以没有真正执行转账操作。
+
+**`ResponseEntity`**
+
+```
+return ResponseEntity
+        .status(HttpStatus.ACCEPTED)
+        .body(paymentDetails);
+```
+
+这是我们在 10.3 学习过的内容。
+
+我们在这里设置了两个东西。
+
+| Method                         | 作用                                        |
+| ------------------------------ | ------------------------------------------- |
+| `.status(HttpStatus.ACCEPTED)` | 设置 HTTP status 为 202                     |
+| `.body(paymentDetails)`        | 将 PaymentDetails object 放入 response body |
+
+`202 Accepted` 表示 server 已经接受这个 request，但相关处理可能尚未完成。
+
+最终 client 会收到类似以下的 HTTP response。
+
+```
+HTTP/1.1 202 Accepted
+Content-Type: application/json
+
+{
+    "amount": 1000
+}
+```
+
+你可能会发现一个有趣的现象。
+
+Client 发送了一个 JSON，最后 server 又返回了一个 JSON。
+
+但是在整个 controller method 中，我们完全没有写任何处理 JSON 的代码。
+
+这是因为 Spring 帮我们完成了两个方向的转换。
+
+------
+
+### **10.4.7 将 10.3 和 10.4 联系起来理解**
+
+这是我认为这一节最值得你建立起来的整体概念。
+
+我们先将书中的代码简化一下。
+
+```
+@PostMapping("/payment")
+public ResponseEntity<PaymentDetails> makePayment(
+        @RequestBody PaymentDetails paymentDetails) {
+
+    return ResponseEntity
+            .status(HttpStatus.ACCEPTED)
+            .body(paymentDetails);
+}
+```
+
+整个过程中发生了两次数据转换。
+
+**第一次转换：接收 Request**
+
+```
+{
+    "amount": 1000
+}
+```
+
+转换成 Java object。
+
+```
+PaymentDetails paymentDetails
+```
+
+这个过程叫作 **Deserialization**。
+
+**第二次转换：返回 Response**
+
+```
+.body(paymentDetails)
+```
+
+Java object 又被转换成 JSON。
+
+```
+{
+    "amount": 1000
+}
+```
+
+这个过程叫作 **Serialization**。
+
+```mermaid
+flowchart TD
+    A["Client"]
+    B["HTTP Request Body — JSON"]
+    C["Read JSON<br/>HttpMessageConverter + Jackson"]
+    D["PaymentDetails Java Object"]
+    E["Controller Method"]
+    F["PaymentDetails Java Object"]
+    G["Write JSON<br/>HttpMessageConverter + Jackson"]
+    H["HTTP Response Body — JSON"]
+    I["Client"]
+
+    A --> B
+    B --> C
+    C -->|"Deserialization"| D
+    D -->|"@RequestBody"| E
+    E -->|"ResponseEntity.body()"| F
+    F --> G
+    G -->|"Serialization"| H
+    H --> I
+
+    style B fill:#d6eaf8,stroke:#2980b9,color:#000
+    style D fill:#d5f5e3,stroke:#27ae60,color:#000
+    style E fill:#fcf3cf,stroke:#d4ac0d,color:#000
+    style F fill:#d5f5e3,stroke:#27ae60,color:#000
+    style H fill:#d6eaf8,stroke:#2980b9,color:#000
+```
+
+|              | Deserialization        | Serialization                      |
+| ------------ | ---------------------- | ---------------------------------- |
+| 方向         | Client → Server        | Server → Client                    |
+| 转换         | JSON → Java object     | Java object → JSON                 |
+| 相关机制     | `@RequestBody`         | `@ResponseBody` / `ResponseEntity` |
+| 主要组件     | `HttpMessageConverter` | `HttpMessageConverter`             |
+| JSON library | Jackson                | Jackson                            |
+
+这也解释了为什么 Spring 将这个组件命名为 `HttpMessageConverter`。
+
+无论是 HTTP request 还是 HTTP response，都属于 HTTP message，它可以负责两个方向的转换。
+
+------
+
+### **10.4.8 如果 Client 发送错误的数据会怎么样？**
+
+假设我们的 Java class 定义如下。
+
+```
+public class PaymentDetails {
+
+    private double amount;
+
+    // getters and setters
+}
+```
+
+正常情况下，client 应该发送：
+
+```
+{
+    "amount": 1000
+}
+```
+
+但是假设 client 发送了以下数据。
+
+```
+{
+    "amount": "Hello World"
+}
+```
+
+Spring 尝试将 `"Hello World"` 转换成 `double`，但这个转换显然无法完成。
+
+在默认情况下，Spring MVC 会返回：
+
+```
+HTTP/1.1 400 Bad Request
+```
+
+同样，如果 client 发送的 JSON 格式本身有错误，例如缺少一个逗号：
+
+```
+{
+    "amount": 1000
+    "currency": "MYR"
+}
+```
+
+也会导致转换失败。
+
+```mermaid
+flowchart TD
+    A["收到 HTTP Request"]
+    B["读取 Request Body"]
+    C["尝试 Deserialization"]
+    D{"转换成功？"}
+    E["调用 Controller Method"]
+    F["400 Bad Request"]
+
+    A --> B --> C --> D
+    D -->|"Yes"| E
+    D -->|"No"| F
+
+    style E fill:#d5f5e3,stroke:#27ae60,color:#000
+    style F fill:#fadbd8,stroke:#c0392b,color:#000
+```
+
+这里有两个值得注意的细节。
+
+**Controller method 会执行吗？**
+
+假设我们在 method 的第一行添加一条打印语句。
+
+```
+@PostMapping("/payment")
+public void makePayment(
+        @RequestBody PaymentDetails paymentDetails) {
+
+    System.out.println("Method executed!");
+}
+```
+
+如果 JSON 转换失败，这行代码会不会执行？
+
+**不会。**
+
+因为 Spring 在准备 method arguments 的阶段就已经失败了。
+
+这也是为什么有时候你在 IntelliJ 的 controller method 内设置了 breakpoint，但是发送 request 后，程序直接返回 400，完全没有进入 breakpoint。
+
+**数据转换成功是否代表数据一定合理？**
+
+假设 client 发送：
+
+```
+{
+    "amount": -1000
+}
+```
+
+Spring 会返回 400 吗？
+
+单凭 `@RequestBody`，不会。
+
+因为 `-1000` 完全可以转换成 `double`。
+
+虽然这可能违反 payment 的业务规则，但 Jackson 并不知道转账金额必须大于零。
+
+`@RequestBody` 负责读取和转换数据。至于数据是否符合业务要求，还需要额外的 validation。
+
+------
+
+### **10.4.9 如何使用 Postman 测试？**
+
+对应书中的 Figure 10.11，第 243 页。
+
+启动 Spring Boot application 后，打开 Postman。
+
+**Step 1：设置 HTTP method 和 URL**
+
+```
+POST http://localhost:8080/payment
+```
+
+**Step 2：设置 Request Body**
+
+依次选择：
+
+- `Body`
+- `raw`
+- `JSON`
+
+然后输入：
+
+```
+{
+    "amount": 1000
+}
+```
+
+当你选择 JSON 时，Postman 通常会自动添加：
+
+```
+Content-Type: application/json
+```
+
+**Step 3：点击 Send**
+
+你应该可以在 IntelliJ console 看到类似以下的内容。
+
+```
+INFO: Received payment 1000.0
+```
+
+同时，Postman 会显示：
+
+```
+202 Accepted
+{
+    "amount": 1000
+}
+```
+
+你也可以直接在 Mac 的 Terminal 中使用 cURL 测试。
+
+```
+curl -v -X POST http://localhost:8080/payment \
+  -H "Content-Type: application/json" \
+  -d '{"amount": 1000}'
+```
+
+| 参数      | 作用                          |
+| --------- | ----------------------------- |
+| `-v`      | 显示详细的 HTTP communication |
+| `-X POST` | 指定 HTTP method              |
+| `-H`      | 添加 HTTP header              |
+| `-d`      | 指定 request body 中的数据    |
+
+------
+
+### **10.4.10 HTTP GET 可以使用 Request Body 吗？**
+
+书中第 244 页特别讨论了这个问题。
+
+我们平时看见的 GET request 通常是这样的。
+
+```
+GET /products?category=phone HTTP/1.1
+```
+
+而 POST request 通常是这样的。
+
+```
+POST /products HTTP/1.1
+Content-Type: application/json
+
+{
+    "name": "iPhone",
+    "price": 3000
+}
+```
+
+因此很多初学者会自然地认为，GET 一定不能携带 request body。
+
+实际上，HTTP message 的结构允许 GET 携带 body。
+
+不过，这里需要补充一下书中出版之后的 HTTP specification。
+
+目前的 RFC 9110 Section 9.3.1 明确说明，GET request body 没有普遍定义的 semantics，部分 implementation 可能会拒绝它。除非已经确认 server 明确支持特定用途，否则 client 不应该发送带有 body 的 GET request。[rfc-editor.org](https://www.rfc-editor.org/rfc/rfc9110.html?utm_source=chatgpt.com)
+
+所以，在日常 backend development 中，你可以遵循以下习惯。
+
+| HTTP Method | 是否通常使用 Request Body |
+| ----------- | ------------------------- |
+| GET         | ❌                         |
+| POST        | ✅                         |
+| PUT         | ✅                         |
+| PATCH       | ✅                         |
+| DELETE      | 通常不使用                |
+
+现阶段，你只需要记住，设计普通的 GET endpoint 时，使用 request parameters 或 path variables 即可。
+
+------
+
+### **10.4.11 总结：三种从 Client 获取数据的方式**
+
+学完这一节，你已经掌握了 Spring MVC 中三种非常常见的获取数据方式。
+
+假设我们正在开发一个电商系统。
+
+**`@PathVariable` —— 操作哪一个资源？**
+
+```
+GET /products/100
+@GetMapping("/products/{id}")
+public Product getProduct(@PathVariable int id) {
+    // ...
+}
+```
+
+获取 ID 为 100 的 product。
+
+**`@RequestParam` —— 有什么查询条件？**
+
+```
+GET /products?category=phone&page=2
+@GetMapping("/products")
+public List<Product> getProducts(
+        @RequestParam String category,
+        @RequestParam int page) {
+    // ...
+}
+```
+
+查询 category 为 phone 的第二页 products。
+
+**`@RequestBody` —— 需要提交什么数据？**
+
+```
+POST /products
+Content-Type: application/json
+
+{
+    "name": "iPhone",
+    "price": 3000,
+    "stock": 100
+}
+@PostMapping("/products")
+public Product createProduct(
+        @RequestBody Product product) {
+    // ...
+}
+```
+
+提交一个新 product 的完整资料。
+
+| Annotation      | 数据来源                      | 常见用途                         |
+| --------------- | ----------------------------- | -------------------------------- |
+| `@PathVariable` | URL path                      | Resource identification          |
+| `@RequestParam` | Query string、form parameters | Filtering、searching、pagination |
+| `@RequestBody`  | HTTP request body             | 提交结构化数据                   |
+
+这三种 annotation 也可以同时出现在一个 controller method 中。
+
+例如：
+
+```
+PUT /users/10?notify=true
+Content-Type: application/json
+
+{
+    "username": "zhengwei",
+    "age": 22
+}
+@PutMapping("/users/{id}")
+public void updateUser(
+        @PathVariable int id,
+        @RequestParam boolean notify,
+        @RequestBody User user) {
+
+    // Update user
+}
+```
+
+Spring 会分别从三个不同的地方获取数据。
+
+```
+id = 10;
+notify = true;
+user.getUsername(); // "zhengwei"
+user.getAge();      // 22
+```
+
+------
+
+### **10.4.12 Chapter 10 的整体知识结构**
+
+至此，我们已经完成 Chapter 10 — Implementing REST services。
+
+回头来看，这四个小节其实都在逐步解决同一个问题。
+
+```mermaid
+flowchart TD
+    A["Chapter 10<br/>Implementing REST Services"]
+
+    A --> B["10.1 为什么需要 REST Services？"]
+    B --> C["让不同 Applications 交换数据"]
+
+    C --> D["10.2 如何建立 REST Endpoint？"]
+    D --> E["@RestController<br/>@ResponseBody"]
+
+    E --> F["10.3 如何控制 HTTP Response？"]
+    F --> G["ResponseEntity<br/>Status / Headers / Body"]
+    F --> H["@RestControllerAdvice<br/>@ExceptionHandler"]
+
+    G --> I["10.4 如何接收 Client 的数据？"]
+    H --> I
+
+    I --> J["@RequestBody"]
+
+    style A fill:#d6eaf8,stroke:#2980b9,color:#000
+    style J fill:#d5f5e3,stroke:#27ae60,color:#000
+```
+
+如果这一章只能让你记住一段代码，我会选择下面这一段。
+
+```
+@RestController
+public class PaymentController {
+
+    @PostMapping("/payment")
+    public ResponseEntity<PaymentDetails> makePayment(
+            @RequestBody PaymentDetails paymentDetails) {
+
+        // Business logic
+
+        return ResponseEntity
+                .status(HttpStatus.ACCEPTED)
+                .body(paymentDetails);
+    }
+}
+```
+
+当你能够看到这段代码，就在脑海中想象出一个 HTTP request 如何进入 Spring、JSON 如何变成 Java object、controller 如何处理数据，以及 Java object 如何再次变成 HTTP response body，那么你就已经掌握了这一章最核心的知识。
+
+接下来 Chapter 11 — **Consuming REST endpoints** 会将我们的视角从 server 转移到 client。
+
+Chapter 10 学习的是如何让别人调用我们提供的 REST endpoint。
+
+Chapter 11 将会学习如何在自己的 Spring application 中调用别人提供的 REST endpoint。
