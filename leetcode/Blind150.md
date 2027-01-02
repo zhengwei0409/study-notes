@@ -47,6 +47,7 @@ typora-copy-images-to: "./assets"
 39. [Maximum Depth of Binary Tree](#39-maximum-depth-of-binary-tree)
 40. [Diameter of Binary Tree](#40-diameter-of-binary-tree)
 41. [Balanced Binary Tree](#41-balanced-binary-tree)
+42. [Same Tree](#42-same-tree)
 
 ---
 
@@ -18289,3 +18290,675 @@ private int dfs(TreeNode root) {
 3. **当前 node 需要 return 什么信息给 parent node？**
 
 当你能够回答这三个问题，很多 Bottom-Up Recursion 的题目就会自然地推导出来。
+
+---
+
+## 42. Same Tree
+
+### 42.1 Question
+
+**LeetCode 100**
+
+题目给你两个 Binary Tree 的 root，分别是 `p` 和 `q`。
+
+你需要判断这两个 Binary Tree 是否完全相同。
+
+所谓的 **Same Tree**，必须同时满足两个条件：
+
+- **Structure**：两个 Tree 的结构完全相同。
+- **Value**：每个对应位置的 Node 的值完全相同。
+
+只要其中一个条件不满足，就返回 `false`。
+
+Example 1
+
+```
+       p                 q
+
+       1                 1
+      / \               / \
+     2   3             2   3
+Input:  p = [1,2,3], q = [1,2,3]
+Output: true
+```
+
+结构相同，每个对应位置的 Node 的值也相同。
+
+Example 2
+
+```
+       p                 q
+
+       1                 1
+      /                   \
+     2                     2
+Input:  p = [1,2], q = [1,null,2]
+Output: false
+```
+
+虽然两个 Tree 都拥有 `1` 和 `2`，但是：
+
+- `p` 的 `2` 是 Left Child。
+- `q` 的 `2` 是 Right Child。
+
+结构不同，因此返回 `false`。
+
+Example 3
+
+```
+       p                 q
+
+       1                 1
+      / \               / \
+     2   1             1   2
+Input:  p = [1,2,1], q = [1,1,2]
+Output: false
+```
+
+虽然结构相同，但是对应位置的 Node 的值不同，因此返回 `false`。
+
+### 42.2 Idea
+
+如何想到解决方法？
+
+先不要考虑代码，想象一下如果让你自己用眼睛判断两个 Tree 是否相同，你会怎么做？
+
+假设我们有以下两个 Tree。
+
+```
+         p                     q
+
+         1                     1
+       /   \                 /   \
+      2     3               2     3
+     / \   /               / \   /
+    4   5 6               4   5 6
+```
+
+Step 1：比较 Root
+
+```
+        [1]                   [1]
+       /   \                 /   \
+      2     3               2     3
+     / \   /               / \   /
+    4   5 6               4   5 6
+```
+
+两个 Root 的值都是 `1`。
+
+但是我们现在可以直接返回 `true` 吗？
+
+还不行，因为下面的 Node 可能不同。
+
+Step 2：比较 Left Subtree
+
+我们暂时忽略其他部分，只关注两个 Left Subtree。
+
+```
+        2                     2
+       / \                   / \
+      4   5                 4   5
+```
+
+判断这两个 Left Subtree 是否相同。
+
+Step 3：比较 Right Subtree
+
+```
+        3                     3
+       /                     /
+      6                     6
+```
+
+判断这两个 Right Subtree 是否相同。
+
+如果这三个条件全部成立，那么整个 Tree 就一定相同。
+
+```
+Root Value 相同
+       AND
+Left Subtree 相同
+       AND
+Right Subtree 相同
+```
+
+现在你有没有发现一个很有意思的地方？
+
+原本的问题是：
+
+> 如何判断两个 Tree 是否相同？
+
+当我们检查 Left Subtree 的时候，遇到的问题是：
+
+> 如何判断两个比较小的 Tree 是否相同？
+
+检查 Right Subtree 的时候也是一样。
+
+**我们不断地遇到相同的问题，只是每次处理的 Tree 越来越小。**
+
+这就是为什么这道题非常适合使用 **Recursion**。
+
+设计 Recursive Function
+
+我们先定义一个 function。
+
+```
+public boolean isSameTree(TreeNode p, TreeNode q)
+```
+
+这个 function 的职责非常简单：
+
+> 判断以 `p` 和 `q` 为 Root 的两个 Tree 是否完全相同。
+
+既然这个 function 可以判断两个 Tree 是否相同，那么我们自然也可以使用它判断两个 Left Subtree 是否相同。
+
+```
+isSameTree(p.left, q.left)
+```
+
+以及两个 Right Subtree 是否相同。
+
+```
+isSameTree(p.right, q.right)
+```
+
+因此，我们可以先写出核心逻辑。
+
+```
+return p.val == q.val
+    && isSameTree(p.left, q.left)
+    && isSameTree(p.right, q.right);
+```
+
+这个逻辑其实非常自然。
+
+但是现在还存在一个问题。
+
+当我们一直往下走，最终遇到 `null` 时，应该怎么办？
+
+这就是我们需要设计的 **Base Case**。
+
+Base Case
+
+在比较两个 Node 时，总共会遇到四种情况。
+
+Case 1：两个 Node 都是 null
+
+```
+       p             q
+
+      null          null
+```
+
+假设我们比较以下两个 Leaf Node。
+
+```
+       4             4
+      / \           / \
+   null null     null null
+```
+
+当我们继续比较它们的 Left Child 时，两边都是 `null`。
+
+这意味着两个 Tree 在这个位置都没有 Node，结构一致。
+
+因此返回 `true`。
+
+```
+if (p == null && q == null) {
+    return true;
+}
+```
+
+这里可能有点反直觉。
+
+为什么什么都没有，反而返回 `true`？
+
+因为这个 function 的职责是判断两边是否相同。两个空 Tree 当然也是相同的。
+
+Case 2：只有其中一个 Node 是 null
+
+```
+       p             q
+
+       2            null
+```
+
+或者：
+
+```
+       p             q
+
+      null           2
+```
+
+一边有 Node，另一边没有 Node。
+
+这代表两个 Tree 的结构不同。
+
+```
+if (p == null || q == null) {
+    return false;
+}
+```
+
+你可能会问，为什么这里可以直接使用 `||`？如果两个都是 `null`，这个条件不也成立吗？
+
+因为前面的 `if` 已经处理了两个都是 `null` 的情况，并且执行了 `return true`。
+
+所以能够执行到这里时，最多只有一个是 `null`。
+
+Case 3：两个 Node 都存在，但是 Value 不同
+
+```
+       p             q
+
+       2             5
+```
+
+既然当前 Node 的值已经不同，就没有必要继续检查下面的 Subtree 了。
+
+```
+if (p.val != q.val) {
+    return false;
+}
+```
+
+Case 4：两个 Node 都存在，而且 Value 相同
+
+```
+       p             q
+
+       2             2
+      / \           / \
+     ?   ?         ?   ?
+```
+
+当前 Node 没有问题，但是我们还不知道下面的结构和值是否相同。
+
+所以继续进行 Recursion。
+
+```
+return isSameTree(p.left, q.left)
+    && isSameTree(p.right, q.right);
+```
+
+总结这四种情况
+
+| p      | q            | Result    | 原因                 |
+| ------ | ------------ | --------- | -------------------- |
+| `null` | `null`       | `true`    | 两边都为空           |
+| `null` | Node         | `false`   | 结构不同             |
+| Node   | `null`       | `false`   | 结构不同             |
+| Node   | Node，值不同 | `false`   | Value 不同           |
+| Node   | Node，值相同 | Recursion | 继续检查左右 Subtree |
+
+### 42.3 Solution
+
+Java — Recursive DFS
+
+```
+class Solution {
+    public boolean isSameTree(TreeNode p, TreeNode q) {
+
+        if (p == null && q == null) {
+            return true;
+        }
+
+        if (p == null || q == null) {
+            return false;
+        }
+
+        if (p.val != q.val) {
+            return false;
+        }
+
+        return isSameTree(p.left, q.left)
+            && isSameTree(p.right, q.right);
+    }
+}
+```
+
+整个 Algorithm 属于 **Depth-First Search（DFS）**，我们同时遍历两个 Tree，并比较对应位置的 Node。
+
+Dry Run — 相同的 Tree
+
+我们使用题目的 Example 1，看看 Recursion 到底是如何执行的。
+
+```
+       p                 q
+
+       1                 1
+      / \               / \
+     2   3             2   3
+```
+
+为了方便阅读，下面使用 `isSameTree(1, 1)` 来表示传入两个值为 `1` 的 TreeNode。
+
+Step 1：isSameTree(1, 1)
+
+```
+      [1]               [1]
+      / \               / \
+     2   3             2   3
+```
+
+- 两个 Node 都存在。
+- 两个 Value 相同。
+
+因此执行：
+
+```
+return isSameTree(2, 2) && isSameTree(3, 3);
+```
+
+Java 会先执行左边的 function call。
+
+Step 2：isSameTree(2, 2)
+
+```
+       1                 1
+      / \               / \
+    [2]  3            [2]  3
+```
+
+两个 Value 相同，继续往下检查。
+
+```
+return isSameTree(null, null)
+    && isSameTree(null, null);
+```
+
+Step 3：检查 Node 2 的 Children
+
+```
+        2                    2
+       / \                  / \
+    null null            null null
+```
+
+两次 function call 都会触发第一个 Base Case。
+
+```
+isSameTree(null, null) → true
+isSameTree(null, null) → true
+```
+
+所以：
+
+```
+isSameTree(2, 2)
+= true && true
+= true
+```
+
+现在我们已经确认整个 Left Subtree 相同了。
+
+回到 Root 的 function call。
+
+```
+return true && isSameTree(3, 3);
+```
+
+Step 4：isSameTree(3, 3)
+
+```
+       1                 1
+      / \               / \
+     2  [3]            2  [3]
+```
+
+同样的过程。
+
+```
+isSameTree(3, 3)
+= isSameTree(null, null) && isSameTree(null, null)
+= true && true
+= true
+```
+
+Step 5：回到 Root
+
+现在两个 Subtree 的结果都已经得到了。
+
+```
+isSameTree(1, 1)
+= isSameTree(2, 2) && isSameTree(3, 3)
+= true && true
+= true
+```
+
+最终返回 `true`。
+
+完整 Recursion Tree
+
+```
+                  isSameTree(1,1)
+                         true
+                       /      \
+                      /        \
+          isSameTree(2,2)    isSameTree(3,3)
+                true               true
+               /    \             /    \
+             T       T           T      T
+           null     null       null    null
+```
+
+这里每一个 `T` 都代表 `isSameTree(null, null)` 返回的 `true`。
+
+你可以观察到，Recursion 在往下走的时候不断地拆分问题，在返回的时候不断地组合结果。
+
+Dry Run — 不同的 Tree
+
+这次我们稍微修改其中一个 Node。
+
+```
+         p                     q
+
+         1                     1
+       /   \                 /   \
+      2     3               2     3
+     / \                   / \
+    4   5                 4   8
+```
+
+执行过程如下。
+
+Step 1：比较 1 和 1
+
+```
+isSameTree(1, 1)
+= isSameTree(2, 2) && isSameTree(3, 3)
+```
+
+Step 2：比较 2 和 2
+
+```
+isSameTree(2, 2)
+= isSameTree(4, 4) && isSameTree(5, 8)
+```
+
+Step 3：比较 4 和 4
+
+两个都是 Leaf Node，而且值相同。
+
+```
+isSameTree(4, 4)
+= true && true
+= true
+```
+
+Step 4：比较 5 和 8
+
+```
+         1                     1
+       /   \                 /   \
+      2     3               2     3
+     / \                   / \
+    4  [5]                4  [8]
+```
+
+触发以下条件：
+
+```
+if (p.val != q.val) {
+    return false;
+}
+```
+
+因此：
+
+```
+isSameTree(5, 8) = false
+```
+
+Step 5：结果逐层返回
+
+```
+isSameTree(2, 2)
+= true && false
+= false
+```
+
+然后回到 Root。
+
+```
+isSameTree(1, 1)
+= false && isSameTree(3, 3)
+= false
+```
+
+注意，**这里甚至不会执行 `isSameTree(3, 3)`。**
+
+这是因为 Java 的 `&&` 具有 **Short-Circuit Evaluation** 的特性。
+
+```
+false && anything
+```
+
+无论右边的结果是什么，最终结果一定是 `false`，所以 Java 会直接跳过右边的执行。
+
+```
+                  isSameTree(1,1)
+                        false
+                       /     \
+                      /       \
+          isSameTree(2,2)    isSameTree(3,3)
+                false          Not executed
+               /     \
+              /       \
+   isSameTree(4,4)  isSameTree(5,8)
+         true             false
+```
+
+这也意味着，只要发现任何一个位置不同，我们就可以停止剩余的比较。
+
+Time Complexity & Space Complexity
+
+Time Complexity — O(n)
+
+假设两个 Tree 完全相同，并且各有 `n` 个 Node。
+
+我们需要检查每一个对应位置的 Node，才能确定它们完全相同。
+
+每次比较只需要 `O(1)`。
+
+因此 Worst Case：
+
+\[ O(n) \]
+
+如果一开始 Root 的值就不同，那么 Best Case 就是 `O(1)`。
+
+Space Complexity — O(h)
+
+虽然我们没有创建额外的 Array、HashMap 或 Stack，但是 Recursion 本身会使用 Call Stack。
+
+`h` 代表 Tree 的高度。
+
+**Balanced Binary Tree**
+
+```
+          1
+        /   \
+       2     3
+      / \   / \
+     4   5 6   7
+```
+
+Call Stack 的最大深度与 Tree 的高度成正比。
+
+\[ O(\log n) \]
+
+**Skewed Binary Tree**
+
+```
+       1
+        \
+         2
+          \
+           3
+            \
+             4
+              \
+               5
+```
+
+最坏情况下，所有 Node 都排列在同一条路径上。
+
+\[ O(n) \]
+
+这道题真正值得掌握的地方
+
+你之前已经学习过 Maximum Depth、Diameter of Binary Tree 和 Balanced Binary Tree。
+
+其实这几道题背后都有非常相似的 Recursive Thinking。
+
+| 题目                         | Recursive Function 的职责                   |
+| ---------------------------- | ------------------------------------------- |
+| 104. Maximum Depth           | 返回当前 Tree 的最大深度                    |
+| 543. Diameter of Binary Tree | 返回当前 Tree 的高度，同时更新最大 Diameter |
+| 110. Balanced Binary Tree    | 返回当前 Tree 的高度，失衡时返回 `-1`       |
+| 100. Same Tree               | 返回当前两个 Tree 是否相同                  |
+
+以前的题目，我们通常一次处理一个 Tree。
+
+```
+dfs(root.left);
+dfs(root.right);
+```
+
+这道题则是同时处理两个 Tree。
+
+```
+isSameTree(p.left, q.left);
+isSameTree(p.right, q.right);
+```
+
+但 Recursion 的思考方式依然一样。
+
+**当你设计 Recursive Function 时，先明确这个 function 承诺返回什么，然后假设它已经能够正确解决更小的问题，再思考如何利用这些结果解决当前的问题。**
+
+在这道题中，只要你相信：
+
+```
+isSameTree(p.left, q.left)
+```
+
+能够告诉你两个 Left Subtree 是否相同，以及：
+
+```
+isSameTree(p.right, q.right)
+```
+
+能够告诉你两个 Right Subtree 是否相同。
+
+那么在当前这一层，你需要做的事情就非常简单了：
+
+```
+return p.val == q.val
+    && isSameTree(p.left, q.left)
+    && isSameTree(p.right, q.right);
+```
+
+再加上处理 `null` 的 Base Case，整道题就解决了。
